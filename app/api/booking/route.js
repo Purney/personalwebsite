@@ -52,7 +52,11 @@ async function execute(request) {
 
     const { simulateBooking } = await import('@/lib/scheduling/sandbox');
 
-    return json({ ...simulateBooking(body), sandbox: true });
+    const calendarPreview = process.env.BOOKING_SANDBOX_CALENDAR === 'true';
+    const checkTimes = ['slots', 'move', 'create'].includes(action);
+    const busy = calendarPreview && checkTimes ? await (await calendar()).busy() : [];
+
+    return json({ ...simulateBooking(body, busy), sandbox: true, calendarPreview });
   }
 
   requireBooking(configured() && (nativeBooking || !['slots', 'create'].includes(action)), 503, 'Online scheduling is unavailable. Please contact William.');

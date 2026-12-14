@@ -42,7 +42,7 @@ function Times({ slots, zone, onSelect }) {
   const [selected, setSelected] = useState(dates[0]);
 
   if (!slots.length) {
-    return <p role="status">No times available in the next four weeks. Please get in touch below.</p>;
+    return <p role="status">No times are available right now. Please get in touch below.</p>;
   }
 
   return (
@@ -87,6 +87,7 @@ export default function BookingFlow({ kind }) {
   const [sending, setSending] = useState(false);
   const [captcha, setCaptcha] = useState('');
   const [sandbox, setSandbox] = useState(false);
+  const [calendarPreview, setCalendarPreview] = useState(false);
   const [testToken, setTestToken] = useState('');
   const captchaRef = useRef(null);
   const token = useRef('');
@@ -107,6 +108,7 @@ export default function BookingFlow({ kind }) {
         if (active) {
           setZone(local);
           setSandbox(result.sandbox === true);
+          setCalendarPreview(result.calendarPreview === true);
           setCurrent(managing ? result : null);
           setSlots(result.slots || []);
           setStep(managing ? 'manage' : 'times');
@@ -194,7 +196,7 @@ export default function BookingFlow({ kind }) {
       <div ref={panel} tabIndex={-1} className="glass-panel scroll-mt-24 p-4 sm:p-8">
         {sandbox && (
           <p className="mb-5 text-accent-amber">
-            Local test only. Times are simulated. No calendar events or emails will be sent.
+            Local test only. {calendarPreview ? 'Times reflect Google Calendar availability.' : 'Times are simulated.'} No calendar events or emails will be sent.
           </p>
         )}
         {step === 'loading' && <p role="status">Checking William’s calendar…</p>}

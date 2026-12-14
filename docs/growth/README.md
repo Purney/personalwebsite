@@ -16,7 +16,7 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 
 ## Will · Manual Phase 1 checklist
 
-1. [ ] Review the [Phase 1B policy and activation checklist](01b-activation.md). Confirm hours, notice, buffers, daily cap, retention and calendar owner.
+1. [ ] Review the [Phase 1B activation checklist](01b-activation.md). Hours and daily cap are confirmed. Review retention and mark breaks busy on the business calendar.
 2. [ ] Configure isolated preview settings and enable NEXT_PUBLIC_NATIVE_BOOKING in preview first. Verify the worker after deployment.
 3. [ ] Review the updated [privacy page source](../../app/privacy/page.js) against your actual processing and retention practices. Confirm GA4 automatic collection, cross-border processing and third-party cookie settings with your privacy adviser where needed. Review Vercel rate limits on POST /api/contact. The code still has per-instance throttling only.
 4. [ ] Search Console and GA4 baselines recorded for 14 November–11 December. Add attributable Calendly bookings, qualified calls and the prior comparison period if available. Refresh near release if needed.
@@ -56,6 +56,12 @@ Store aggregate numbers only. Unknown is not zero.
 Read this file, the active phase and the current Git diff before starting work. Recheck whether production matches the last recorded release. Keep completed local work distinct from published changes. For each milestone append a dated entry with owner, paths or revision, checks, evidence, blockers and next action. Update the table and check off manual steps only after confirmation. Do not include personal data, keys or client documents.
 
 ## Evidence log
+
+### 14 December 2026 · January booking rules
+
+Will clarified that weekday starts every half-hour from 09:00 to 18:30 London time and zero extra buffer apply immediately. The 28-day booking window changes to seven days at 00:00 London time on 1 January 2027 for new bookings and reschedules. Keep 24 hours’ notice and four website calls per London day. Existing appointments remain valid. The public site requires the updated native booking code to be deployed and enabled.
+
+All 36 tests passed after the clarification. The local Google Calendar preview showed half-hour starts through 18:30, no later starts and availability beyond seven days in December. Use npm run dev:booking for local Google availability with simulated reservations, or npm run dev for the existing offline sandbox on this checkout.
 
 ### 14 December 2026 · Local booking sandbox
 

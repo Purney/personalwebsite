@@ -8,7 +8,7 @@
 
 Visitors book on the existing general, audit or technical detail route, see times in their timezone and receive a Google invite, Meet link, confirmation, reminder emails and a private way to move or cancel. One calendar, hello@william-purnell.com, owns all three types. Keep the Phase 1 routing, enquiry form and consent-based GA4. No paid Calendly upgrade or new public profile. Do not send real invites, change accounts or deploy as part of local development.
 
-Proposed operating defaults for Will to review before activation — 30 minutes, weekdays on the hour from 09:00 through 16:00 Europe/London, 15 minutes of protected time either side of external meetings, at least 24 hours’ notice, rolling 28 days, four calls per London day across all services. Remind at 24 hours and one hour when those times are still ahead at booking. Preserve the public URLs in Phase 2.
+Follow the [confirmed operating rules](01b-activation.md#1--will--confirm-operating-rules). Offer weekday half-hour starts from 09:00 through 18:30 immediately with no extra buffer. At midnight London time on 1 January 2027, only the 28-day window shortens to seven days. Keep 24 hours’ minimum notice and four website calls per London day across all services. Remind at 24 hours and one hour when those times are still ahead at booking. Preserve the public URLs in Phase 2.
 
 ## Codex work and dependencies
 

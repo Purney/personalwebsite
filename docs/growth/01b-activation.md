@@ -10,6 +10,8 @@ In the Git-ignored `.env.development.local`, set `BOOKING_SANDBOX=true`. Set `NE
 
 The sandbox uses the scheduling rules with an empty calendar and in-memory reservations. Restarting the server clears them. It skips Google, MongoDB, email, CAPTCHA and the confirmation analytics event. It does not simulate the contact form or reminders. To leave sandbox mode, remove the sandbox setting and restart. Without full provider configuration the native API then returns 503 by design.
 
+For **real calendar availability with simulated bookings**, stop the development server and run `npm run dev:booking` instead. Open localhost and look for “Times reflect Google Calendar availability.” This uses the Google credentials from .env.booking.local to read free/busy information for hello@william-purnell.com. The sandbox keeps test reservations in memory and does not write events, send invitations or query production MongoDB. Never share the development server.
+
 For the automated browser check, leave the dev server running on port 3000 and run these commands in a second PowerShell window.
 
 ```powershell
@@ -20,7 +22,8 @@ npx playwright test e2e/booking-sandbox.spec.js --reporter=list
 ## 1 · Will — confirm operating rules
 
 - [ ] Confirm that hello@william-purnell.com is the primary Google Calendar identifier and can create Google Meet conferences and invite external guests. Use the booking links to change appointments. Edits made directly in Google Calendar require manual reconciliation.
-- [ ] Review the [time policy](../../lib/scheduling/times.js). Calls last 30 minutes on weekdays, hourly from 09:00 through 16:00 London time, with a 15-minute buffer, 24-hour minimum notice, 28-day horizon and four website bookings per London day. Existing busy events block time but do not count toward the four. Mark holidays and breaks busy in this calendar. Other calendars are not queried.
+- [x] Will confirmed the [time policy](../../lib/scheduling/times.js). Offer weekday starts every 30 minutes from 09:00 through 18:30 London time immediately, with no extra buffer. Only the advance booking window changes at midnight London time on 1 January 2027. Until then, use 28 days. From that point, new bookings and moves may start up to seven days after the request. Existing confirmed appointments remain valid.
+- [ ] Mark holidays and breaks busy on hello@william-purnell.com. Only this calendar is queried. Busy events block overlapping slots without counting towards the daily cap. Both schedules use 30-minute calls, a minimum of 24 hours’ notice and a maximum of four website bookings per London day across services.
 - [ ] Review the [privacy text](../../app/privacy/page.js) and processors. Topics appear in the Google invitation. Booking records normally expire 30 days after the appointment through scheduled cleanup. Provider copies, backups and records under review need separate retention decisions.
 
 ## 2 · MongoDB

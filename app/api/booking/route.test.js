@@ -34,6 +34,7 @@ beforeEach(() => {
 
   vi.stubEnv('VERCEL_ENV', 'development');
   vi.stubEnv('BOOKING_SITE_URL', '');
+  vi.stubEnv('BOOKING_SANDBOX_CALENDAR', '');
 });
 
 it('keeps the sandbox off in production and on hosted deployments', async () => {
@@ -78,7 +79,35 @@ it('simulates local bookings without live credentials, storage or Calendar', asy
   expect(calendar).not.toHaveBeenCalled();
 });
 
+it('filters local times with Calendar and rechecks conflicts without writing events', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2027, 0, 1));
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('VERCEL', '');
+  vi.stubEnv('BOOKING_SANDBOX', 'true');
+  vi.stubEnv('BOOKING_SANDBOX_CALENDAR', 'true');
+  const local = (body) => post(body, 'application/json', 'http://localhost:3000');
+  const busy = vi.fn().mockResolvedValue([]);
+  const write = vi.fn();
+  calendar.mockResolvedValue({ busy, write });
+
+  const { slots } = await (await local({ action: 'slots' })).json();
+  busy.mockResolvedValue([[slots[0], slots[1]]]);
+  const filtered = await (await local({ action: 'slots' })).json();
+  expect(filtered.calendarPreview).toBe(true);
+  expect(filtered.slots).not.toContain(slots[0]);
+  expect(filtered.slots).toContain(slots[1]);
+
+  const result = await local({
+    action: 'create', kind: 'general', name: 'Test', company: '', topic: 'CRM', zone: 'UTC',
+    email: 'test@example.com', start: slots[0], requestId: 'a'.repeat(32),
+  });
+  expect(result.status).toBe(409);
+  expect(write).not.toHaveBeenCalled();
+  expect(database).not.toHaveBeenCalled();
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
