@@ -4,6 +4,10 @@ const nextConfig = {
     formats: ["image/avif", "image/webp"],
     localPatterns: [
       {
+        pathname: '/resources/*.png',
+        search: '',
+      },
+      {
         pathname: "/assets/images/**",
         search: "",
       },

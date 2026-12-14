@@ -1,4 +1,5 @@
 import { bookingPath } from '@/lib/booking';
+import { guidePath, guides } from '@/data/guides';
 import DrawingSearch from '@/components/DrawingSearch';
 import SearchCalculator from '@/components/SearchCalculator';
 import Link from "next/link";
@@ -216,7 +217,11 @@ export default function TechnicalDetailSearch() {
           <BookingButton className="mt-8" />
         </div>
       </SectionWrapper>
-      <div className="mx-auto max-w-7xl px-6 py-12 md:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col items-start gap-5 px-6 py-12 md:px-8">
+        <h2 className="text-2xl font-semibold">Drawing archive guides</h2>
+        {guides.map((guide) => (
+          <Link key={guide.slug} className="text-accent-cyan underline" href={guidePath(guide)}>{guide.title}</Link>
+        ))}
         <Link href="/services" className="text-sm font-semibold text-accent-amber hover:underline">Explore all services</Link>
       </div>
     </main>

@@ -10,7 +10,7 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 | [1B · Native booking](01b-native-booking.md) | Live availability verified | [Check delivery and reminder jobs](01b-activation.md) | Controlled booking, cancellation and reminder checks |
 | [2 · Conversion](02-conversion.md) | Homepage and architecture hub live 14 December 2026 | Review copy on a phone and gather buyer feedback | Verify live booking attribution and review 15 December–11 January |
 | [3 · Demonstration](03-demonstration.md) | Implemented and verified locally | Review fictional records, video and calculator | Approve content, deploy and confirm GA4 attribution |
-| [4 · Acquisition](04-acquisition.md) | Planned | Select buyer questions and channels | Map search queries to pages |
+| [4 · Acquisition](04-acquisition.md) | Two guides and query map verified locally | Review byline, examples, log and distribution drafts | Publish approved pages, verify indexing and measure 28 days |
 
 **Production serves native booking and Phase 2.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
 
@@ -56,6 +56,12 @@ Store aggregate numbers only. Unknown is not zero.
 Read this file, the active phase and the current Git diff before starting work. Recheck whether production matches the last recorded release. Keep completed local work distinct from published changes. For each milestone append a dated entry with owner, paths or revision, checks, evidence, blockers and next action. Update the table and check off manual steps only after confirmation. Do not include personal data, keys or client documents.
 
 ## Evidence log
+
+### 14 December 2026 · Codex · Phase 4 local verification
+
+Phase 3 commit `5fed8c2` is followed by the Phase 4 resources index, two drawing archive guides, original diagrams, CSV log and campaign attribution. See the [query map and morning checklist](04-acquisition.md#query-map). No push or publication. Will owns approval, distribution and lead qualification. Codex checks production indexing and attribution after release. The next editorial pair is CAD libraries and SharePoint, pending buyer feedback.
+
+Lint, 39 unit tests, the native 36-page build and 15 Chromium tests passed. Checked static links and sitemap output, both dynamic project links returned 200 locally. Booking checks used simulations. The resources passed width checks at 320, 768 and 1440 px. Single local development LCP samples at 390 / 1440 px were 1796 / 388 ms for the index, 2016 / 348 ms for archive search and 424 / 496 ms for the cost guide. Cache and compilation affect these samples. Repeat on production after launch. Rankings, qualified calls and revenue impact remain unmeasured.
 
 ### 14 December 2026 · Codex · Phase 3 local verification
 

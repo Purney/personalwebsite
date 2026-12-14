@@ -20,6 +20,7 @@ export default function Footer() {
           <b className="text-white">Company</b>
           <Link href="/about">About</Link>
           <Link href="/services">Services</Link>
+          <Link href="/resources">Resources</Link>
           <Link href="/contact">Contact</Link>
         </div>
 

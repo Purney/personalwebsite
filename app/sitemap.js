@@ -1,101 +1,38 @@
-import { Data } from "@/data/projectsData";
-import { Data as services } from "@/data/servicesData";
-import { architectureAuditBasePath, architectureAuditOffers } from "@/data/architectureAuditOffers";
-import { siteUrl } from "@/lib/seo";
+import { architectureAuditBasePath, architectureAuditOffers } from '@/data/architectureAuditOffers';
+import { drawingService, guidePath, guides, resourcesPath } from '@/data/guides';
+import { Data as projects } from '@/data/projectsData';
+import { Data as services } from '@/data/servicesData';
+import { siteUrl } from '@/lib/seo';
 
-export const staticLastModified = new Date("2026-07-06T00:00:00.000Z");
-const conversionUpdate = new Date('2026-12-14T00:00:00.000Z');
+function route(path, priority, changeFrequency = 'weekly') {
+  return { url: siteUrl + path, priority, changeFrequency };
+}
 
-export default async function sitemap() {
-  const baseUrl = siteUrl;
-
-  // Static routes
-  const staticRoutes = [
-    {
-      url: `${baseUrl}`,
-      lastModified: conversionUpdate,
-      changeFrequency: 'daily',
-      priority: 1,
-    },
-    {
-      url: `${baseUrl}/about`,
-      lastModified: staticLastModified,
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
-    {
-        url: `${baseUrl}/services`,
-        lastModified: staticLastModified,
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      },
-      {
-        url: `${baseUrl}/projects`,
-        lastModified: staticLastModified,
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      },
-    {
-      url: `${baseUrl}/contact`,
-      lastModified: staticLastModified,
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/privacy`,
-      lastModified: staticLastModified,
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/termsandconditions`,
-      lastModified: staticLastModified,
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/industries/architecture`,
-      lastModified: conversionUpdate,
-      changeFrequency: 'weekly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}${architectureAuditBasePath}`,
-      lastModified: conversionUpdate,
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/services/technical-detail-search`,
-      lastModified: conversionUpdate,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    }
-  ]
-
-  // Dynamic routes (blog posts)
-  let projects = await Data;
-  const dynamicRoutes = projects.map(post => ({
-    url: `${baseUrl}/projects/${post.id}`,
-    lastModified: new Date(post.dateUpdated ?? post.dateCreated),
-    changeFrequency: 'weekly',
-    priority: 0.7,
-  }))
-
-  const serviceRoutes = services.map(service => ({
-    url: `${baseUrl}/services/${service.slug}`,
-    lastModified: new Date(service.dateUpdated),
-    changeFrequency: 'weekly',
-    priority: 0.8,
-  }))
-
-  const architectureAuditRoutes = architectureAuditOffers.map(offer => ({
-    url: `${baseUrl}${architectureAuditBasePath}/${offer.slug}`,
-    lastModified: staticLastModified,
-    changeFrequency: 'weekly',
-    priority: 0.8,
-  }))
-
-  // Combine static and dynamic routes
-  return [...staticRoutes, ...dynamicRoutes, ...serviceRoutes, ...architectureAuditRoutes]
+export default function sitemap() {
+  return [
+    route('', 1, 'daily'),
+    route('/about', 0.8),
+    route('/services', 0.8),
+    route('/projects', 0.8),
+    route('/contact', 0.6),
+    route('/privacy', 0.3, 'yearly'),
+    route('/termsandconditions', 0.3, 'yearly'),
+    route('/industries/architecture', 0.9),
+    route(architectureAuditBasePath, 0.8),
+    route(drawingService, 0.8),
+    route(resourcesPath, 0.8),
+    ...guides.map((guide) => ({
+      ...route(guidePath(guide), 0.7),
+      lastModified: new Date(guide.updated),
+    })),
+    ...projects.map((project) => ({
+      ...route('/projects/' + project.id, 0.7),
+      lastModified: new Date(project.dateUpdated ?? project.dateCreated),
+    })),
+    ...services.map((service) => ({
+      ...route('/services/' + service.slug, 0.8),
+      lastModified: new Date(service.dateUpdated),
+    })),
+    ...architectureAuditOffers.map((offer) => route(architectureAuditBasePath + '/' + offer.slug, 0.8)),
+  ];
 }

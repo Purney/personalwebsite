@@ -89,7 +89,10 @@ export default function Architecture() {
             </details>
           ))}
         </div>
-        <Link className="mt-8 inline-block underline" href="/projects/text-2-quiz">Related work · How I tested AI against source documents</Link>
+        <div className="mt-8 flex flex-col items-start gap-5 underline">
+          <Link href="/resources">Read the drawing archive guides</Link>
+          <Link href="/projects/text-2-quiz">Related work · How I tested AI against source documents</Link>
+        </div>
       </SectionWrapper>
       <CTASection />
     </main>

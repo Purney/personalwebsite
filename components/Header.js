@@ -9,13 +9,15 @@ const navItems = [
   { href: '/industries/architecture', label: 'Architecture' },
   { href: '/services', label: 'Services' },
   { href: '/projects', label: 'Case studies' },
+  { href: '/resources', label: 'Resources' },
   { href: '/about', label: 'About' },
 ];
 
 export default function Header() {
   const pathname = usePathname();
   const isAudit = pathname.startsWith('/services/architecture-ai-automation-audit') || pathname === '/book/audit';
-  const isDetail = ['/', '/industries/architecture', '/services/technical-detail-search', '/book/detail'].includes(pathname);
+  const isDetail = ['/', '/industries/architecture', '/services/technical-detail-search', '/book/detail', '/resources'].includes(pathname)
+    || pathname.startsWith('/resources/');
   const consultationUrl = bookingPath(isAudit ? 'audit' : isDetail ? 'detail' : 'general');
   const menu = useRef(null);
   const trigger = useRef(null);
