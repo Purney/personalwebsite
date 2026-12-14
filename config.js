@@ -1,5 +1,6 @@
 const config = {
     mailgun: {
+      fromBookings: 'William Purnell <support@mg.william-purnell.com>',
       fromAdmin: 'Website Notification <support@mg.william-purnell.com>',  // Define a valid "from" email
       subdomain: 'mg',                 // Optional subdomain if used in Mailgun (can be empty or undefined)
     },

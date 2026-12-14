@@ -1,6 +1,7 @@
 import { architectureAuditOffers } from "@/data/architectureAuditOffers";
 import { Data as services } from "@/data/servicesData";
 import { sendEmail } from '@/lib/mailgun';
+import { escapeHtml } from '@/lib/email-html';
 import { appointmentKind, appointments, auditService, bookingUrlFor, detailService, nativeBooking } from '@/lib/booking';
 
 const fromEmail = "noreply@william-purnell.com";
@@ -24,15 +25,6 @@ const serviceOptions = new Set([
   ...architectureAuditOffers.map((offer) => offer.name),
   "Other",
 ]);
-
-function escapeHtml(value = "") {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function jsonResponse(body, status) {
   return new Response(JSON.stringify(body), {

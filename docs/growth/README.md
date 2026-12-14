@@ -15,6 +15,12 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 
 **Production serves native booking and Phases 2–4.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
 
+## Guest booking emails
+
+14 December 2026 · Local update in `lib/scheduling/guest-email.js`. Confirmations, rescheduling, cancellations and both reminders have HTML and plain-text versions. The display name is William Purnell and replies go to the configured calendar owner. Guests who have submitted preparation answers skip the optional demo prompt. No change to the calendar invitation or reminder schedule.
+
+The worker checks every five minutes. Reminders are due 24 hours and one hour before the appointment. Booking or moving a call inside a reminder window skips that reminder. After deployment, use an authorised test booking more than 24 hours ahead to verify inbox delivery, reply address, local time, private links, reminders and cancellation. Local checks used fictional bookings and mocked delivery.
+
 ## Drawing search call preparation
 
 The full path preview beneath the label pattern uses fictional Orchard House values, the visitor’s chosen order and custom labels. Storage and file type affect the example root and extension. The sample stays in the browser. The briefing includes the actual selected pattern and sources.
