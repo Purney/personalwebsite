@@ -4,6 +4,19 @@
 
 Goal — let a practice see how a remembered detail leads back to a drawing and estimate the commercial value before a call.
 
+## Morning review · 14 December 2026
+
+Open the [fictional archive](http://localhost:3000/services/technical-detail-search#demo). Search for “roof” to see all three records, then “roof eaves” to isolate Orchard House A-502 revision C. “Hipped bay” returns Mill Lane A-314 revision B. “Brick parapet” returns Yard Studios A-621 revision D. Choose a result, check the sample path, then reset. The search matches keywords and prefixes on this page. It does not connect to a real archive.
+
+Watch the one-minute silent walkthrough with captions. Check the terms and the fictional references for suitability. In the [calculator](http://localhost:3000/services/technical-detail-search#calculator), confirm the sample working weeks, loaded hourly cost and likely minutes saved. Replace estimates with timed examples before making a sales claim. No measured client outcome is implied.
+
+### Before sharing
+
+- Will reviews the fictional records, walkthrough, existing delivery conditions and calculator assumptions. Keep client files, claims, testimonials, platform promises and prices out until approved.
+- With analytics accepted, verify demo_started, demo_completed, calculator_completed, booking_clicked and booking_confirmed in GA4 DebugView. Register service, entry_page and entry_campaign as event-scoped custom dimensions. Consent starts attribution in the current tab. Direct bookings can lack an entry label. Search text and financial inputs are excluded.
+- Use utm_source=linkedin and utm_medium=organic_social with one recognised utm_campaign per destination. Use drawing-demo for #demo, drawing-calculator for #calculator and drawing-guide for a resource article. Add the query before any fragment. No posts have been sent.
+- Compare sessions with a started search against sessions with a selected result. Compare those sessions with booked and qualified calls separately. Keep the original 28-day baseline and log each release date.
+
 ## Will · Evidence and sales assets
 
 - Supply three representative searches, approved fictional drawing references and expected results. Confirm supported formats, storage, permissions, price range, timeline conditions and ongoing costs. Do not provide confidential archives.

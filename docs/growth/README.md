@@ -8,11 +8,11 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 | --- | --- | --- | --- |
 | [1 · Foundations](01-foundations.md) | Public booking routes observed | Check analytics and contact delivery | Confirm baseline and live reporting |
 | [1B · Native booking](01b-native-booking.md) | Live availability verified | [Check delivery and reminder jobs](01b-activation.md) | Controlled booking, cancellation and reminder checks |
-| [2 · Conversion](02-conversion.md) | Homepage and architecture hub implemented and tested locally | Review drawing example and call expectations | Approve copy, release and measure for 28 days |
-| [3 · Demonstration](03-demonstration.md) | Planned | Supply approved examples and limits | Confirm sample searches and expected results |
+| [2 · Conversion](02-conversion.md) | Homepage and architecture hub live 14 December 2026 | Review copy on a phone and gather buyer feedback | Verify live booking attribution and review 15 December–11 January |
+| [3 · Demonstration](03-demonstration.md) | Implemented and verified locally | Review fictional records, video and calculator | Approve content, deploy and confirm GA4 attribution |
 | [4 · Acquisition](04-acquisition.md) | Planned | Select buyer questions and channels | Map search queries to pages |
 
-**Production serves native booking. Phase 2 remains local.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
+**Production serves native booking and Phase 2.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
 
 ## Will · Manual Phase 1 checklist
 
@@ -40,7 +40,7 @@ Pre-change live technical baseline on 13 December 2026 — 21/21 sitemap pages r
 
 | Metric | Pre-release 28 days | First 28 days after release |
 | --- | --- | --- |
-| Dates, timezone and release revision | Pending | Pending |
+| Dates, timezone and release revision | 14 Nov–11 Dec 2026 baseline | Phase 2 · 404e6ee · 15 Dec 2026–11 Jan 2027 inclusive, Europe/London. Confirm analytics reporting timezone. |
 | Search Console impressions, clicks, CTR and position | 14 Nov–11 Dec 2026 · 738 impressions, 4 clicks, 0.54% CTR, position ≈22.9 | Pending |
 | Indexed pages and exclusions | Unknown | Pending |
 | GA4 sessions by channel and landing page | 58 sessions · 48 direct, 8 organic search, 2 referral · 35 homepage, 12 projects, 3 audit, 3 essential audit, 5 other | Pending |
@@ -56,6 +56,16 @@ Store aggregate numbers only. Unknown is not zero.
 Read this file, the active phase and the current Git diff before starting work. Recheck whether production matches the last recorded release. Keep completed local work distinct from published changes. For each milestone append a dated entry with owner, paths or revision, checks, evidence, blockers and next action. Update the table and check off manual steps only after confirmation. Do not include personal data, keys or client documents.
 
 ## Evidence log
+
+### 14 December 2026 · Codex · Phase 3 local verification
+
+Added the three-record demonstration, search calculator, fictional case study, 60-second captioned video and consent-based events to the technical detail journey. The demo performs local keyword matching. The sample assumptions yield 766.67 hours and £34,500 of capacity. Reviewed mobile and desktop at 390 and 1440 px. Single development samples of largest contentful paint were 1856 and 472 ms respectively. These are lab observations only.
+
+Passed lint, 39 unit tests, a 33-page native production build and 10 Chromium tests, including the consented event payload, video playback and 12 caption cues. Browser bookings used interceptions. No live publication, customer communications or measured client outcomes. See the [morning review](03-demonstration.md#morning-review--14-december-2026) before sharing. Record the release ID, demo starts, completions, qualified calls and wins after launch.
+
+### 14 December 2026 · Phase 2 production verification
+
+Vercel reported dpl_GAynzUe2ZM5ywmTxRF3kkJq43mFo ready at the public domain, created 21:30 GMT. Verified the new drawing-search headline, homepage link and HTTP 200 with the expected heading at /industries/architecture. Git main and origin/main showed 404e6ee. Check live booking, reminders, analytics and contact delivery separately. Review the first 28 complete days from 12 January 2027 and annotate the 1 January booking-window change.
 
 ### 14 December 2026 · Codex · Phase 2 conversion
 

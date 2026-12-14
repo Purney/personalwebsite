@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Analytics } from '@vercel/analytics/react';
 import Script from 'next/script';
-import { measurementId, preferenceKey, track } from '@/lib/analytics';
+import { clearEntry, measurementId, preferenceKey, rememberEntry, track } from '@/lib/analytics';
 
 function readChoice() {
   try {
@@ -15,6 +15,8 @@ function readChoice() {
 }
 
 function enableAnalytics() {
+  rememberEntry();
+
   if (window.analyticsAllowed) {
     return;
   }
@@ -72,6 +74,7 @@ function Preferences() {
       if (saved === 'accept') {
         enableAnalytics();
       } else if (window.analyticsAllowed) {
+        clearEntry();
         window.analyticsAllowed = false;
         window['ga-disable-' + measurementId] = true;
         location.reload();
@@ -103,6 +106,7 @@ function Preferences() {
     if (value === 'accept') {
       enableAnalytics();
     } else if (window.analyticsAllowed) {
+      clearEntry();
       window.analyticsAllowed = false;
       window['ga-disable-' + measurementId] = true;
       location.reload();

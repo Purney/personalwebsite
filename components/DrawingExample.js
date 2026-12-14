@@ -47,8 +47,8 @@ export default function DrawingExample() {
       </svg>
       <figcaption className="border-t border-cyan-200/20 px-4 py-4 sm:px-6">
         <p className="text-xs tracking-widest text-slate-300">FICTIONAL DRAWING · A–502 · REV C</p>
-        <Link href="/services/technical-detail-search" className="mt-1 flex min-h-11 items-center justify-between gap-3 font-semibold text-accent-cyan hover:underline">
-          How drawing search works <FiArrowUpRight aria-hidden="true" />
+        <Link href="/services/technical-detail-search#demo" className="mt-1 flex min-h-11 items-center justify-between gap-3 font-semibold text-accent-cyan hover:underline">
+          Try the drawing search <FiArrowUpRight aria-hidden="true" />
         </Link>
       </figcaption>
     </figure>

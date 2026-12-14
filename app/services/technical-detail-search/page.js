@@ -1,4 +1,6 @@
 import { bookingPath } from '@/lib/booking';
+import DrawingSearch from '@/components/DrawingSearch';
+import SearchCalculator from '@/components/SearchCalculator';
 import Link from "next/link";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import SectionWrapper from "@/components/SectionWrapper";
@@ -35,6 +37,14 @@ const fitQuestions = [
 ];
 const faqs = [
   {
+    question: 'Can I try this without sharing project files?',
+    answer: 'Yes. The example searches three fictional records on your device. It accepts no uploads. Keep real project information out of the search box.',
+  },
+  {
+    question: 'How should we interpret the calculator?',
+    answer: 'Time a sample of searches and use the difference in minutes. The estimate assumes the same pattern across your working year. Recovered time only has value if the practice can use it.',
+  },
+  {
     question: "Do we need to rename or move our drawings?",
     answer: "No. The aim is to make your existing drawing archive easier to find and use, without moving or renaming drawings.",
   },
@@ -65,7 +75,7 @@ export default function TechnicalDetailSearch() {
         { name: "Technical Detail Search", url: absoluteUrl(path) },
       ])}
       {getFAQSchema(faqs)}
-      <section className="relative overflow-hidden border-b border-white/10 bg-hero-glow py-20 md:py-28">
+      <section className="relative border-b border-white/10 bg-hero-glow py-10 md:py-16">
         <div className="absolute inset-0 bg-radial-grid bg-[size:28px_28px] opacity-20" aria-hidden="true" />
         <div className="relative mx-auto max-w-7xl px-6 md:px-8">
           <Breadcrumbs className="mb-8" items={[
@@ -73,7 +83,7 @@ export default function TechnicalDetailSearch() {
             { href: '/industries/architecture', label: 'Architecture' },
             { href: path, label: "Technical Detail Search" },
           ]} />
-          <div className="grid items-center gap-12 lg:grid-cols-[1fr_0.7fr]">
+          <div className="grid items-start gap-10 lg:grid-cols-2">
             <div>
               <p className="mb-5 inline-flex border border-accent-amber/30 bg-white/5 px-3 py-2 text-kicker">
                 Technical Detail Search for Architecture Practices
@@ -86,38 +96,53 @@ export default function TechnicalDetailSearch() {
                 Turn scattered past details into a searchable library within six weeks, using your
                 existing issue sheets and without moving or renaming drawings.
               </p>
-              <div className="mt-8">
-                <BookingButton />
-                <p className="mt-3 text-sm leading-6 text-slate-300">See how this could work for your practice.</p>
+              <div className="mt-7 flex flex-wrap gap-4">
+                <BookingButton>Book a free call</BookingButton>
+                <a className="inline-flex min-h-11 items-center text-accent-cyan underline" href="#calculator">Estimate time saved</a>
               </div>
             </div>
-            <aside className="border border-accent-amber/25 bg-slate-950/80 p-6 shadow-panel md:p-8">
-              <p className="text-kicker">Sound familiar?</p>
-              <p className="mt-5 text-2xl font-semibold leading-snug text-white md:text-3xl">
-                The detail may already exist. Finding it is another task entirely.
-              </p>
-              <p className="mt-5 text-base leading-7 text-slate-300">
-                A project nobody quite remembers. A filename that gives little away.
-                A colleague interrupted to help track it down.
-              </p>
-            </aside>
+            <DrawingSearch />
           </div>
         </div>
       </section>
 
-      <SectionWrapper eyebrow="The familiar situation" title="“I know we drew that before. Which project was it on?”">
-        <div className="max-w-3xl space-y-5 text-lg leading-8 text-slate-300">
-          <p>
-            Imagine a technologist needs a hipped bay window or an eaves detail.
-            Someone remembers drawing one, but cannot recall the project or filename.
-            The shared drive returns too much to inspect.
-          </p>
-          <p>
-            The team spends time hunting, interrupts a senior colleague or starts drawing again.
-            The practice may already have a useful precedent, but nobody can confidently find it
-            when it is needed.
-          </p>
+      <SectionWrapper eyebrow="Fictional case study" title="The roof detail with no project name">
+        <div className="grid gap-8 lg:grid-cols-2">
+          <div className="space-y-5 leading-7 text-slate-300">
+            <p>A technologist remembers a standing seam roof. The archive is organised by project, so the usual starting point is asking a colleague which job it was.</p>
+            <p>In the example, the issue sheets are indexed by project, title, revision and keywords. Searching for “roof” returns three candidates. Adding “eaves” narrows the list to Orchard House, A-502, revision C.</p>
+            <p>That gives the team a file to check. The sample can’t confirm whether a later issue exists or whether the junction suits a different building. No client time savings have been measured.</p>
+            <BookingButton>Discuss your archive</BookingButton>
+          </div>
+          <div className="min-w-0">
+            <video
+              controls
+              playsInline
+              preload="none"
+              aria-label="Finding a roof drawing in a fictional archive"
+              poster="/drawing-search/poster.jpg"
+              className="aspect-video w-full border border-white/15"
+            >
+              <source src="/drawing-search/walkthrough.webm" type="video/webm" />
+              <track default kind="captions" src="/drawing-search/captions.vtt" srcLang="en" label="English" />
+            </video>
+            <details className="mt-3">
+              <summary className="min-h-11 cursor-pointer py-2 text-accent-cyan">One-minute walkthrough · Read transcript</summary>
+              <ol className="space-y-3 text-sm leading-6 text-slate-300">
+                <li>00:00 — You remember the standing seam roof at the eaves. The project name has slipped your mind.</li>
+                <li>00:10 — Search for a material and a junction. Start broad, then add a word to narrow the list.</li>
+                <li>00:20 — A roof search can also bring up an unrelated parapet. Choose the title that matches the eaves junction.</li>
+                <li>00:30 — The sample entry points to Orchard House. Note both the drawing number and the revision.</li>
+                <li>00:40 — Follow the recorded folder path to the source. Open A-502-Rev-C.pdf in the Drawings folder.</li>
+                <li>00:50 — Compare the sheet with the current issue record. Ask your technical team to review its suitability.</li>
+              </ol>
+            </details>
+          </div>
         </div>
+      </SectionWrapper>
+
+      <SectionWrapper id="calculator" eyebrow="Drawing search calculator" title="How much time could your practice recover?" className="bg-slate-950">
+        <SearchCalculator />
       </SectionWrapper>
 
       <SectionWrapper eyebrow="The effect on your team" title="Your archive should save your team work, not create another search task." className="bg-slate-950">

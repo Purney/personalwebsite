@@ -22,7 +22,7 @@ test('visitors can choose drawing search, architecture or general automation imm
   await expect(page.locator('main a[href="/book/detail"]').first()).toBeVisible();
   await expect(page.locator('main a[href="/book/audit"]')).toBeVisible();
   await expect(page.locator('main a[href="' + audit + '#compare"]')).toBeVisible();
-  await expect(page.locator('main a[href="' + detail + '"]')).toBeVisible();
+  await expect(page.locator('main a[href="' + detail + '#demo"]')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('£');
 });
 
