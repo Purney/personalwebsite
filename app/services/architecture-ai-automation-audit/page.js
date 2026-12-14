@@ -86,7 +86,7 @@ export default function ArchitectureAIAutomationAudit() {
                 rel="noopener noreferrer"
                 className="btn-primary"
               >
-                Book an Architecture AI Audit
+                Discuss an architecture AI audit
               </a>
               <Link
                 href="#compare"

@@ -23,7 +23,7 @@ export default function Privacy() {
           ]}
         />
         <h1 className="text-3xl font-semibold text-white">Privacy Policy</h1>
-        <p className="mb-6 mt-3 text-sm text-slate-300"><strong className="text-white">Last Updated:</strong> 20/01/2025</p>
+        <p className="mb-6 mt-3 text-sm text-slate-300"><strong className="text-white">Last Updated:</strong> 13/12/2026</p>
 
         <div className="space-y-8 text-slate-300">
           <section>
@@ -33,10 +33,11 @@ export default function Privacy() {
           </section>
 
           {[
-            ["1. Information We Collect", "When you use the contact form, we collect your name, email address, the service you require, and your message. This information is forwarded to our email inbox and is not stored on the website or shared with third parties."],
+            ["1. Information We Collect", "When you use the contact form, we collect your name, email address, the service you require, and your message. Mailgun delivers your enquiry to my inbox and sends an acknowledgement. Google reCAPTCHA checks form interactions for abuse and may process device and network information."],
             ["2. How We Use Your Information", "The information you provide through the contact form is used solely to respond to your enquiry and schedule follow-up or discovery meetings. We do not use your information for marketing purposes."],
-            ["3. Analytics", "We use Vercel Analytics to collect anonymised data such as page views, device types, and general location. This information is aggregated and does not include personally identifiable information."],
-            ["4. Third-Party Services", "We use Vercel for hosting and analytics, and Mailgun for sending emails via the contact form. These services may process your data solely for the purposes outlined here."],
+            ['3. Analytics', 'If you allow analytics, Google Analytics (including cookies) and Vercel Analytics measure visits, booking clicks, completed bookings and successful enquiries. The site saves your analytics choice in local storage. Change it using Analytics settings on this site. Declining analytics does not prevent booking or contacting me.'],
+            ['4. Appointments and providers', 'Vercel hosts this site. Where the booking page displays Calendly, it processes scheduling details and provides its own cookie controls. For direct bookings I store your contact details, optional company, topic, timezone and appointment details in a booking database. Google Calendar and Meet handle invitations and calls. Mailgun sends confirmations, changes and reminders. Google reCAPTCHA helps prevent abuse. Providers may process technical information such as IP addresses.'],
+            ['Booking records', 'The scheduling service normally removes completed booking records from its database 30 days after the scheduled time. Unresolved issues may require longer retention. Email and calendar copies are separate. Keep your private management link confidential. Contact me to request a change or deletion.'],
             ["5. Data Security", "We implement appropriate measures to keep your data secure. No method of transmission over the internet or electronic storage is completely secure, so absolute security cannot be guaranteed."],
             ["6. Your Rights", "You can request access to the personal data we hold about you or ask us to delete your personal data by contacting us through the contact page."],
             ["7. Changes to This Privacy Policy", "We may update this policy from time to time. Changes will be posted on this page with an updated date."],

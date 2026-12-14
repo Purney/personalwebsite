@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Data } from "@/data/servicesData";
-import { architectureAuditOffers } from "@/data/architectureAuditOffers";
+import { architectureAuditOffers } from '@/data/architectureAuditOffers';
+import { appointmentKind, appointments, auditService, bookingPath, detailService, nativeBooking } from '@/lib/booking';
+import { track } from '@/lib/analytics';
 
-const DEFAULT_BOOKING_URL = "https://calendly.com/hello-william-purnell/initial-call";
 const architectureServiceOptions = [
-  { title: "Technical Detail Search for Architecture Practices" },
-  { title: "Architecture AI & Automation Audit" },
+  { title: detailService },
+  { title: auditService },
   ...architectureAuditOffers.map((offer) => ({ title: offer.name })),
 ];
 
@@ -26,10 +27,10 @@ export default function ContactForm({
   subHeading = "Tell me which process is slow, repetitive, or hard to scale. I will review it and we can discuss where automation could save time, connect tools, and reduce manual work.",
   headingLevel = "h2",
   sectionId = "contact",
-  bookingUrl = DEFAULT_BOOKING_URL,
+  bookingUrl: customBookingUrl,
   bookingButtonText = "Book a consultation",
   submitButtonText = "Send consultation request",
-  successMessage = "Your message has been sent successfully. You can also book a consultation below.",
+  successMessage = "Your request has been sent. I’ll follow up by email.",
   messageLabel = "What workflow should we discuss?",
   messagePlaceholder = "For example: we manually copy new enquiries into three tools and want to route them automatically.",
   defaultService = Data[0].title,
@@ -56,21 +57,14 @@ export default function ContactForm({
   const [recaptchaToken, setRecaptchaToken] = useState("");
   const [website, setWebsite] = useState("");
 
+  const kind = appointmentKind(service, architectureAuditOffers);
+  const bookingUrl = customBookingUrl === undefined
+    ? (nativeBooking || appointments[kind].url ? bookingPath(kind) : null)
+    : customBookingUrl;
+
   function requestCaptcha() {
     setCaptchaRequested(true);
   }
-
-  useEffect(() => {
-    const loadCaptcha = () => setCaptchaRequested(true);
-
-    if ("requestIdleCallback" in window) {
-      const idleId = window.requestIdleCallback(loadCaptcha, { timeout: 1200 });
-      return () => window.cancelIdleCallback(idleId);
-    }
-
-    const timeoutId = window.setTimeout(loadCaptcha, 500);
-    return () => window.clearTimeout(timeoutId);
-  }, []);
 
   const handleChange = (token) => {
     handleCaptchaSubmission(token);
@@ -128,18 +122,20 @@ export default function ContactForm({
         throw new Error("Message failed to send");
       }
 
+      track('contact_submitted', kind);
       setSubmittedName(name);
       setMessagedSubmitted(true);
       setEmail("");
       setMessage("");
-      setService(defaultService);
       setOtherService("");
       setName("");
       setRecaptchaToken("");
       setWebsite("");
       setIsVerified(false);
       setCaptchaRequested(false);
-    } catch (error) {
+    } catch {
+      handleExpired();
+      setCaptchaRequested(false);
       alert("Sorry, something went wrong. Please try again.");
     } finally {
       setIsSubmitting(false);
@@ -286,7 +282,9 @@ export default function ContactForm({
                   />
               ) : (
                 <div className="border border-white/10 bg-white/[0.04] px-4 py-3 text-center text-sm text-slate-300">
-                  Preparing secure verification...
+                  <button type="button" className="min-h-11 underline" onClick={requestCaptcha}>
+                    Load Google reCAPTCHA to verify your request
+                  </button>
                 </div>
               )}
             </div>

@@ -1,4 +1,6 @@
-const consultationUrl = "https://calendly.com/hello-william-purnell/initial-call";
+import { bookingPath } from '@/lib/booking';
+
+const consultationUrl = bookingPath('general');
 
 export default function CTASection() {
   return (

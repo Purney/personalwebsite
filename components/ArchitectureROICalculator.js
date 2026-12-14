@@ -3,7 +3,9 @@
 import { useMemo, useRef, useState } from "react";
 import { calculateTotals, calculateWorkflow, clamp, toNumber } from "@/lib/roi-calculations";
 
-const consultationUrl = "https://calendly.com/hello-william-purnell/initial-call";
+import { bookingPath } from '@/lib/booking';
+
+const consultationUrl = bookingPath('audit');
 
 const confidenceOptions = [
   { label: "Low", value: 0.4 },

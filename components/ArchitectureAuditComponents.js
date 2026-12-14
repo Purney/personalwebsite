@@ -36,7 +36,7 @@ export function AuditStickyCTA() {
             rel="noopener noreferrer"
             className="btn-primary px-4 py-2 text-xs"
           >
-            Book an Audit
+            Discuss an audit
           </a>
           <Link href="#compare" className="btn-secondary px-4 py-2 text-xs">
             Compare Options
@@ -238,7 +238,7 @@ export function ArchitectureAuditCTA({ title, copy, secondaryHref = "/contact" }
             rel="noopener noreferrer"
             className="btn-primary"
           >
-            Book an Architecture AI Audit
+            Discuss an architecture AI audit
           </a>
           <Link
             href={secondaryHref}
@@ -442,7 +442,7 @@ export function OfferDetailPage({ offer }) {
                 rel="noopener noreferrer"
                 className="btn-primary mt-6 w-full"
               >
-                Book this package
+                Discuss this package
               </a>
             </div>
           </div>

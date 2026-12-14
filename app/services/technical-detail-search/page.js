@@ -1,3 +1,4 @@
+import { bookingPath } from '@/lib/booking';
 import Link from "next/link";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import SectionWrapper from "@/components/SectionWrapper";
@@ -5,7 +6,7 @@ import { FAQGrid } from "@/components/ArchitectureAuditComponents";
 import { absoluteUrl, getBreadcrumbSchema, getFAQSchema, getSEOTags } from "@/lib/seo";
 
 const path = "/services/technical-detail-search";
-const bookingUrl = "https://calendly.com/hello-william-purnell/initial-call";
+const bookingUrl = bookingPath('detail');
 
 export const metadata = getSEOTags({
   title: "Find Past Technical Details Faster | William Purnell",

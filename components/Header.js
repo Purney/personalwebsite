@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import PrimaryButton from "./PrimaryButton";
-
-const consultationUrl = "https://calendly.com/hello-william-purnell/initial-call";
+import PrimaryButton from './PrimaryButton';
+import { bookingPath } from '@/lib/booking';
+import { usePathname } from 'next/navigation';
 
 const navItems = [
   { href: "/about", label: "About" },
@@ -13,6 +13,15 @@ const navItems = [
 ];
 
 export default function Header() {
+  const pathname = usePathname();
+  const consultationUrl = bookingPath(
+    pathname.startsWith('/services/architecture-ai-automation-audit') || pathname === '/book/audit'
+      ? 'audit'
+      : pathname === '/services/technical-detail-search' || pathname === '/book/detail'
+        ? 'detail'
+        : 'general',
+  );
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const toggleMenu = () => setIsMenuOpen((current) => !current);
 

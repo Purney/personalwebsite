@@ -1,4 +1,5 @@
 // @ts-check
+import { bookingPath } from '@/lib/booking';
 
 /**
  * @typedef {Object} OfferSummary
@@ -35,10 +36,7 @@
 
 export const architectureAuditBasePath = "/services/architecture-ai-automation-audit";
 
-export const architectureAuditBookingUrl =
-  process.env.NEXT_PUBLIC_ARCHITECTURE_AUDIT_BOOKING_URL ||
-  process.env.NEXT_PUBLIC_BOOKING_URL ||
-  "https://calendly.com/hello-william-purnell/initial-call";
+export const architectureAuditBookingUrl = bookingPath('audit');
 
 export const architectureAuditContactEmail =
   process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@william-purnell.com";

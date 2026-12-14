@@ -1,7 +1,9 @@
 import Link from "next/link";
 import HeroWorkflowPreview from "./HeroWorkflowPreview";
 
-const consultationUrl = "https://calendly.com/hello-william-purnell/initial-call";
+import { bookingPath } from '@/lib/booking';
+
+const consultationUrl = bookingPath('general');
 
 export default function HeroSection() {
   return (
