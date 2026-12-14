@@ -9,10 +9,24 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 | [1 · Foundations](01-foundations.md) | Public booking routes observed | Check analytics and contact delivery | Confirm baseline and live reporting |
 | [1B · Native booking](01b-native-booking.md) | Live availability verified | [Check delivery and reminder jobs](01b-activation.md) | Controlled booking, cancellation and reminder checks |
 | [2 · Conversion](02-conversion.md) | Homepage and architecture hub live 14 December 2026 | Review copy on a phone and gather buyer feedback | Verify live booking attribution and review 15 December–11 January |
-| [3 · Demonstration](03-demonstration.md) | Implemented and verified locally | Review fictional records, video and calculator | Approve content, deploy and confirm GA4 attribution |
-| [4 · Acquisition](04-acquisition.md) | Two guides and query map verified locally | Review byline, examples, log and distribution drafts | Publish approved pages, verify indexing and measure 28 days |
+| [3 · Demonstration](03-demonstration.md) | Demo and calculator live | Review buyer feedback | Confirm GA4 attribution |
+| [4 · Acquisition](04-acquisition.md) | Both guides and index live and listed in sitemap | Review distribution drafts | Verify Google indexing and measure 28 days |
+| [Drawing search call preparation](#drawing-search-call-preparation) | Local implementation | Review questions and budget ranges | Verify owner inbox after deployment |
 
-**Production serves native booking and Phase 2.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
+**Production serves native booking and Phases 2–4.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
+
+## Drawing search call preparation
+
+The full path preview beneath the label pattern uses fictional Orchard House values, the visitor’s chosen order and custom labels. Storage and file type affect the example root and extension. The sample stays in the browser. The briefing includes the actual selected pattern and sources.
+
+14 December 2026 · The optional questionnaire appears after confirmation of a native technical drawing search call and through the private management link. No new credentials or database migration required. Leave the other two booking journeys unchanged.
+
+The confirmation screen and email invite guests to personalise their demo. One example is enough. Guests drag or tap labels into the folders and file name boxes and can add custom labels. They can drag an issue sheet, title block, register or other source onto any field or the example search phrase. File types, time and budget estimates are under an optional disclosure. Use the emailed pattern to prepare a fictional example and check whether the practice can find the right revision. A skipped question leaves that information unknown.
+
+- **Codex** · Maintain the fields in `lib/drawing-questions.js` and briefing logic in `lib/scheduling/preparation.js`. Mailgun sends a plain-text summary to the configured booking calendar owner on submission. The database keeps submission status, not answers. No questionnaire answers enter analytics or Calendar. The local sandbox never sends mail.
+- **Will** · Review the suggested pilot budget bands and 46-week assumption. After deploying, make a controlled booking and submit a fictional pattern. Confirm inbox receipt, the correct UK meeting time and the absence of answers from the invitation. Cancel the test call. Mailbox retention is separate from MongoDB retention.
+- **Example** · 100 team searches per week, 14 minutes today and a four-minute target at £45 per hour imply 766.7 hours or £34,500 of annual capacity. Verify the target, frequency and cost. This figure does not establish willingness to pay.
+- **On the call** · Ask who approves a pilot, what evidence would justify the spend, and which project could support a time-limited test. Agree how to check the right revision, search success and time recovered. If a prospect skips the form, use their original booking topic. No briefing is sent without a submission.
 
 ## Will · Manual Phase 1 checklist
 

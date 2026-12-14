@@ -9,6 +9,7 @@ import { track } from '@/lib/analytics';
 import { displayTime } from '@/lib/scheduling/times';
 
 const Captcha = dynamic(() => import('react-google-recaptcha'), { ssr: false });
+const DrawingPreparation = dynamic(() => import('./DrawingPreparation'));
 const questions = {
   general: 'Which task would you like to automate?',
   audit: 'Which practice workflow takes the most time?',
@@ -89,6 +90,7 @@ export default function BookingFlow({ kind }) {
   const [sandbox, setSandbox] = useState(false);
   const [calendarPreview, setCalendarPreview] = useState(false);
   const [testToken, setTestToken] = useState('');
+  const [preparationToken, setPreparationToken] = useState('');
   const captchaRef = useRef(null);
   const token = useRef('');
   const requestId = useRef('');
@@ -110,6 +112,7 @@ export default function BookingFlow({ kind }) {
           setSandbox(result.sandbox === true);
           setCalendarPreview(result.calendarPreview === true);
           setCurrent(managing ? result : null);
+          setPreparationToken(result.preparationToken || '');
           setSlots(result.slots || []);
           setStep(managing ? 'manage' : 'times');
         }
@@ -171,6 +174,7 @@ export default function BookingFlow({ kind }) {
       });
 
       setTestToken(result.testToken || '');
+      setPreparationToken(result.preparationToken || '');
 
       if (!managing && !result.sandbox && result.status === 'confirmed') {
         track('booking_confirmed', kind);
@@ -280,6 +284,15 @@ export default function BookingFlow({ kind }) {
               <p>{step === 'pending' ? 'Please check your email before trying again. Contact William if no update arrives.' : 'Check your email for the calendar update.'}</p>
             )}
           </div>
+        )}
+        {preparationToken && ['confirmed', 'manage'].includes(step) && (
+          <DrawingPreparation
+            key={preparationToken}
+            token={preparationToken}
+            request={request}
+            sandbox={sandbox}
+            expanded={!managing}
+          />
         )}
         {error && <p role="alert" className="mt-4 text-accent-amber">{error}</p>}
       </div>

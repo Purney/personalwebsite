@@ -1,11 +1,12 @@
 import { nativeBooking } from '@/lib/booking';
 import { calendar } from '@/lib/scheduling/google';
 import {
-  BookingError, configured, digest, readGuest, requireBooking, verifyHuman, verifyToken,
+  BookingError, configured, digest, preparationAccess, readGuest, requireBooking, verifyHuman, verifyToken,
 } from '@/lib/scheduling/security';
 import { checkActive, database, lookup, reserve, reserved, throttle } from '@/lib/scheduling/store';
 import { availableTimes } from '@/lib/scheduling/times';
 import { processCall } from '@/lib/scheduling/worker';
+import { sendPreparation } from '@/lib/scheduling/preparation';
 
 export const maxDuration = 60;
 
@@ -44,7 +45,7 @@ async function readBody(request) {
 async function execute(request) {
   const body = await readBody(request);
   const action = body?.action;
-  requireBooking(['slots', 'create', 'inspect', 'move', 'cancel'].includes(action));
+  requireBooking(['slots', 'create', 'inspect', 'move', 'cancel', 'prepare'].includes(action));
 
   if (process.env.NODE_ENV === 'development' && process.env.BOOKING_SANDBOX === 'true' && !process.env.VERCEL) {
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(request.url).hostname);
@@ -64,6 +65,14 @@ async function execute(request) {
   const db = await database();
   const ip = request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown';
   await throttle(db, 'all:' + ip, 90);
+
+  if (action === 'prepare') {
+    const access = verifyToken(body.token, 'prepare');
+    await throttle(db, 'prepare:' + access.id, 8);
+    await sendPreparation(db, access.id, access.revision, body.answers);
+
+    return json({ status: 'sent' });
+  }
 
   if (action === 'slots') {
     const google = await calendar();
@@ -88,7 +97,7 @@ async function execute(request) {
     checkActive(current, revision);
 
     if (action === 'inspect') {
-      return json({ kind: current.kind, start: Number(current.starts_at) });
+      return json({ kind: current.kind, start: Number(current.starts_at), ...preparationAccess(current) });
     }
 
     if (action === 'move' && !body.start) {
@@ -113,7 +122,7 @@ async function execute(request) {
   }
 
   if (result.state === 'confirmed' && action !== 'cancel') {
-    return json({ status: 'confirmed', start: Number(result.starts_at) });
+    return json({ status: 'confirmed', start: Number(result.starts_at), ...preparationAccess(result) });
   }
 
   return json({ status: 'pending' }, 202);
