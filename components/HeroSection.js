@@ -1,63 +1,31 @@
-import Link from "next/link";
-import HeroWorkflowPreview from "./HeroWorkflowPreview";
-
+import Link from 'next/link';
+import { FiArrowRight } from 'react-icons/fi';
 import { bookingPath } from '@/lib/booking';
-
-const consultationUrl = bookingPath('general');
+import DrawingExample from './DrawingExample';
 
 export default function HeroSection() {
   return (
-    <section className="relative isolate min-h-[calc(100vh-84px)] overflow-hidden bg-background-dark py-20 text-white md:py-28">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute left-1/2 top-0 h-[42rem] w-[42rem] -translate-x-1/2 rounded-full border border-accent-cyan/15 bg-[radial-gradient(circle,rgba(34,211,238,0.14),transparent_62%)] blur-3xl" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(148,163,184,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.07)_1px,transparent_1px)] bg-[size:72px_72px] opacity-40" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,transparent,rgba(5,10,23,0.88)_68%)]" />
-      </div>
-      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 md:px-8 lg:grid-cols-[1.02fr_0.98fr]">
+    <section id="intro" className="border-b border-white/10 bg-hero-glow text-white">
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-[1fr_0.96fr] lg:gap-14 lg:py-20">
         <div>
-          <p className="mb-5 inline-flex border border-accent-amber/30 bg-white/5 px-3 py-2 text-kicker">
-            AI automation and workflow engineering
-          </p>
-          <h1 className="max-w-5xl text-4xl font-semibold leading-tight text-white md:text-6xl lg:text-7xl">
-            I Build AI Automation Systems for Businesses That Want to Move Faster
+          <p className="text-kicker !tracking-[0.15em]">For UK architecture practices</p>
+          <h1 className="mt-5 text-balance text-[2.5rem] font-semibold leading-[1.06] tracking-[-0.045em] sm:text-6xl xl:text-7xl">
+            Find past drawings <span className="text-accent-cyan">without the folder hunt.</span>
           </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300 md:text-xl">
-            I help companies design, build, and integrate AI-powered workflows,
-            internal tools, and automations that reduce manual work and improve
-            operational efficiency.
+          <p className="mt-5 max-w-xl text-lg leading-7 text-slate-300 md:text-xl md:leading-8">
+            Describe the detail you remember. I build search tools that use your drawing issue sheets to point your team back to the original file.
           </p>
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <a
-              href={consultationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-primary"
-            >
-              Book a Free Automation Consultation
-            </a>
-            <Link
-              href="/projects"
-              className="btn-secondary"
-            >
-              View Automation Projects
+          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link className="btn-primary w-full gap-3 sm:w-auto" href={bookingPath('detail')}>
+              Book a free call <FiArrowRight aria-hidden="true" />
+            </Link>
+            <Link className="inline-flex min-h-11 items-center font-medium underline decoration-slate-500 hover:text-accent-cyan" href="/industries/architecture">
+              Architecture services
             </Link>
           </div>
-          <dl className="mt-12 grid max-w-2xl grid-cols-3 gap-4 border-t border-white/10 pt-6">
-            {[
-              ["5+", "years software engineering"],
-              [".NET", "React, Next.js"],
-              ["UK", "OpenAI integration"],
-            ].map(([value, label]) => (
-              <div key={label}>
-                <dt className="text-2xl font-semibold text-white">{value}</dt>
-                <dd className="mt-1 text-xs uppercase tracking-[0.16em] text-slate-300">
-                  {label}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <p className="mt-3 text-sm text-slate-300">30 minutes with William Purnell · Google Meet</p>
         </div>
-        <HeroWorkflowPreview />
+        <DrawingExample />
       </div>
     </section>
   );

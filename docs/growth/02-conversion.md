@@ -6,9 +6,16 @@ Goal — visitors can recognise their problem, see credible proof and choose a r
 
 ## Will · Decisions and content
 
-- Confirm whether UK architecture practices are the primary market. Rank two buyer roles and three recurring pain points from recent conversations. Retain a clear general automation entry.
-- Verify £1,495, £4,595 and £6,950 pricing, VAT treatment, exclusions, turnaround, availability and what a free call delivers. Provide approved headshot, bio, client permissions and substantiated results.
+- [x] UK architecture practices come first. Lead with finding technical drawings. Keep general automation one click away. Keep prices on existing service pages until confirmed.
+- [ ] Review the fictional standing seam roof example, the reuse of the About page headshot and the proposed 30-minute discussion. Confirm which buyer roles and other recurring problems to prioritise.
+- [ ] Verify £1,495, £4,595 and £6,950 pricing, VAT treatment, exclusions and turnaround before extending pricing beyond the existing service pages. Supply permission and evidence before adding client results.
 - Ask five representative prospects what they think is offered, who it serves, what it costs and what they would click next. Log anonymised objections and the first confusing section.
+
+## Local implementation · 14 December 2026
+
+The [home page](http://localhost:3000/) and [architecture hub](http://localhost:3000/industries/architecture) are ready for review. The sample drawing is illustrative. Text 2 Quiz is explicitly presented as a separate experiment. The homepage links to services for technical detail instead of repeating a stack list. See the [tracker](README.md#evidence-log) for checks and baseline observations.
+
+Before release, verify the final copy, preview the branded pages on a physical phone and confirm the live booking and analytics journeys. After release record the deployment ID and compare qualified calls, landing-page sessions, booking click sessions and confirmed bookings by device over 28 complete days. Separate general, audit and drawing-search journeys. Use the same consent and traffic exclusions on both sides. Pre-release booking session counts remain unknown.
 
 ## Codex · Delivery sequence
 

@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+html {
+  scroll-padding-top: 5.5rem;
+}
+
+html:has(#mobile-navigation[open]) {
+  overflow: hidden;
+}
+
 body {
     color: #E2E8F0;
     background:

@@ -6,13 +6,13 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 
 | Plan | Codex | Will | Next checkpoint |
 | --- | --- | --- | --- |
-| [1 · Foundations](01-foundations.md) | Local implementation, see evidence below | Account setup and release open | Preview, capture baseline and verify live |
-| [1B · Native booking](01b-native-booking.md) | Atlas verified, business Calendar linked locally, Vercel production secrets saved | [Review test calendar and activation](01b-activation.md) | Run a controlled preview, then verify production reminders |
-| [2 · Conversion](02-conversion.md) | Planned | Confirm audience, claims and proof | Agree first-screen message and pricing |
+| [1 · Foundations](01-foundations.md) | Public booking routes observed | Check analytics and contact delivery | Confirm baseline and live reporting |
+| [1B · Native booking](01b-native-booking.md) | Live availability verified | [Check delivery and reminder jobs](01b-activation.md) | Controlled booking, cancellation and reminder checks |
+| [2 · Conversion](02-conversion.md) | Homepage and architecture hub implemented and tested locally | Review drawing example and call expectations | Approve copy, release and measure for 28 days |
 | [3 · Demonstration](03-demonstration.md) | Planned | Supply approved examples and limits | Confirm sample searches and expected results |
 | [4 · Acquisition](04-acquisition.md) | Planned | Select buyer questions and channels | Map search queries to pages |
 
-**Phases 1 and 1B have not been deployed by Codex.** Native booking is the chosen path. Do not create extra Calendly events. Keep the existing event for fallback until the replacement is verified. Never treat a passing local test as a confirmed production booking.
+**Production serves native booking. Phase 2 remains local.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
 
 ## Will · Manual Phase 1 checklist
 
@@ -56,6 +56,14 @@ Store aggregate numbers only. Unknown is not zero.
 Read this file, the active phase and the current Git diff before starting work. Recheck whether production matches the last recorded release. Keep completed local work distinct from published changes. For each milestone append a dated entry with owner, paths or revision, checks, evidence, blockers and next action. Update the table and check off manual steps only after confirmation. Do not include personal data, keys or client documents.
 
 ## Evidence log
+
+### 14 December 2026 · Codex · Phase 2 conversion
+
+- Will selected UK architecture practices first, finding technical drawings as the main problem and general automation second. Leave prices on existing service pages. See [Phase 2 decisions and remaining work](02-conversion.md).
+- Before editing, production deployment dpl_82gWkJSshg2VTPvBfgvdCS8bapnE was ready with the prior homepage and native booking interface. Public availability returned HTTP 200 with slots and no sandbox flag enabled. No appointment or email was triggered. Production reminders, conversion receipt and real delivery remain unverified.
+- Local homepage and header route drawing enquiries to /book/detail. The general link uses /book/general. The new /industries/architecture page connects both architecture services and /book/audit. Added schema, breadcrumbs, sitemap coverage, mobile dialog and focus tests. Original copy is in Git revision 04d3f7c.
+- Passed lint, 36 unit tests, 33-page native production build, four Chromium conversion tests, 320–1440 px reflow, 200% CSS zoom and 11 local destinations returning HTTP 200. Prettier unavailable. No deployment or live conversion lift claimed.
+- Local development server, unthrottled Chromium, reduced motion, fresh page then three repeat visits, network idle. Homepage largest contentful paint in ms at 390 × 844 changed from [1844, 776, 592, 604] to [504, 220, 240, 304]. At 1440 × 960 it changed from [816, 1248, 1552, 1592] to [492, 348, 300, 408]. These short development samples include caching and compilation effects. Repeat on a production preview before attributing a speed improvement.
 
 ### 14 December 2026 · January booking rules
 

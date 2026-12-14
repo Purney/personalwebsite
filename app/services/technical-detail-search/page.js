@@ -61,7 +61,7 @@ export default function TechnicalDetailSearch() {
     <main className="bg-background-dark text-slate-100">
       {getBreadcrumbSchema([
         { name: "Home", url: absoluteUrl("/") },
-        { name: "Services", url: absoluteUrl("/services") },
+        { name: 'Architecture', url: absoluteUrl('/industries/architecture') },
         { name: "Technical Detail Search", url: absoluteUrl(path) },
       ])}
       {getFAQSchema(faqs)}
@@ -70,7 +70,7 @@ export default function TechnicalDetailSearch() {
         <div className="relative mx-auto max-w-7xl px-6 md:px-8">
           <Breadcrumbs className="mb-8" items={[
             { href: "/", label: "Home" },
-            { href: "/services", label: "Services" },
+            { href: '/industries/architecture', label: 'Architecture' },
             { href: path, label: "Technical Detail Search" },
           ]} />
           <div className="grid items-center gap-12 lg:grid-cols-[1fr_0.7fr]">

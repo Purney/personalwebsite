@@ -119,14 +119,14 @@ function Preferences() {
       )}
       {choice !== 'loading' && (
         editing || !choice ? (
-          <section aria-label="Analytics preferences" className="border-t border-white/20 bg-slate-950 p-4 text-center text-sm">
-            <p className="mb-3">
-              May I use Google Analytics cookies and Vercel Analytics to measure visits, enquiries and bookings?{' '}
+          <section aria-label="Analytics preferences" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 bg-slate-950 px-3 py-2 text-center text-sm">
+            <p>
+              Allow Google Analytics cookies and Vercel Analytics to measure visits, enquiries and bookings?{' '}
               <a href="/privacy" className="underline">Privacy policy</a>
             </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <button className="btn-secondary" onClick={() => choose('decline')}>Decline analytics</button>
-              <button className="btn-secondary" onClick={() => choose('accept')}>Allow analytics</button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button className="btn-secondary px-3 py-2 normal-case tracking-normal" onClick={() => choose('decline')}>Decline analytics</button>
+              <button className="btn-secondary px-3 py-2 normal-case tracking-normal" onClick={() => choose('accept')}>Allow analytics</button>
             </div>
           </section>
         ) : (

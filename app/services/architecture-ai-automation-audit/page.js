@@ -43,7 +43,7 @@ export default function ArchitectureAIAutomationAudit() {
     <main className="bg-background-dark pb-28 text-slate-100 sm:pb-24">
       {getBreadcrumbSchema([
         { name: "Home", url: "https://www.william-purnell.com/" },
-        { name: "Services", url: "https://www.william-purnell.com/services" },
+        { name: 'Architecture', url: absoluteUrl('/industries/architecture') },
         {
           name: "Architecture AI & Automation Audit",
           url: `https://www.william-purnell.com${architectureAuditBasePath}`,
@@ -60,7 +60,7 @@ export default function ArchitectureAIAutomationAudit() {
               className="mb-8"
               items={[
                 { href: "/", label: "Home" },
-                { href: "/services", label: "Services" },
+              { href: '/industries/architecture', label: 'Architecture' },
                 {
                   href: architectureAuditBasePath,
                   label: "Architecture AI & Automation Audit",

@@ -1,92 +1,31 @@
-import CTASection from "@/components/CTASection";
-import HeroSection from "@/components/HeroSection";
-import LazyContactFormSection from "@/components/LazyContactFormSection";
-import ProcessTimeline from "@/components/ProcessTimeline";
-import ProjectCard from "@/components/ProjectCard";
-import SectionWrapper from "@/components/SectionWrapper";
-import ServiceCard from "@/components/ServiceCard";
-import TestimonialCard from "@/components/TestimonialCard";
-import { architectureAuditBasePath } from "@/data/architectureAuditOffers";
-import { Data as services } from "@/data/servicesData";
-import { Data as projects } from "@/data/projectsData";
-import { Data as testimonials } from "@/data/testimonialData";
-import {
-  FiBarChart2,
-  FiCompass,
-  FiCopy,
-  FiLink,
-  FiMail,
-  FiRepeat,
-  FiSettings,
-  FiUsers,
-} from "react-icons/fi";
+import Link from 'next/link';
+import CTASection from '@/components/CTASection';
+import HeroSection from '@/components/HeroSection';
+import LazyContactFormSection from '@/components/LazyContactFormSection';
+import SectionWrapper from '@/components/SectionWrapper';
+import { architectureAuditBasePath } from '@/data/architectureAuditOffers';
+import { bookingPath } from '@/lib/booking';
 import {
   getAutomationServiceSchema,
   getLocalBusinessSchema,
   getPersonSchema,
   getSEOTags,
   getWebsiteSchema,
-} from "@/lib/seo";
-
-const painPoints = [
-  { title: "Copying data between systems", icon: FiCopy },
-  { title: "Responding to repetitive emails", icon: FiMail },
-  { title: "Manual reporting", icon: FiBarChart2 },
-  { title: "Slow customer onboarding", icon: FiUsers },
-  { title: "Disconnected tools", icon: FiLink },
-  { title: "No clear AI strategy", icon: FiCompass },
-];
-
-const outcomes = [
-  { title: "Automate repetitive admin tasks", icon: FiRepeat },
-  { title: "Connect your tools and data", icon: FiLink },
-  { title: "Build internal dashboards and workflows", icon: FiBarChart2 },
-  { title: "Integrate OpenAI and AI agents into real business processes", icon: FiSettings },
-  { title: "Replace manual handoffs with reliable systems", icon: FiUsers },
-];
-
-const techStack = [
-  "Next.js",
-  "React",
-  "TypeScript",
-  "Tailwind CSS",
-  ".NET",
-  "Azure",
-  "MongoDB",
-  "Stripe",
-  "OpenAI",
-  "Vercel",
-  "APIs",
-  "Automation platforms",
-];
+} from '@/lib/seo';
 
 export const metadata = getSEOTags({
-  title: "AI Automation Developer UK | William Purnell",
-  description:
-    "AI automation developer helping UK businesses build AI workflows, internal tools, OpenAI integrations, and business process automation.",
-  keywords: [
-    "AI automation developer UK",
-    "AI workflow automation",
-    "business process automation",
-    "custom AI integrations",
-    "AI automation for small businesses",
-    "software developer London",
-    "Next.js developer UK",
-    "OpenAI integration developer",
-  ],
-  canonicalUrlRelative: "/",
-  openGraph: {
-    title: "AI Automation Developer UK | William Purnell",
-    description:
-      "Practical AI workflows, internal tools, OpenAI integrations, and automation systems for growing businesses.",
-    url: "https://www.william-purnell.com/",
-  },
+  title: 'Drawing Search & AI Automation for UK Architects | William Purnell',
+  description: 'Find past technical drawings using your existing issue sheets. Work with William Purnell on drawing search, workflow automation and internal tools for UK businesses.',
+  canonicalUrlRelative: '/',
 });
 
-export default function Home() {
-  const featuredProjects = projects.slice(0, 3);
-  const featuredTestimonials = testimonials.slice(0, 3);
+const steps = [
+  ['Describe the detail', 'You remember a standing seam roof, but the project name escapes you. Start with the words you would use to ask a colleague.'],
+  ['Check the references', 'Use the project, drawing number and revision from past issue sheets to narrow down the likely matches.'],
+  ['Review the original', 'Open the source drawing in your existing folders. Your technical team checks its revision and suitability for the new project.'],
+];
 
+export default function Home() {
   return (
     <main className="bg-background-dark text-slate-100">
       {getWebsiteSchema()}
@@ -94,149 +33,51 @@ export default function Home() {
       {getLocalBusinessSchema()}
       {getAutomationServiceSchema()}
       <HeroSection />
-
-      <SectionWrapper
-        eyebrow="The problem"
-        title="Your business is losing hours to manual processes."
-        description="Most teams do not need vague AI hype. They need the repetitive work, handoffs, and reporting loops removed from everyday operations."
-        className="bg-slate-950"
-      >
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {painPoints.map(({ title, icon: Icon }) => (
-            <div
-              key={title}
-              className="flex gap-4 border border-white/10 bg-white/[0.04] p-5 text-slate-200"
-            >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center border border-accent-amber/30 bg-accent-amber/10 text-accent-amber">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 className="pt-2 text-lg font-semibold text-white">{title}</h3>
-            </div>
+      <div className="border-b border-white/10 bg-slate-950">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-1 px-5 py-4 text-sm sm:px-8">
+          <p className="text-slate-300">Working outside architecture?</p>
+          <Link className="inline-flex min-h-11 items-center text-accent-cyan underline" href={bookingPath('general')}>Book a general automation call</Link>
+        </div>
+      </div>
+      <SectionWrapper id="services" eyebrow="Technical detail search" title="From a half-remembered detail to the original drawing">
+        <ol className="grid gap-8 md:grid-cols-3">
+          {steps.map(([title, copy], index) => (
+            <li key={title} className="border-t border-slate-700 pt-5">
+              <span aria-hidden="true" className="font-mono text-accent-cyan">0{index + 1}</span>
+              <h3 className="mt-3 text-xl font-semibold text-white">{title}</h3>
+              <p className="mt-3 leading-7 text-slate-300">{copy}</p>
+            </li>
           ))}
+        </ol>
+        <div className="mt-9 flex flex-wrap gap-4">
+          <Link href="/services/technical-detail-search" className="btn-secondary">Explore drawing search</Link>
+          <Link href={`${architectureAuditBasePath}#compare`} className="inline-flex min-h-11 items-center underline">Compare practice audits and prices</Link>
         </div>
       </SectionWrapper>
-
-      <SectionWrapper
-        eyebrow="The solution"
-        title="Practical AI automation, built around your workflow."
-        description="Start with a focused consultation to identify the highest-value opportunities, then design, build, and integrate reliable automation systems your team can actually use."
-        className="bg-background-dark"
-        headerAlign="right"
-      >
-        <div className="grid gap-4 md:grid-cols-5">
-          {outcomes.map(({ title, icon: Icon }) => (
-            <div
-              key={title}
-              className="flex min-h-24 gap-3 border border-white/10 bg-white/[0.04] p-4 text-sm font-semibold leading-6 text-slate-100"
-            >
-              <Icon className="mt-1 h-5 w-5 shrink-0 text-accent-amber" aria-hidden="true" />
-              <span>{title}</span>
-            </div>
-          ))}
-        </div>
-      </SectionWrapper>
-
-      <SectionWrapper
-        id="services"
-        eyebrow="Services"
-        title="Automation-first software for teams with real operating pressure."
-        description="The focus is not novelty. It is replacing repeated admin, scattered data, and slow handoffs with reliable systems that people can trust."
-        className="bg-slate-950"
-        headerAlign="center"
-      >
-        <div className="mb-8 grid gap-6 border border-accent-amber/25 bg-accent-amber/10 p-6 md:grid-cols-[0.78fr_1fr] md:items-center">
-          <div>
-            <p className="text-kicker">For architecture practices</p>
-            <h3 className="mt-3 text-2xl font-semibold text-white">
-              Explore Architecture AI & Automation Audit.
-            </h3>
-          </div>
-          <div>
-            <p className="max-w-3xl text-sm leading-7 text-slate-200">
-              A fixed-scope audit service for architecture practices that want to identify practical AI and automation opportunities before investing in tools, prototypes or custom software.
-            </p>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <a href={architectureAuditBasePath} className="btn-primary">
-                Explore Architecture AI & Automation Audit
-              </a>
-              <a href={`${architectureAuditBasePath}#compare`} className="btn-secondary">
-                Compare Audit Options
-              </a>
-            </div>
-          </div>
-        </div>
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {services.map((service, index) => (
-            <ServiceCard
-              key={service.title}
-              service={service}
-              index={index}
-            />
-          ))}
-        </div>
-      </SectionWrapper>
-
-      <SectionWrapper
-        eyebrow="Process"
-        title="A practical build process for automation work."
-        description="Small, staged releases make it easier to prove value, protect business continuity, and avoid overbuilding."
-        className="bg-background-dark"
-      >
-        <ProcessTimeline />
-      </SectionWrapper>
-
-      <SectionWrapper
-        eyebrow="Projects"
-        title="Recent builds and product experiments."
-        description="A selection of web platforms, e-commerce systems, and AI product work."
-        className="bg-slate-950"
-        headerAlign="right"
-      >
-        <div className="grid gap-5 md:grid-cols-3">
-          {featuredProjects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
-        </div>
-      </SectionWrapper>
-
-      <SectionWrapper
-        eyebrow="Tech stack"
-        title="Modern engineering foundations behind the automation."
-        description="AI workflows only work when the surrounding software is secure, fast, and maintainable."
-        className="bg-background-dark"
-      >
-        <div className="flex flex-wrap gap-3">
-          {techStack.map((tech) => (
-            <span
-              key={tech}
-              className="border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-slate-200 shadow-panel"
-            >
-              {tech}
-            </span>
-          ))}
-        </div>
-      </SectionWrapper>
-
-      <SectionWrapper
-        eyebrow="Client results"
-        title="Clear communication, useful software, and systems built around the user."
-        className="bg-slate-950"
-        headerAlign="center"
-      >
-        <div className="grid gap-5 md:grid-cols-3">
-          {featuredTestimonials.map((testimonial) => (
-            <TestimonialCard
-              key={`${testimonial.name}-${testimonial.company}`}
-              testimonial={testimonial}
-            />
-          ))}
-        </div>
-      </SectionWrapper>
-
       <CTASection />
+      <SectionWrapper eyebrow="Other automation work" title="What else takes time away from your team?">
+        <div className="grid gap-10 lg:grid-cols-2">
+          <div>
+            <p className="max-w-xl leading-7 text-slate-300">
+              I also connect inboxes, customer records and reporting tools. We’ll map one repeated task, test an improvement with the people doing it and check what changed before expanding it.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-5">
+              <Link className="text-accent-cyan underline" href="/services">All automation services</Link>
+              <Link className="underline" href="/projects">View past projects</Link>
+            </div>
+          </div>
+          <div className="border-l-2 border-accent-amber pl-6">
+            <h3 className="text-xl font-semibold">Related experiment · Text 2 Quiz</h3>
+            <p className="mt-3 leading-7 text-slate-300">
+              I built a tool that turns notes into quiz questions and tested how closely the questions followed the supplied material. It’s an example of my work with source documents.
+            </p>
+            <Link href="/projects/text-2-quiz" className="mt-4 inline-block underline">Read the experiment</Link>
+          </div>
+        </div>
+      </SectionWrapper>
       <LazyContactFormSection
-        title="Book an automation consultation."
-        subHeading="Share the workflow that is slowing your team down. We can discuss where automation could save time, connect tools, or reduce manual work."
+        title="Prefer to write?"
+        subHeading="Tell me what you’re trying to find or automate. A short description is enough. Please leave out confidential project information."
       />
     </main>
   );

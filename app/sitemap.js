@@ -4,6 +4,7 @@ import { architectureAuditBasePath, architectureAuditOffers } from "@/data/archi
 import { siteUrl } from "@/lib/seo";
 
 export const staticLastModified = new Date("2026-07-06T00:00:00.000Z");
+const conversionUpdate = new Date('2026-12-14T00:00:00.000Z');
 
 export default async function sitemap() {
   const baseUrl = siteUrl;
@@ -12,7 +13,7 @@ export default async function sitemap() {
   const staticRoutes = [
     {
       url: `${baseUrl}`,
-      lastModified: staticLastModified,
+      lastModified: conversionUpdate,
       changeFrequency: 'daily',
       priority: 1,
     },
@@ -53,14 +54,20 @@ export default async function sitemap() {
       priority: 0.3,
     },
     {
+      url: `${baseUrl}/industries/architecture`,
+      lastModified: conversionUpdate,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
       url: `${baseUrl}${architectureAuditBasePath}`,
-      lastModified: staticLastModified,
+      lastModified: conversionUpdate,
       changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
       url: `${baseUrl}/services/technical-detail-search`,
-      lastModified: new Date("2026-10-01T00:00:00.000Z"),
+      lastModified: conversionUpdate,
       changeFrequency: "weekly",
       priority: 0.8,
     }
