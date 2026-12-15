@@ -142,6 +142,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       ...(!googleOwner ? { acr_values: requiredAcr } : {}),
       ...(googleOwner ? {
         hd: 'william-purnell.com',
+        prompt: 'select_account',
         claims: JSON.stringify({ id_token: { amr: { essential: true }, auth_time: { essential: true } } }),
       } : {}),
     });
@@ -182,8 +183,18 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     const id = cookieId(request, loginCookie);
     const clear = cookie(loginCookie, '', 0);
 
+    function denied(reason) {
+      const response = respond(403, null, reason === 'challenge' ? [] : [clear]);
+
+      if (googleOwner) {
+        response.headers.set('X-CRM-Signin', reason);
+      }
+
+      return response;
+    }
+
     if (!id || request.method !== 'GET' || url.origin + url.pathname !== callback) {
-      return respond(403);
+      return denied('challenge');
     }
 
     const attempt = await attempts.findOneAndDelete({
@@ -194,7 +205,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     });
 
     if (!attempt) {
-      return respond(403);
+      return denied('challenge');
     }
 
     let claims;
@@ -208,25 +219,38 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       });
 
       claims = tokens.claims();
-    } catch {
-      return respond(403, null, [clear]);
+    } catch (error) {
+      if (googleOwner && error?.cause?.cause?.claim === 'auth_time') {
+        return denied(error.code === 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED' ? 'age' : 'signals');
+      }
+
+      return denied('exchange');
     }
 
     if (!claims || claims.aud !== audience || (!googleOwner && claims.acr !== requiredAcr)) {
       return respond(403, null, [clear]);
     }
 
-    if (googleOwner && (
-      claims.hd !== 'william-purnell.com' ||
-      claims.email !== 'hello@william-purnell.com' ||
-      claims.email_verified !== true ||
-      !Array.isArray(claims.amr) ||
-      !claims.amr.includes('mfa') ||
-      !Number.isSafeInteger(claims.auth_time) ||
-      claims.auth_time < Math.floor(Date.now() / 1000) - 300 ||
-      claims.auth_time > Math.floor(Date.now() / 1000) + 30
-    )) {
-      return respond(403, null, [clear]);
+    if (googleOwner) {
+      if (claims.hd !== 'william-purnell.com' || claims.email !== 'hello@william-purnell.com' ||
+          claims.email_verified !== true || typeof claims.sub !== 'string' || !claims.sub ||
+          digest(issuer + '\n' + claims.sub) !== ownerSubject) {
+        return denied('account');
+      }
+
+      if (!Array.isArray(claims.amr) || !Number.isSafeInteger(claims.auth_time)) {
+        return denied('signals');
+      }
+
+      const now = Math.floor(Date.now() / 1000);
+
+      if (claims.auth_time < now - 300 || claims.auth_time > now + 30) {
+        return denied('age');
+      }
+
+      if (!claims.amr.includes('mfa')) {
+        return denied('mfa');
+      }
     }
 
     if (!owner) {
