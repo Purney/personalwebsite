@@ -3,8 +3,9 @@ import { deploymentAuth } from './deployment.js';
 
 function screen(app, status, message, action) {
   const title = app === 'crm' ? 'Owner workspace' : 'Client portal';
-  const button = action === 'logout' ? 'Sign out' : 'Sign in';
-  const form = action ? `<form method="post" action="/auth/${action}"><button>${button}</button></form>` : '';
+  const button = action === 'logout' ? 'Sign out' : app === 'portal' ? 'Continue with a passkey' : 'Sign in';
+  const prefix = app === 'crm' ? '/crm' : '';
+  const form = action ? `<form method="post" action="${prefix}/auth/${action}"><button>${button}</button></form>` : '';
 
   return new Response(`<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8">
@@ -35,7 +36,9 @@ export function privateRoutes(app, env = process.env) {
   let auth;
 
   return async function handle(request) {
-    const { origin, pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const origin = url.origin;
+    const pathname = app === 'crm' ? url.pathname.replace(/^\/crm(?=\/|$)/, '') || '/' : url.pathname;
     const expected = env[app.toUpperCase() + '_OIDC_ORIGIN'];
 
     try {
@@ -59,7 +62,11 @@ export function privateRoutes(app, env = process.env) {
           return screen(app, 200, 'You’re signed in. Your workspace is being prepared.', 'logout');
         }
 
-        return screen(app, 200, 'Use the account registered for this workspace.', 'start');
+        const message = app === 'portal'
+          ? 'First visit? Open the invitation sent to your work email to set up your passkey. Returning clients can sign in below.'
+          : 'Use the account registered for this workspace.';
+
+        return screen(app, 200, message, 'start');
       }
 
       let response;
@@ -73,7 +80,7 @@ export function privateRoutes(app, env = process.env) {
 
         if (response.ok) {
           const headers = new Headers(response.headers);
-          headers.set('Location', origin + '/');
+          headers.set('Location', app === 'crm' ? origin + '/crm' : origin + '/');
 
           return new Response(null, { status: 303, headers });
         }

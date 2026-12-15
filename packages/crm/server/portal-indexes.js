@@ -1,5 +1,10 @@
 // Run during provisioning with migration credentials, never on a portal request.
 export async function createPortalIndexes(db) {
+  await db.collection('portal_eligibility').createIndex(
+    { 'invite.digest': 1 },
+    { unique: true, sparse: true }
+  );
+
   await db.collection('portal_memberships').createIndex(
     { identityId: 1, agreementId: 1 },
     { unique: true }

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { createPortalReader } from './portal-access.js';
+import { invitationDigest } from './invitations.js';
 
 const minute = 60000;
 const sessionLifetime = 8 * 60 * minute;
@@ -66,12 +67,13 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
   const audience = config.clientMetadata().client_id;
   const googleOwner = owner && issuer === 'https://accounts.google.com';
+  const requiredAcr = owner ? ownerAcr : portalAcr;
 
   if (
     (!owner && app !== 'portal') ||
@@ -79,7 +81,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
     ![issuer, metadata.authorization_endpoint, metadata.token_endpoint, metadata.jwks_uri].every(secureUrl) ||
     !configured(audience) ||
     (googleOwner && ownerAcr !== 'google-mfa') ||
-    (owner && (!configured(ownerSubject) || !configured(ownerAcr) || /\s/.test(ownerAcr)))
+    !configured(requiredAcr) || /\s/.test(requiredAcr) ||
+    (owner && !configured(ownerSubject))
   ) {
     throw new Error('Invalid application identity configuration');
   }
@@ -92,15 +95,22 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
   const identities = db.collection('identities');
   const loginCookie = '__Host-' + app + '-login';
   const sessionCookie = '__Host-' + app + '-session';
-  const callback = origin + '/auth/callback';
+  const base = googleOwner ? origin + '/crm' : origin;
+  const callback = base + '/auth/callback';
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
       request.headers.get('origin') === origin;
   }
 
-  async function start(request) {
+  async function start(request, invitation) {
     if (!sameOriginPost(request)) {
+      return respond(403);
+    }
+
+    const invite = invitationDigest(invitation);
+
+    if (invitation !== undefined && (owner || !invite || typeof redeem !== 'function')) {
       return respond(403);
     }
 
@@ -122,14 +132,14 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
     const nonce = oidc.randomNonce();
     const url = oidc.buildAuthorizationUrl(config, {
       redirect_uri: callback,
-      scope: googleOwner ? 'openid email' : 'openid',
+      scope: googleOwner || !owner ? 'openid email' : 'openid',
       response_type: 'code',
       code_challenge_method: 'S256',
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       state,
       nonce,
       ...(owner ? { max_age: '300' } : {}),
-      ...(owner && !googleOwner ? { acr_values: ownerAcr } : {}),
+      ...(!googleOwner ? { acr_values: requiredAcr } : {}),
       ...(googleOwner ? {
         hd: 'william-purnell.com',
         claims: JSON.stringify({ id_token: { amr: { essential: true }, auth_time: { essential: true } } }),
@@ -139,6 +149,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
     await attempts.insertOne({
       ...context,
       _id: digest(token),
+      invite,
       verifier,
       state,
       nonce,
@@ -201,7 +212,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
       return respond(403, null, [clear]);
     }
 
-    if (!claims || claims.aud !== audience || (owner && !googleOwner && claims.acr !== ownerAcr)) {
+    if (!claims || claims.aud !== audience || (!googleOwner && claims.acr !== requiredAcr)) {
       return respond(403, null, [clear]);
     }
 
@@ -210,14 +221,35 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
       claims.email !== 'hello@william-purnell.com' ||
       claims.email_verified !== true ||
       !Array.isArray(claims.amr) ||
-      !claims.amr.includes('mfa')
+      !claims.amr.includes('mfa') ||
+      !Number.isSafeInteger(claims.auth_time) ||
+      claims.auth_time < Math.floor(Date.now() / 1000) - 300 ||
+      claims.auth_time > Math.floor(Date.now() / 1000) + 30
     )) {
       return respond(403, null, [clear]);
     }
 
-    const user = await identity(claims.sub);
+    if (!owner) {
+      if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.email) {
+        return respond(403, null, [clear]);
+      }
 
-    if (!user) {
+      if (attempt.invite) {
+        const accepted = await redeem?.(attempt.invite, {
+          issuer, subject: claims.sub, email: claims.email,
+        });
+
+        if (accepted !== true) {
+          return respond(403, null, [clear]);
+        }
+      }
+    }
+
+    // Match the confirmed fingerprint displayed during the isolated enrolment check.
+    const subject = googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub;
+    const user = await identity(subject);
+
+    if (!user || (!owner && user.email !== claims.email)) {
       return respond(403, null, [clear]);
     }
 
@@ -236,12 +268,12 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
       identityId: user._id,
       subject: user.subject,
       version: user.version,
-      acr: owner ? ownerAcr : null,
+      acr: requiredAcr,
       lastSeen: new Date(now),
       expiresAt: new Date(now + sessionLifetime),
     });
 
-    return respond(303, origin + '/', [clear, cookie(sessionCookie, token, sessionLifetime / 1000)]);
+    return respond(303, googleOwner ? base : origin + '/', [clear, cookie(sessionCookie, token, sessionLifetime / 1000)]);
   }
 
   async function resolve(request) {
@@ -255,7 +287,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) 
     const session = await sessions.findOneAndUpdate({
       ...context,
       _id: id,
-      acr: owner ? ownerAcr : null,
+      acr: requiredAcr,
       expiresAt: { $gt: new Date(now) },
       lastSeen: { $gt: new Date(now - idleLifetime) },
     }, { $max: { lastSeen: new Date(now) } });

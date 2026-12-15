@@ -4,7 +4,7 @@
 
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
-| Sales | [5 · Foundations](05-foundations.md) | 5B owner sign-in check hosted | [Verify Google MFA, pin owner subject and configure database roles](05b-auth.md) |
+| Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
 | Sales | [6 · Lead intelligence](06-research.md) | Planned | Verified booking feed |
 | Sales | [7 · Pipeline](07-pipeline.md) | Planned | Contacts and task history |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
@@ -28,7 +28,19 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · CRM deployment dpl_GimzzUZjApATQEhxKhudpNPs5Wvk adds fixed failure messages with the reason held in a five-minute encrypted cookie. All 34 CRM tests and scoped ESLint passed. Live Workspace callback verified the owner email, domain, token and presence of authentication method and time. Google did not include mfa in the methods. Access was denied. Retry in a fresh browser session with a password and a separate Google second factor. Do not relax the MFA requirement.
+Latest checkpoint · 15 December 2026 · Will confirmed the live owner dashboard. Atlas confirmed a session for the pinned identity. The owner-only release is live at [the CRM](https://www.william-purnell.com/crm). Keep sync off until independent backup storage is chosen. Client portal and recurring email remain closed. See [record handling and draft notice](05-privacy.md).
+
+- 15 December 2026 · Temporary signed receiver rejected an invalid signature (401) and altered test fixture (400), then accepted two fixed synthetic deliveries (204) with transaction rollback. Live checks found zero contacts, companies, opportunities, matching keys, activities and inbox items. Removed the test variable, restored owner-only deployment and verified receiver 404 and signed-out private no-store 200. One approved Mailgun test reached the business Gmail inbox. No routine email worker deployed.
+- 15 December 2026 · 110 tests passed across 14 files and the CRM production build passed. Local encrypted snapshot drill restored all eight records collections with outbound mail paused. Production recovery and the 24-hour targets remain unverified.
+- 15 December 2026 · Pinned the MFA-confirmed fingerprint. Production checks returned 303 to Google with the correct callback and host-only login cookie and 403 on cross-origin start. Live logout and revocation are outstanding.
+- 15 December 2026 · Both Atlas runtime users were denied reads of booking and each other's data. Identity, activity and audit updates were denied. Transaction checks rolled back cleanly across four auth and eight records collections. Verified active owner and empty opportunities. Revoked the temporary setup account, cleared its local credentials and left both booking accounts unchanged. See [operations](05-operations.md).
+
+- 15 December 2026 · Local 5B–5F work passed 107 tests in 14 files, scoped ESLint and both private production builds. Synthetic tests covered signed delivery, lost acknowledgement, ordering, ambiguous matches, owner actions, mail uncertainty and a partial record copy. See [release and recovery](05-operations.md) for remaining gates.
+- 15 December 2026 · Will supplied a screenshot of the earlier successful five-minute check. Will chose work email, passkeys and verified recovery for clients. See the [client access runbook](05b-client-access.md). No client provider or live membership store is connected and no invites have been sent.
+
+- 15 December 2026 · 5B local client access checks passed. Vitest ran 102 tests in 13 files including 46 CRM tests, excluding the duplicate .vercel staging copy. Scoped ESLint passed. Tests used signed synthetic provider responses and disposable MongoDB. Real passkey enrolment, verified reactivation, invitation delivery and provider integration remain pending.
+
+- 15 December 2026 · CRM deployment dpl_GimzzUZjApATQEhxKhudpNPs5Wvk added fixed failure messages. The first attempt lacked MFA and was correctly denied. The successful retry is recorded above.
 
 - 15 December 2026 · Design baseline recorded. No production provisioning, migration, messaging or billing authorised by a change of tracker status.
 - 15 December 2026 · 5B local portal overview and indexes implemented. Nine tests passed against disposable MongoDB with simulated identities. No live access, login, download or write path. The 60-day window is measured as 60 consecutive 24-hour periods after service ends.

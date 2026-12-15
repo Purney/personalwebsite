@@ -2,17 +2,20 @@ import { randomBytes } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { createAuthIndexes } from './auth.js';
 import { deploymentAuth } from './deployment.js';
+import { createRecordIndexes } from './records.js';
 
 export function databaseFor(app, env, migration = false) {
-  if (app !== 'crm' && app !== 'portal') {
+  if (!['crm', 'portal', 'records'].includes(app)) {
     throw new Error('Unknown application');
   }
 
-  const prefix = app.toUpperCase() + '_AUTH_';
+  const prefix = app === 'records' ? 'CRM_RECORDS_' : app.toUpperCase() + '_AUTH_';
   const name = env[prefix + 'DB'];
   const uri = env[prefix + (migration ? 'MIGRATION_URI' : 'URI')];
 
-  if (!new RegExp('^' + app + '_auth_(local|preview|production)$').test(name)) {
+  const database = app === 'records' ? 'crm_records' : app + '_auth';
+
+  if (!new RegExp('^' + database + '_(local|preview|production)$').test(name)) {
     throw new Error('Invalid auth database');
   }
 
@@ -20,7 +23,8 @@ export function databaseFor(app, env, migration = false) {
     throw new Error('Unexpected deployment environment');
   }
 
-  if (!uri || !uri.startsWith('mongodb+srv://') || (migration && uri === env[prefix + 'URI'])) {
+  if (!uri || !uri.startsWith('mongodb+srv://') || uri === env.MONGODB_URI ||
+      (migration && uri === env[prefix + 'URI'])) {
     throw new Error('Dedicated Atlas credentials required');
   }
 
@@ -39,12 +43,21 @@ export function databaseFor(app, env, migration = false) {
 }
 
 export async function initialiseAuth(app, db, env) {
+  if (app === 'records') {
+    await createRecordIndexes(db);
+    return;
+  }
+
   deploymentAuth(app, db, env);
   await createAuthIndexes(db);
 
   if (app === 'crm') {
     const issuer = env.CRM_OIDC_ISSUER;
     const subject = env.CRM_OIDC_OWNER_SUBJECT;
+
+    if (issuer === 'https://accounts.google.com' && !/^[a-f0-9]{64}$/.test(subject)) {
+      throw new Error('A confirmed Google owner fingerprint is required');
+    }
 
     await db.collection('identities').updateOne(
       { issuer, subject },

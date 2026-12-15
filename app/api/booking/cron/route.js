@@ -2,6 +2,7 @@ import { calendar } from '@/lib/scheduling/google';
 import { configured, matches } from '@/lib/scheduling/security';
 import { database, dueJobs } from '@/lib/scheduling/store';
 import { processCall } from '@/lib/scheduling/worker';
+import { flushOutbox } from '@/lib/scheduling/crm-outbox';
 
 export const maxDuration = 60;
 
@@ -19,6 +20,8 @@ export async function GET(request) {
 
       await Promise.all(jobs.map(({ id }) => processCall(db, google, id)));
     }
+
+    await flushOutbox(db).catch(() => console.error('CRM queue check failed'));
 
     return Response.json({ checked: jobs.length }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {

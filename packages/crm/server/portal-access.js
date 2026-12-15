@@ -3,7 +3,7 @@ import { types } from 'node:util';
 const archiveDuration = 60 * 24 * 60 * 60 * 1000;
 const recordId = /^[a-f0-9]{32}$/;
 
-function validId(value) {
+export function validId(value) {
   return typeof value === 'string' && recordId.test(value);
 }
 

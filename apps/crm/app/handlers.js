@@ -1,4 +1,5 @@
 import * as oidc from 'openid-client';
+import { createHash } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { screen } from './screen.js';
 
@@ -12,7 +13,9 @@ const failures = {
   exchange: 'Google could not complete the secure sign-in exchange. Please try again.',
   account: 'Use the authorised Google Workspace owner account.',
   signals: 'Google did not supply the required security information. Access stays blocked until Google confirms both MFA and sign-in time.',
-  mfa: 'Google did not confirm multi-factor authentication. Sign in to Google with MFA and try again.',
+  mfa: 'Google did not confirm multi-factor authentication. Try signing in with your password and completing a separate Google prompt.',
+  key: 'Google reported a key sign-in without confirming MFA. Choose Try another way, then use your password and a separate second step.',
+  password: 'Google reported a password without confirming MFA. Close all private windows and start a new private session. Complete the second step when Google asks.',
   age: 'Google needs a more recent sign-in. Open this page in a private window and complete Google sign-in with MFA within five minutes.',
 };
 
@@ -140,7 +143,7 @@ export function googleCheck(config, key) {
         const claims = tokens.claims();
 
         if (
-          claims?.iss !== issuer || claims.aud !== audience || !claims.sub ||
+          claims?.iss !== issuer || claims.aud !== audience || typeof claims.sub !== 'string' || !claims.sub ||
           claims.email !== 'hello@william-purnell.com' || claims.email_verified !== true ||
           claims.hd !== 'william-purnell.com'
         ) {
@@ -152,6 +155,14 @@ export function googleCheck(config, key) {
         }
 
         if (!claims.amr.includes('mfa')) {
+          if (claims.amr.includes('swk') || claims.amr.includes('hwk')) {
+            return deny('key');
+          }
+
+          if (claims.amr.includes('pwd')) {
+            return deny('password');
+          }
+
           return deny('mfa');
         }
 
@@ -161,7 +172,9 @@ export function googleCheck(config, key) {
           return deny('age');
         }
 
-        return redirect(home, await seal({ type: 'verified' }));
+        const fingerprint = createHash('sha256').update(issuer + '\n' + claims.sub).digest('hex');
+
+        return redirect(home, await seal({ type: 'verified', fingerprint }));
       } catch {
         return deny('exchange');
       }
@@ -171,8 +184,8 @@ export function googleCheck(config, key) {
       return screen('crm', 404, 'This page is unavailable.');
     }
 
-    if (current?.type === 'verified') {
-      return screen('crm', 200, 'Google Workspace and MFA verified. This five-minute sign-in check has no access to client data.', 'logout');
+    if (current?.type === 'verified' && /^[a-f0-9]{64}$/.test(current.fingerprint)) {
+      return screen('crm', 200, 'Google Workspace and MFA verified. Confirm this account fingerprint before enabling owner access. No client data is connected.', 'logout', current.fingerprint);
     }
 
     if (current?.type === 'denied' && Object.hasOwn(failures, current.reason)) {
@@ -192,6 +205,12 @@ let dispatch;
 export async function handle(request) {
   try {
     if (!dispatch) {
+      if (process.env.CRM_WORKSPACE_ENABLED === 'true') {
+        const { ownerWorkspace } = await import('./workspace.js');
+        dispatch = ownerWorkspace(googleConfig());
+        return await dispatch(request);
+      }
+
       const key = Buffer.from(process.env.CRM_CHECK_KEY, 'base64url');
 
       if (key.length !== 32) {

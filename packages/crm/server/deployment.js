@@ -34,5 +34,6 @@ export function deploymentAuth(app, db, env = process.env) {
     origin: required('ORIGIN'),
     ownerSubject: app === 'crm' ? required('OWNER_SUBJECT') : undefined,
     ownerAcr: app === 'crm' ? required('OWNER_ACR') : undefined,
+    portalAcr: app === 'portal' ? required('PASSKEY_ACR') : undefined,
   });
 }

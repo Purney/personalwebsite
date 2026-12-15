@@ -1,0 +1,25 @@
+# Phase 5 · record handling before activation
+
+## Will's decisions · 15 December 2026
+
+- Include future direct website bookings and contact enquiries once recovery and privacy checks are complete. Leave both switches off until then.
+- Keep unsuccessful prospects’ CRM contact details for three months after last activity. Paying clients are excluded.
+- Decide the encrypted backup destination later. Do not schedule recurring mail on the strength of the one-off test.
+
+## Draft website wording for review
+
+When you contact me or book a call directly, I keep a private record of your name, email address, company if supplied, service of interest and relevant appointment dates and changes. I use it to respond, prepare for the call and follow up on your request. I also record whether you completed the optional questionnaire. Your message, preparation answers and meeting links stay out of this record.
+
+I use MongoDB Atlas to store these records and Vercel to run the service. If we decide not to work together, I remove your prospect contact details from the CRM three months after our last activity. Paying client records are handled separately. The scheduling database, calendar and email have separate retention arrangements. You can contact me to ask for a copy, correction or deletion.
+
+## Codex · required before activation
+
+1. Reconcile the draft with app/privacy/page.js and existing form notices. Keep the existing 30-day booking retention and separate email and calendar disclosures. Do not describe the new feed as active until release.
+2. Make the outcome explicit in the pipeline. A cancellation, no-show or missed reminder alone does not establish an unsuccessful prospect. Record actual last activity separately from delivery retries, inbox reads, internal reminders and backup times. Use three calendar months, clamping end-of-month dates. Flag unclassified records for owner review.
+3. Preview eligible records before erasure. Check linked opportunities, duplicate contacts, paying-client status and unresolved matches before removing personal data. Recheck at execution to protect a recently reactivated prospect. Keep erasure permissions separate from the dashboard. Review related company data, matching keys, inbox entries, backup copies and event references. Prevent replay and restoration from recreating deleted data.
+4. Test month ends, rebooking, shared companies, conflicting matches, mixed paid and unsuccessful opportunities, changed email addresses and recovery after deletion. Record counts without identifiers. No deletion job is active.
+5. Run the [recovery rehearsal](05-operations.md) against the chosen backup store with a separate read-only export role. Do not expand the runtime role to read audit history.
+
+## Will · outstanding decisions
+
+Choose independent backup storage and key custody. Review the proposed wording, processing purposes, lawful basis, providers and separate retention for paying clients and backup copies before launch. Confirm alert cadence and authorise recurring notifications separately.

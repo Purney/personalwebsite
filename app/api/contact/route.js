@@ -1,6 +1,7 @@
 import { architectureAuditOffers } from "@/data/architectureAuditOffers";
 import { Data as services } from "@/data/servicesData";
 import { sendEmail } from '@/lib/mailgun';
+import { queueEnquiry, syncEnabled } from '@/lib/scheduling/crm-outbox';
 import { escapeHtml } from '@/lib/email-html';
 import { appointmentKind, appointments, auditService, bookingUrlFor, detailService, nativeBooking } from '@/lib/booking';
 
@@ -267,6 +268,15 @@ William`;
     await sendEmail(email, customerSubject, customerText, customerHtml, fromEmail);
   } catch {
     console.warn('Enquiry received but acknowledgement failed');
+  }
+
+  if (syncEnabled() && process.env.CRM_ENQUIRIES_ENABLED === 'true') {
+    try {
+      const { database } = await import('@/lib/scheduling/store');
+      await queueEnquiry(await database(), { name, email, kind });
+    } catch {
+      console.error('CRM enquiry queue unavailable. Reconcile against the owner inbox.');
+    }
   }
 
   return jsonResponse({ message: 'Success' }, 200);

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { MongoClient } from 'mongodb';
-import { MongoMemoryServer } from 'mongodb-memory-server-core';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import * as oidc from 'openid-client';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createAuth, createAuthIndexes } from './auth';
@@ -9,31 +9,43 @@ import { deploymentAuth } from './deployment';
 import { databaseFor, initialiseAuth } from './setup';
 import { privateRoutes } from './http';
 import { googleCheck } from '../../../apps/crm/app/handlers';
+import { invitationRedeemer, ownerInvitations, reverseDeposit, suspendForRecovery } from './invitations';
+import { createPortalIndexes } from './portal-indexes';
 
 const issuer = 'https://issuer.example';
 const identityId = 'a'.repeat(32);
 const agreementId = 'b'.repeat(32);
 const ownerAcr = 'urn:example:passkey';
+const email = 'architect@example.com';
+const grantId = 'd'.repeat(32);
+const companyId = 'c'.repeat(32);
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 
 let server;
 let client;
 let db;
+let portal;
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   client = await MongoClient.connect(server.getUri());
   db = client.db('auth_test');
   await createAuthIndexes(db);
+  portal = client.db('portal_test');
+  await createPortalIndexes(portal);
 }, 120000);
 
 beforeEach(async () => {
+  await portal.collection('portal_memberships').deleteMany({});
+  await portal.collection('portal_eligibility').deleteMany({});
+  await db.collection('login_limits').deleteMany({});
   await db.collection('sessions').deleteMany({});
   await db.collection('identities').deleteMany({});
   await db.collection('identities').insertOne({
     _id: identityId,
     issuer,
     subject: 'will',
+    email,
     active: true,
     version: 1,
   });
@@ -48,7 +60,7 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false) {
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem) {
   const origin = 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
@@ -81,6 +93,8 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
       exp: now + 300,
       nonce: params.get('nonce'),
       acr: ownerAcr,
+      email,
+      email_verified: true,
       ...overrides,
     };
     const input = encode({ alg: 'RS256' }) + '.' + encode(payload);
@@ -98,14 +112,17 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
   };
 
   const auth = createAuth({
-    app, db, config, origin, ownerSubject: 'will', ownerAcr: google ? 'google-mfa' : ownerAcr,
+    app, db, config, origin,
+    ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
+    ownerAcr: google ? 'google-mfa' : ownerAcr,
+    portalAcr: ownerAcr, redeem,
   });
 
-  async function begin() {
+  async function begin(invite) {
     const response = await auth.start(new Request(origin + '/auth/start', {
       method: 'POST',
       headers: { origin },
-    }));
+    }), invite);
 
     params = new URL(response.headers.get('location')).searchParams;
     const url = new URL(params.get('redirect_uri'));
@@ -143,6 +160,8 @@ it('keeps the hosted check separate and requires signed Google MFA before showin
 
   for (const [change, message] of [
     [{ amr: [] }, 'did not confirm multi-factor'],
+    [{ amr: ['swk'] }, 'key sign-in without confirming MFA'],
+    [{ amr: ['pwd'] }, 'password without confirming MFA'],
     [{ amr: undefined }, 'did not supply'],
     [{ auth_time: undefined }, 'did not supply'],
     [{ hd: 'other.example' }, 'authorised Google Workspace'],
@@ -174,6 +193,7 @@ it('keeps the hosted check separate and requires signed Google MFA before showin
     const html = await page.text();
 
     expect(html.includes('MFA verified')).toBe(verified);
+    expect(html.includes(createHash('sha256').update('https://accounts.google.com\nwill').digest('hex'))).toBe(verified);
     expect(html).toContain(message);
     expect((await handle(new Request(origin + '/api/clients', { headers }))).status).toBe(404);
     expect(await db.collection('sessions').countDocuments()).toBe(0);
@@ -181,7 +201,9 @@ it('keeps the hosted check separate and requires signed Google MFA before showin
 });
 
 it('requires the pinned Workspace account, domain and signed MFA evidence', async () => {
-  await db.collection('identities').updateOne({}, { $set: { issuer: 'https://accounts.google.com' } });
+  const googleIssuer = 'https://accounts.google.com';
+  const subject = createHash('sha256').update(googleIssuer + '\nwill').digest('hex');
+  await db.collection('identities').updateOne({}, { $set: { issuer: googleIssuer, subject } });
   const claims = {
     email: 'hello@william-purnell.com',
     hd: 'william-purnell.com',
@@ -307,6 +329,30 @@ it('fails closed before setup and refuses a different deployment host', async ()
   expect((await privateRoutes('crm', { CRM_OIDC_ORIGIN: 'https://other.example' })(request)).status).toBe(403);
 });
 
+it('requires a configured passkey policy before offering portal sign-in', async () => {
+  const origin = 'https://portal.example';
+  const env = {
+    PORTAL_AUTH_DB: 'portal_auth_preview',
+    PORTAL_AUTH_URI: 'mongodb+srv://test.example.invalid',
+    PORTAL_OIDC_ORIGIN: origin,
+    PORTAL_OIDC_ISSUER: issuer,
+    PORTAL_OIDC_AUTHORIZATION_ENDPOINT: issuer + '/authorize',
+    PORTAL_OIDC_TOKEN_ENDPOINT: issuer + '/token',
+    PORTAL_OIDC_JWKS_URI: issuer + '/keys',
+    PORTAL_OIDC_CLIENT_ID: 'portal',
+    PORTAL_OIDC_CLIENT_SECRET: 'synthetic',
+  };
+  const request = new Request(origin);
+
+  expect((await privateRoutes('portal', env)(request)).status).toBe(503);
+
+  const ready = privateRoutes('portal', { ...env, PORTAL_OIDC_PASSKEY_ACR: ownerAcr });
+  const page = await ready(request);
+
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain('Continue with a passkey');
+});
+
 it('refuses environment mixups and duplicate migration credentials', () => {
   const env = {
     CRM_AUTH_DB: 'crm_auth_production',
@@ -356,6 +402,141 @@ it.each([
   await db.collection(collection).updateOne({}, { $set: change });
 
   expect(await auth.resolveOwner(request)).toBeNull();
+});
+
+async function invitationFixture() {
+  const owner = provider();
+  const session = await owner.login();
+  const request = new Request(owner.origin + '/crm/invite', {
+    method: 'POST',
+    headers: { origin: owner.origin, cookie: session.headers.get('cookie') },
+  });
+  const issue = ownerInvitations(portal, owner.auth, owner.origin);
+  const redeem = invitationRedeemer(db, portal);
+  const grants = portal.collection('portal_eligibility');
+  await grants.insertOne({
+    _id: grantId, agreementId, companyId, email, status: 'eligible',
+    serviceEndsAt: null, depositVerified: true,
+  });
+
+  return {
+    grants,
+    issue: (req = request) => issue(req, grantId),
+    visitor: (changes = {}) => provider('portal', { sub: 'client', ...changes }, false, false, redeem),
+  };
+}
+
+it('requires a signed-in owner and payment before issuing a recipient-bound invitation', async () => {
+  const { issue, grants } = await invitationFixture();
+  const origin = 'https://crm.example';
+
+  expect(await issue(new Request(origin, { method: 'POST', headers: { origin } }))).toBeNull();
+  expect(await issue(new Request(origin))).toBeNull();
+  await grants.updateOne({}, { $set: { depositVerified: false } });
+  expect(await issue()).toBeNull();
+  expect((await grants.findOne()).invite).toBeUndefined();
+});
+
+it('requires verified work email and passkey evidence before activating or resuming access', async () => {
+  const { issue, visitor, grants } = await invitationFixture();
+  const { token, recipient } = await issue();
+
+  expect(recipient).toBe(email);
+  expect(JSON.stringify(await grants.findOne())).not.toContain(token);
+
+  for (const change of [{ email: 'wrong@example.com' }, { email_verified: false }, { acr: 'password' }]) {
+    const guest = visitor(change);
+
+    expect((await guest.auth.finish(await guest.begin(token))).status).toBe(403);
+  }
+
+  expect(await portal.collection('portal_memberships').countDocuments()).toBe(0);
+  expect(await db.collection('identities').countDocuments({ subject: 'client' })).toBe(0);
+
+  const guest = visitor();
+  expect((await guest.auth.finish(await guest.begin(token))).status).toBe(303);
+  const returning = await guest.login();
+  expect(await guest.auth.readOverview(returning, portal, agreementId)).toMatchObject({ documentsOnly: false });
+  expect(await guest.auth.readOverview(returning, portal, companyId)).toBeNull();
+
+  for (const change of [{ sub: 'replacement' }, { email: 'wrong@example.com' }, { acr: 'recovery' }]) {
+    const untrusted = visitor(change);
+
+    expect((await untrusted.auth.finish(await untrusted.begin())).status).toBe(403);
+  }
+
+  await portal.collection('portal_memberships').updateOne({}, { $set: { status: 'revoked' } });
+  expect(await guest.auth.readOverview(returning, portal, agreementId)).toBeNull();
+  expect((await guest.auth.finish(await guest.begin(token))).status).toBe(403);
+});
+
+it.each([
+  { depositVerified: false },
+  { 'invite.expiresAt': new Date(0) },
+  { companyId: identityId },
+  { agreementId: identityId },
+  { status: 'revoked' },
+  { serviceEndsAt: new Date(0) },
+])('rechecks changed eligibility at redemption %o', async (change) => {
+  const { issue, visitor, grants } = await invitationFixture();
+  const { token } = await issue();
+  const guest = visitor();
+  const callback = await guest.begin(token);
+  await grants.updateOne({}, { $set: change });
+
+  expect((await guest.auth.finish(callback)).status).toBe(403);
+  expect(await portal.collection('portal_memberships').countDocuments()).toBe(0);
+  expect(await db.collection('identities').countDocuments({ subject: 'client' })).toBe(0);
+});
+
+it('invalidates replaced invitations and activates only one concurrent redemption', async () => {
+  const { issue, visitor } = await invitationFixture();
+  const old = await issue();
+  const { token } = await issue();
+  const first = visitor();
+  const second = visitor();
+
+  expect((await first.auth.finish(await first.begin(old.token))).status).toBe(403);
+  const callbacks = await Promise.all([first.begin(token), second.begin(token)]);
+  const results = await Promise.all([first.auth.finish(callbacks[0]), second.auth.finish(callbacks[1])]);
+
+  expect(results.map((result) => result.status).sort()).toEqual([303, 403]);
+  expect(await portal.collection('portal_memberships').countDocuments()).toBe(1);
+  expect(await issue()).toBeNull();
+});
+
+it('withdraws access only for the reversed agreement, including existing sessions', async () => {
+  const { issue, visitor } = await invitationFixture();
+  const { token } = await issue();
+  const guest = visitor();
+  await guest.auth.finish(await guest.begin(token));
+  const request = await guest.login();
+  const membership = await portal.collection('portal_memberships').findOne();
+  const other = 'e'.repeat(32);
+  await portal.collection('portal_memberships').insertOne({ ...membership, _id: other, agreementId: other });
+
+  expect(await reverseDeposit(portal, companyId, agreementId)).toBe(true);
+  expect(await guest.auth.readOverview(request, portal, agreementId)).toBeNull();
+  expect(await guest.auth.readOverview(request, portal, other)).toMatchObject({ documentsOnly: false });
+  expect(await issue()).toBeNull();
+});
+
+it('suspends every client session during verified recovery without transferring membership', async () => {
+  const { issue, visitor } = await invitationFixture();
+  const { token } = await issue();
+  const guest = visitor();
+  await guest.auth.finish(await guest.begin(token));
+  const request = await guest.login();
+  const user = await db.collection('identities').findOne({ subject: 'client' });
+
+  expect(await guest.auth.signedIn(request)).toBe(true);
+  expect(await suspendForRecovery(db, user._id)).toBe(true);
+  expect(await guest.auth.signedIn(request)).toBe(false);
+  expect(await db.collection('sessions').countDocuments({ identityId: user._id })).toBe(0);
+  expect((await guest.auth.finish(await guest.begin())).status).toBe(403);
+
+  const replacement = visitor({ sub: 'different' });
+  expect((await replacement.auth.finish(await replacement.begin())).status).toBe(403);
 });
 
 it('requires both a portal session and membership and rejects a renamed owner cookie', async () => {

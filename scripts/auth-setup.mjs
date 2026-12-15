@@ -4,23 +4,27 @@ import { deploymentAuth } from '../packages/crm/server/deployment.js';
 
 const [, , app, mode] = process.argv;
 
-if (!['crm', 'portal'].includes(app) || !['--check', '--apply'].includes(mode)) {
-  console.error('Usage: npm run auth:setup -- <crm|portal> <--check|--apply>');
+if (!['crm', 'portal', 'records'].includes(app) || !['--check', '--apply'].includes(mode)) {
+  console.error('Usage: npm run auth:setup -- <crm|portal|records> <--check|--apply>');
   process.exitCode = 1;
 } else {
   let runtime;
   let migration;
 
   try {
-    loadEnvFile('apps/' + app + '/.env.local');
+    const target = app === 'records' ? 'crm' : app;
+    loadEnvFile('apps/' + target + '/.env.local');
     runtime = databaseFor(app, process.env);
-    deploymentAuth(app, runtime.db, process.env);
+
+    if (app !== 'records') {
+      deploymentAuth(app, runtime.db, process.env);
+    }
 
     if (mode === '--apply') {
-      loadEnvFile('.env.' + app + '-migration.local');
+      loadEnvFile('.env.' + target + '-migration.local');
       migration = databaseFor(app, process.env, true);
       await initialiseAuth(app, migration.db, process.env);
-      console.log('Auth indexes and initial access provisioned.');
+      console.log('Database provisioning completed.');
     } else {
       console.log('Local configuration validated. No connection attempted.');
     }

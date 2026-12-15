@@ -1,16 +1,24 @@
 # Phase 5B · Private sign-in runbook
 
-## Hosted owner sign-in check · 15 December 2026
+## Live owner access · 15 December 2026
 
-The live callback reached the MFA check. Google returned authentication methods without the required mfa value. Google describes the [last authentication event](https://developers.google.com/identity/siwg/security-bundle) in this claim. Start a fresh private browser session and complete two-step verification. A passkey-only event or selecting an existing session may lack the explicit mfa signal. Keep access denied if it is absent.
+Owner enrolment succeeded in Incognito and the fingerprint was pinned. The isolated check described below is historical. The production dashboard now uses database-backed sessions and the approved owner identity. A previous enrolment cookie cannot start a dashboard session. Sign in again with fresh Google MFA and confirm the empty dashboard, then sign out and verify that reloading requires login. See [release evidence](05-operations.md).
 
-Will chose [the existing website hostname](https://www.william-purnell.com/crm) and mandatory Google Workspace MFA. Only the sign-in check is hosted. The CRM database, real authorisation, portal and business records remain disconnected. Keep the shell separate from any future CRM data routes.
+## Historical owner sign-in check
+
+The current enrolment page shows a 64-character SHA-256 fingerprint of the issuer, newline and immutable Google subject only after verification. Set CRM_OIDC_OWNER_SUBJECT to the confirmed fingerprint and CRM_OIDC_OWNER_ACR to google-mfa. Never use the raw subject or email as the binding. The Google callback includes /crm. The runtime uses CRM_GOOGLE_CLIENT_ID and CRM_GOOGLE_CLIENT_SECRET. Supply the matching OIDC configuration for migration checks.
+
+After the first successful check, both browser modes failed during enrolment. The revised messages distinguish key or password evidence without explicit MFA. Try a password followed by a separate Google challenge. If still denied, record the exact message only. Never collect tokens. See [release steps](05-operations.md).
+
+Will confirmed success by screenshot after enabling MFA. Google describes the [last authentication event](https://developers.google.com/identity/siwg/security-bundle) in this claim. A passkey-only event or selecting an existing session may lack the explicit mfa signal. Keep access denied if it is absent. Clients use the separate [work email and passkey flow](05b-client-access.md).
+
+Will chose [the existing website hostname](https://www.william-purnell.com/crm) and mandatory Google Workspace MFA. The first release hosted only the sign-in check.
 
 - Google Cloud project William Purnell Bookings, internal audience, web client William Purnell CRM. The sole redirect URI is `https://www.william-purnell.com/crm/auth/callback`. Session age and authentication strength claims are enabled. The Calendar desktop client remains separate.
 - [Owner handler](../../apps/crm/app/handlers.js) uses openid and email, PKCE, nonce, state, signed Google tokens and a five-minute encrypted check cookie. It requires the verified hello account, matching hosted domain, MFA and an authentication time within five minutes. Failure or missing claims denies the check. Google lists [conditions for returning these claims](https://developers.google.com/identity/siwg/security-bundle). An internal app exemption from normal verification does not guarantee claim delivery.
 - Vercel project william-purnell-crm holds CRM_GOOGLE_CLIENT_ID, CRM_GOOGLE_CLIENT_SECRET and CRM_CHECK_KEY in production only. The downloaded JSON is in the Git-ignored .env.crm-google.local. Never copy it to the public app. Keep the root Vercel link pointed at wills-freelance-website.
 - The website proxies only /crm and /crm/auth/start, /crm/auth/callback and /crm/auth/logout via [Next configuration](../../next.config.mjs). The same browser origin is shared. Treat any public-site script compromise as an owner-session risk. Review CSP, third-party scripts and origin isolation again before exposing business data.
-- For redeployments, stage only apps/crm/app and its next.config.mjs with a Next.js manifest containing next, react, react-dom, jose and openid-client at the lockfile versions. Deploy that isolated directory to william-purnell-crm. Keep the website routing change in future releases. The first release used CLI deployments, with no automatic Git link for the CRM.
+- The deployed isolated shell contains the screen, enrolment handler without the workspace import, root and auth routes only. The full local app now depends on shared server modules. Do not copy the full app into the shell. Keep the website routing change in future releases. The first release used CLI deployments, with no automatic Git link for the CRM.
 - Verify from the www address in Chrome. Complete a fresh MFA challenge and confirm the verification screen, then sign out. A missing claim must never trigger a weaker fallback. Before granting access to records, independently pin the immutable Google subject, establish the database-backed session below and test revocation. The check cookie grants no access to data.
 
 ## Will · future database-backed access

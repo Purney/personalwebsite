@@ -1,0 +1,16 @@
+export async function sendAlert(to, subject, text) {
+  const credentials = Buffer.from('api:' + process.env.CRM_MAILGUN_KEY).toString('base64');
+  const response = await fetch('https://api.eu.mailgun.net/v3/mg.william-purnell.com/messages', {
+    method: 'POST',
+    headers: { Authorization: 'Basic ' + credentials },
+    body: new URLSearchParams({
+      from: 'William Purnell CRM <support@mg.william-purnell.com>', to, subject, text,
+    }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+  });
+
+  if (!response.ok) {
+    throw new Error('Delivery needs review');
+  }
+}
