@@ -5,7 +5,7 @@
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
 | Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
-| Sales | [6 · Lead intelligence](06-research.md) | Planned | Verified booking feed |
+| Sales | [6 · Lead intelligence](06-research.md) | Local synthetic preview tested | Review examples, permitted sources and AI budget before external integration |
 | Sales | [7 · Pipeline](07-pipeline.md) | Planned | Contacts and task history |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
@@ -28,7 +28,9 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · Will confirmed the live owner dashboard. Atlas confirmed a session for the pinned identity. The owner-only release is live at [the CRM](https://www.william-purnell.com/crm). Keep sync off until independent backup storage is chosen. Client portal and recurring email remain closed. See [record handling and draft notice](05-privacy.md).
+Latest checkpoint · 15 December 2026 · [Phase 6 rehearsal](06-research.md) runs with `npm run dev:research`. Four fictional leads, constrained simulated recommendations, owner decisions, potential capacity estimates and versioned reminder drafts. 120 Vitest tests passed in 15 files. Chrome walkthrough passed at 1280px and 360px. No production deployment, live research, OpenAI spend, booking sync or email delivery for this phase.
+
+- 15 December 2026 · Will confirmed the live owner dashboard. Atlas confirmed a session for the pinned identity. The owner-only release is live at [the CRM](https://www.william-purnell.com/crm). Keep sync off until independent backup storage is chosen. Client portal and recurring email remain closed. See [record handling and draft notice](05-privacy.md).
 
 - 15 December 2026 · Temporary signed receiver rejected an invalid signature (401) and altered test fixture (400), then accepted two fixed synthetic deliveries (204) with transaction rollback. Live checks found zero contacts, companies, opportunities, matching keys, activities and inbox items. Removed the test variable, restored owner-only deployment and verified receiver 404 and signed-out private no-store 200. One approved Mailgun test reached the business Gmail inbox. No routine email worker deployed.
 - 15 December 2026 · 110 tests passed across 14 files and the CRM production build passed. Local encrypted snapshot drill restored all eight records collections with outbound mail paused. Production recovery and the 24-hour targets remain unverified.
