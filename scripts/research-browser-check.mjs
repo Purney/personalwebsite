@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { researchPage } from '../apps/crm/app/research.js';
+import { pipelineExamples } from '../apps/crm/preview/pipeline.js';
+import { pipelineView, pipelineStyles } from '../apps/crm/app/pipeline/view.js';
+import { ownerPage } from '../apps/crm/app/dashboard.js';
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const origin = 'http://127.0.0.1:4317';
@@ -103,6 +106,34 @@ try {
     await click('Preview 24-hour reminder');
     assert.doesNotMatch(await tab.locator('.reminder').innerText(), /£/);
     await click('Reset');
+
+    await tab.getByRole('link', { name: 'View sales pipeline' }).click();
+    await tab.getByRole('heading', { name: 'Sales pipeline' }).waitFor();
+    await click('Reset all examples');
+    await tab.getByRole('navigation').getByRole('link', { name: /Asha Bell/ }).click();
+    await click('Confirm no-show');
+    await tab.getByText(/Awaiting your approval/).waitFor();
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await click('Approve draft only');
+    await tab.getByText(/Approved · delivery disabled/).waitFor();
+    await click('Simulate verified reply');
+    await click('Replay same reply');
+    assert.equal(await tab.locator('.timeline').getByText(/Verified reply linked/).count(), 1);
+    await click('Book another call');
+    assert.equal(await tab.getByRole('button', { name: 'Confirm no-show' }).count(), 0);
+    await click('Advance 7 days');
+    await click('Confirm attendance');
+    await click('Mark qualified');
+    await click('Mark proposed');
+    await click('Mark won');
+    await tab.locator('.panels').getByText('Won', { exact: true }).waitFor();
+    await click('Reset all examples');
+
+    const hosted = ownerPage(pipelineView(pipelineExamples(), 'demo-audit'), pipelineStyles);
+    await tab.setContent(await hosted.text());
+    await tab.getByText(/Awaiting your approval/).waitFor();
+    assert.equal(await tab.getByRole('button').count(), 1);
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     // Exercise the read-only server-rendered markup without contacting Vercel.
     for (const id of ['detail', 'audit', 'general', 'unknown']) {

@@ -198,6 +198,7 @@ export function samplePage(row) {
     `<a href="/crm?research=${item.id}" ${item.id === row._id ? 'aria-current="page"' : ''}>${escape(item.lead.attendee)}</a>`).join('');
 
   return `<a href="/crm">← Owner workspace</a>
+    <p><a href="/crm?pipeline=${row._id}">View sales pipeline</a></p>
     <nav aria-label="Fictional attendees">${nav}</nav>
     <strong>Fictional call · Read only</strong><h1>${escape(row.practice)}</h1>
     <p>${escape(row.attendee)} · ${time(row.start)} UK time</p>
@@ -214,7 +215,8 @@ export function page(row, message = '') {
     <link rel="stylesheet" href="/style.css"></head><body>
     <header><b>William Purnell</b><span>Synthetic records · Offline preview</span></header>
     <nav aria-label="Example attendees">${nav}</nav>
-    <main><small>Discovery call · Version ${row.revision}</small><h1>${escape(row.practice)}</h1>
+    <main><a href="/pipeline/${row._id}">View sales pipeline</a><h1>${escape(row.practice)}</h1>
+    <small>Discovery call · Version ${row.revision}</small>
     <p class="intro">${escape(row.attendee)} · ${time(row.start)} UK time</p>
     ${message ? '<p role="alert">' + escape(message) + '</p>' : ''}
     <form id="review" method="post" action="/${row._id}"><input type="hidden" name="revision" value="${row.revision}"></form>

@@ -57,7 +57,7 @@ export function dashboard(data) {
   const alerts = data.email ? 'Pause email alerts' : 'Enable email alerts';
 
   return ownerPage(`<h1>Owner workspace</h1><p>All times in the UK. Showing up to 50 recent items per list.</p>
-${data.rehearsal ? '<p><a href="/crm?research=demo-detail">Explore fictional discovery calls →</a></p>' : ''}
+${data.rehearsal ? '<p><a href="/crm?pipeline=demo-detail">Open fictional sales pipeline →</a></p><p><a href="/crm?research=demo-detail">Explore fictional discovery calls →</a></p>' : ''}
 <div class="grid"><section><h2>Opportunities</h2>
 ${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>
 <aside><h2>Inbox · ${data.unread.length}</h2>${notices || '<p>No unread activity.</p>'}
@@ -67,7 +67,7 @@ ${data.mailReady ? `<form method="post" action="/crm"><button name="email" value
 </aside></div>`);
 }
 
-export function ownerPage(content) {
+export function ownerPage(content, styles = '') {
   return new Response(`<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -113,6 +113,7 @@ button:hover,summary:hover{color:#ffcf53}
 :focus-visible{outline:3px solid #ffbf00;outline-offset:4px}
 mark{background:#ffbf00;color:#050a17;font-size:.8rem;padding:.12rem .4rem;border-radius:.2rem}
 @media(max-width:44rem){.grid{grid-template-columns:1fr}aside{grid-row:1}header{gap:.5rem}}
+${styles}
 </style></head><body>
 <header><strong>William Purnell</strong><form method="post" action="/crm/auth/logout"><button>Sign out</button></form></header>
 <main>${content}</main></body></html>`, {

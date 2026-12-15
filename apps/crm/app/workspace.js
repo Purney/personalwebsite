@@ -1,7 +1,7 @@
 import { createAuth } from '../../../packages/crm/server/auth.js';
 import { databaseFor } from '../../../packages/crm/server/setup.js';
 import { workspace, changeInbox } from '../../../packages/crm/server/inbox.js';
-import { dashboard } from './dashboard.js';
+import { dashboard, ownerPage } from './dashboard.js';
 import { screen } from './screen.js';
 
 const origin = 'https://www.william-purnell.com';
@@ -94,7 +94,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false)
       return screen('crm', post ? 403 : 200, message, 'start');
     }
 
-    if (url.searchParams.has('research')) {
+    if (url.searchParams.has('research') || url.searchParams.has('pipeline')) {
       // Next's host-matched rewrite can append the captured hostname to the query.
       // It is routing metadata only. The request origin and owner were checked above.
       const queries = new URLSearchParams(url.searchParams);
@@ -105,6 +105,14 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false)
 
       if (!rehearsal || post || queries.size !== 1) {
         return new Response(null, { status: 404, headers: privateHeaders });
+      }
+
+      if (queries.has('pipeline')) {
+        const { pipelineExamples } = await import('../preview/pipeline.js');
+        const { pipelineView, pipelineStyles } = await import('./pipeline/view.js');
+        const content = pipelineView(pipelineExamples(), queries.get('pipeline'));
+
+        return content ? ownerPage(content, pipelineStyles) : new Response(null, { status: 404, headers: privateHeaders });
       }
 
       const { researchPage } = await import('./research.js');

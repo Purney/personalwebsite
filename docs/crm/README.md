@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
 | Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Choose backup and key custody before live use |
-| Sales | [7 · Pipeline](07-pipeline.md) | Planned | Contacts and task history |
+| Sales | [7 · Pipeline](07-pipeline.md) | Synthetic rehearsal | Review the read-only view after MFA and try actions locally |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
 | Delivery | [10 · Onboarding](10-onboarding.md) | Planned | Verified payment |
@@ -28,7 +28,9 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · Will confirmed access after the rewrite fix. [Private pricing](06-research.md) targets 20% of annual value for setup and 12 months combined, with £2,750 setup and £350 monthly minimums for both implementation offers. The guide flags funding gaps and keeps audit scopes separate. 152 tests passed in 19 files, the CRM production build passed and Chrome checked editable and read-only examples at 1280px and 360px. No customer import, delivery, external research, new model calls or quote issuance. Recovery, privacy, signed-out session checks and lifecycle integration remain outstanding.
+Latest checkpoint · 15 December 2026 · [Phase 7](07-pipeline.md) uses four fictional opportunities. Will approved review reminders at 2, 7 and 14 days with a dormant review at 60 days. The [owner view](https://www.william-purnell.com/crm?pipeline=demo-detail) is read-only. Use `npm run dev:research` for disposable local edits. All 166 tests passed across 20 files, along with scoped lint, the CRM production build and Chrome checks at 1280px and 360px. Verify the hosted view after MFA. Live sync, Gmail and CRM delivery stay off.
+
+Phase 6 · 15 December 2026 · Will confirmed access after the rewrite fix. [Private pricing](06-research.md) targets 20% of annual value for setup and 12 months combined, with £2,750 setup and £350 monthly minimums for both implementation offers. The guide flags funding gaps and keeps audit scopes separate. 152 tests passed in 19 files, the CRM production build passed and Chrome checked editable and read-only examples at 1280px and 360px. No customer import, delivery, external research, new model calls or quote issuance. Recovery, privacy, signed-out session checks and lifecycle integration remain outstanding.
 
 - 15 December 2026 · Will approved Git deployment of the read-only synthetic workspace. Both Vercel projects now track main. [Deployment guide](06-vercel.md) includes release checks. Keep live sync and CRM email off.
 

@@ -9,6 +9,8 @@ import { syntheticWorkflow } from '../apps/crm/preview/providers.js';
 import { page } from '../apps/crm/preview/page.js';
 import { sampleContext } from '../apps/crm/preview/questionnaires.js';
 import { ownerInput } from '../packages/crm/server/research-context.js';
+import { pipelineStore } from '../apps/crm/preview/pipeline-store.js';
+import { pipelineStyles, pipelineView } from '../apps/crm/app/pipeline/view.js';
 
 const now = Date.parse('2026-12-15T10:00:00Z');
 const host = '127.0.0.1';
@@ -19,6 +21,7 @@ const cluster = await MongoMemoryReplSet.create({ replSet: { count: 1, ip: host 
 const client = await MongoClient.connect(cluster.getUri());
 const db = client.db('crm_research_synthetic');
 const store = briefStore(db, syntheticWorkflow(now));
+const pipeline = await pipelineStore(db);
 
 async function refresh(example, row, action, changes) {
   const reset = action === 'reset';
@@ -51,17 +54,28 @@ async function handle(req, res) {
   }
 
   if (req.url === '/style.css' && req.method === 'GET') {
-    return res.writeHead(200, { 'Content-Type': 'text/css' }).end(css);
+    return res.writeHead(200, { 'Content-Type': 'text/css' }).end(css + pipelineStyles);
+  }
+
+  const selected = examples.find((entry) => req.url === '/pipeline/' + entry.id);
+  const html = { 'Content-Type': 'text/html; charset=utf-8' };
+
+  if (selected && req.method === 'GET') {
+    const content = pipelineView(await pipeline.read(), selected.id, true);
+
+    return res.writeHead(200, html).end(`<!doctype html><html lang="en-GB"><head>
+      <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Sales pipeline · Synthetic CRM</title><link rel="stylesheet" href="/style.css"></head>
+      <body><main>${content}</main></body></html>`);
   }
 
   const item = req.url === '/' ? examples[0] : examples.find((entry) => req.url === '/' + entry.id);
 
-  if (!item) {
+  if (!item && !selected) {
     return res.writeHead(404).end();
   }
 
-  const row = await store.read(item.id);
-  const html = { 'Content-Type': 'text/html; charset=utf-8' };
+  const row = selected ? null : await store.read(item.id);
 
   if (req.method === 'GET') {
     return res.writeHead(200, html).end(page(row));
@@ -83,6 +97,16 @@ async function handle(req, res) {
 
   if (new Set(fields.keys()).size !== fields.size) {
     return res.writeHead(400).end();
+  }
+
+  if (selected) {
+    const status = await pipeline.change(selected.id, fields);
+
+    if (status !== 303) {
+      return res.writeHead(status).end('The action is unavailable. Reload the pipeline to see the latest version.');
+    }
+
+    return res.writeHead(303, { Location: '/pipeline/' + selected.id }).end();
   }
 
   if (fields.get('revision') !== String(row.revision) || (row.cancelled && action !== 'reset')) {
