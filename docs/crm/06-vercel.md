@@ -14,6 +14,8 @@ The website project `wills-freelance-website` builds the repository root from `p
 
 ## Verification
 
+The installed Next.js rewrite can forward the matched hostname as a query parameter. The original one-parameter check returned 404 on this request after successful owner authentication. The regression test covers a single matching hostname and one example, duplicate values and unexpected parameters. Origin and session verification happen independently before sample selection.
+
 - Locally run `npm --prefix apps/crm run build` with dependencies installed from the repository root. Run the tests in [provider setup](06-provider-setup.md). Browser checks render the read-only samples locally. They do not verify the Vercel proxy.
 - On the hosted domain, a signed-out visitor must see sign-in. After Google MFA use **Explore fictional discovery calls** in the dashboard. Check all four tabs, private no-store headers, logout and session expiry. Confirm sign-out removes access. No public routes to the samples are required.
 - The read-only view uses fixed IDs at `/crm?research=demo-detail` and equivalent tabs. It has no research database reads, edit forms or network calls to providers. Authentication still uses the private auth database. The main dashboard still reads its existing records. Both worker endpoints reject requests in rehearsal mode. Use `npm run dev:research` for the local editable simulation.

@@ -9,6 +9,7 @@ import { deploymentAuth } from './deployment';
 import { databaseFor, initialiseAuth } from './setup';
 import { privateRoutes } from './http';
 import { googleCheck } from '../../../apps/crm/app/handlers';
+import { ownerRoutes } from '../../../apps/crm/app/workspace';
 import { invitationRedeemer, ownerInvitations, reverseDeposit, suspendForRecovery } from './invitations';
 import { createPortalIndexes } from './portal-indexes';
 
@@ -198,6 +199,52 @@ it('keeps the hosted check separate and requires signed Google MFA before showin
     expect((await handle(new Request(origin + '/api/clients', { headers }))).status).toBe(404);
     expect(await db.collection('sessions').countDocuments()).toBe(0);
   }
+});
+
+it('requests the Google chooser and rejects stale or missing MFA with safe retry hints', async () => {
+  const claims = { hd: 'william-purnell.com', email: 'hello@william-purnell.com', amr: ['mfa'] };
+  const now = Math.floor(Date.now() / 1000);
+
+  for (const [change, reason] of [
+    [{ auth_time: now - 700 }, 'age'],
+    [{ auth_time: now + 60 }, 'age'],
+    [{ amr: ['pwd'] }, 'mfa'],
+    [{ amr: undefined }, 'signals'],
+    [{ email: 'other@example.com' }, 'account'],
+  ]) {
+    const { auth, begin, origin } = provider('crm', { ...claims, ...change }, false, true);
+    const start = await auth.start(new Request(origin + '/crm/auth/start', { method: 'POST', headers: { origin } }));
+    const params = new URL(start.headers.get('location')).searchParams;
+
+    expect(params.get('prompt')).toBe('select_account');
+    expect(params.get('max_age')).toBe('300');
+
+    const result = await auth.finish(await begin());
+    expect(result.status).toBe(403);
+    expect(result.headers.get('X-CRM-Signin')).toBe(reason);
+    expect(result.headers.get('set-cookie')).toContain('Max-Age=0');
+  }
+
+  expect(await db.collection('sessions').countDocuments()).toBe(0);
+});
+
+it('removes callback parameters from the address bar on rejection without reflecting arbitrary text', async () => {
+  const auth = {
+    finish: async () => new Response(null, {
+      status: 403, headers: { 'X-CRM-Signin': 'age', 'Set-Cookie': 'test=; Max-Age=0' },
+    }),
+    resolveOwner: async () => null,
+  };
+  const handle = ownerRoutes(auth, () => { throw new Error('Unexpected connection'); });
+  const home = 'https://www.william-purnell.com/crm';
+  const result = await handle(new Request(home + '/auth/callback?code=synthetic&state=private'));
+
+  expect(result.status).toBe(303);
+  expect(result.headers.get('location')).toBe(home + '?signin=age');
+  expect(result.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(result.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(await (await handle(new Request(home + '?signin=age'))).text()).toContain('five-minute window');
+  expect(await (await handle(new Request(home + '?signin=untrusted'))).text()).not.toContain('untrusted');
 });
 
 it('requires the pinned Workspace account, domain and signed MFA evidence', async () => {

@@ -2,6 +2,8 @@
 
 ## Live owner access · 15 December 2026
 
+Will reached the owner dashboard in Incognito. The hosted flow requests Google's [account chooser](https://developers.google.com/identity/openid-connect/openid-connect). Selecting a saved account may reuse an older session. The CRM still requires [signed MFA evidence and an authentication time](https://developers.google.com/identity/siwg/security-bundle) within five minutes. For a fresh sign-in, open a new Chrome Guest profile, go directly to [the CRM](https://www.william-purnell.com/crm) and complete two-step verification. Never share callback addresses, codes, cookies or tokens. A rejected callback redirects to a fixed retry hint on the CRM home page. Only the visible message is needed for troubleshooting.
+
 Owner enrolment succeeded in Incognito and the fingerprint was pinned. The isolated check described below is historical. The production dashboard now uses database-backed sessions and the approved owner identity. A previous enrolment cookie cannot start a dashboard session. Sign in again with fresh Google MFA and confirm the empty dashboard, then sign out and verify that reloading requires login. See [release evidence](05-operations.md).
 
 ## Historical owner sign-in check

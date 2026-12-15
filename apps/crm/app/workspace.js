@@ -7,6 +7,14 @@ import { screen } from './screen.js';
 const origin = 'https://www.william-purnell.com';
 const home = origin + '/crm';
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
+const signInHelp = {
+  challenge: 'This sign-in expired or was replaced. Start again here in one tab with cookies enabled.',
+  exchange: 'Google could not complete the sign-in exchange. Start a new sign-in here. Do not reload an old callback.',
+  account: 'Choose the registered Google Workspace owner account.',
+  signals: 'Google did not provide the required verification details. Check the Google client’s session age and authentication method settings.',
+  age: 'The Google sign-in was outside the five-minute window. Open a new Guest profile, visit this page and sign in with two steps.',
+  mfa: 'Google did not confirm two-step verification for this sign-in. In a new Guest profile, choose your password and complete a separate Google prompt.',
+};
 
 let records;
 
@@ -49,13 +57,17 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false)
       const result = await auth.finish(canonical);
 
       if (result.status === 403) {
-        const denied = screen('crm', 403, 'Use the registered owner account with recent Google MFA.', 'start');
+        const reason = result.headers.get('X-CRM-Signin');
+        const hint = Object.hasOwn(signInHelp, reason) ? reason : 'account';
+        const headers = new Headers(privateHeaders);
+        headers.set('Location', home + '?signin=' + hint);
+        headers.set('Referrer-Policy', 'no-referrer');
 
         for (const value of result.headers.getSetCookie()) {
-          denied.headers.append('Set-Cookie', value);
+          headers.append('Set-Cookie', value);
         }
 
-        return denied;
+        return new Response(null, { status: 303, headers });
       }
 
       return result;
@@ -74,11 +86,24 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false)
     const actor = await auth.resolveOwner(canonical);
 
     if (!actor) {
-      return screen('crm', post ? 403 : 200, 'Sign in with your Google Workspace account and MFA.', 'start');
+      const hint = url.searchParams.get('signin');
+      const message = Object.hasOwn(signInHelp, hint)
+        ? signInHelp[hint]
+        : 'Sign in with the owner account. Google must confirm two-step verification within the last five minutes.';
+
+      return screen('crm', post ? 403 : 200, message, 'start');
     }
 
     if (url.searchParams.has('research')) {
-      if (!rehearsal || post || url.searchParams.size !== 1) {
+      // Next's host-matched rewrite can append the captured hostname to the query.
+      // It is routing metadata only. The request origin and owner were checked above.
+      const queries = new URLSearchParams(url.searchParams);
+
+      if (queries.getAll('host').length === 1 && queries.get('host') === 'www.william-purnell.com') {
+        queries.delete('host');
+      }
+
+      if (!rehearsal || post || queries.size !== 1) {
         return new Response(null, { status: 404, headers: privateHeaders });
       }
 

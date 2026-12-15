@@ -67,3 +67,22 @@ it('blocks both workers during rehearsal even when other switches are present', 
   expect((await events(new Request(upstream + 'api/events', { method: 'POST' }))).status).toBe(404);
   expect((await notifications(new Request(upstream + 'api/notifications'))).status).toBe(404);
 });
+
+it('accepts the website rewrite host alongside one example without trusting it for access', async () => {
+  const auth = { resolveOwner: vi.fn().mockResolvedValue('owner') };
+  const connect = vi.fn();
+  const demo = ownerRoutes(auth, connect, false, true);
+  const rewritten = sample + '&host=www.william-purnell.com';
+  const result = await demo(new Request(rewritten));
+
+  expect(result.status).toBe(200);
+  expect(await result.text()).toContain('North Quay Studio');
+
+  for (const url of [sample + '&host=example.com', rewritten + '&host=www.william-purnell.com',
+    rewritten + '&research=demo-audit', sample + '&other=1']) {
+    expect((await demo(new Request(url))).status).toBe(404);
+  }
+
+  expect((await demo(new Request('https://example.com/?host=www.william-purnell.com&research=demo-detail'))).status).toBe(403);
+  expect(connect).not.toHaveBeenCalled();
+});
