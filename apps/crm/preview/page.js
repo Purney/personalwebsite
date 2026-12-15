@@ -1,4 +1,5 @@
 import { offers } from '../../../packages/crm/server/research.js';
+import { auditPackages, priceGuide } from '../../../packages/crm/server/offers.js';
 import { examples } from './examples.js';
 import { needLabels, ownerLabels } from '../../../packages/crm/server/research-context.js';
 
@@ -70,6 +71,44 @@ function impact(capacity) {
     <small>Assumes ${reduction}% of that time could be recovered at ${money(rate)} per hour. This estimates capacity, not cash savings.</small>`;
 }
 
+function pricing(row, selected) {
+  const sameScope = selected === row.brief.recommendation.offer;
+  const guide = priceGuide(selected, row.context, sameScope ? row.brief.capacity : null);
+
+  if (!guide) {
+    return '<section class="pricing"><h2>Discovery first</h2><p>Confirm the recurring problem and the scope before suggesting a price.</p></section>';
+  }
+
+  const pounds = (pence) => Number.isSafeInteger(pence)
+    ? (pence % 100 ? '£' + (pence / 100).toLocaleString('en-GB', { minimumFractionDigits: 2 }) : money(pence / 100))
+    : 'Review scope';
+  const alternatives = guide.alternatives.map((offer) =>
+    `<li><b>${escape(offer.name)} · ${pounds(offer.fee)}${offer.monthly ? ' + ' + pounds(offer.monthly) + '/month' : ''}</b><br>${escape(offer.scope)}</li>`).join('');
+
+  return `<section class="pricing" aria-label="Private pricing guidance">
+    <small>Owner only · Indicative pricing</small>
+    <h2>Pricing · ${escape(guide.name)}</h2>
+    <dl class="price-list">
+    <div><dt>${selected === 'audit' ? 'Audit minimum' : 'Minimum setup'}</dt><dd>${pounds(guide.minimum)}</dd></div>
+    <div><dt>Suggested ${selected === 'audit' ? 'fee' : 'setup'}</dt><dd>${pounds(guide.suggested)}</dd></div>
+    ${guide.monthly ? `<div><dt>Monthly minimum</dt><dd>${pounds(guide.monthly)}</dd></div>
+    <div><dt>Suggested monthly</dt><dd>${pounds(guide.monthly)}</dd></div>` : ''}
+    </dl>
+    <p>${escape(guide.rationale)}</p>
+    ${guide.year ? `<p>Setup and 12 months of service · <b>${pounds(guide.year)}</b></p>
+    <p>${guide.target === null
+      ? 'Annual value unknown. Only the minimum is shown.'
+      : '20% of ' + pounds(guide.annual) + ' annual value is ' + pounds(guide.target) + '. ' +
+        (guide.year > guide.target ? 'The minimum applies.' : 'Deduct ' + pounds(guide.service) + ' for the first 12 monthly payments to get the setup fee.')}</p>
+    <small>${pounds(guide.deposit)} deposit and ${pounds(guide.balance)} before handover. Monthly service starts at handover.</small>` : ''}
+    ${guide.warning ? '<p class="caution">' + escape(guide.warning) + '</p>' : ''}
+    ${guide.gap ? '<p class="caution">Setup is ' + pounds(guide.gap) + ' above the recorded limit. Confirm scope and funding before quoting.</p>' : ''}
+    <p><b>Check on the call</b><br>${escape(guide.question)}</p>
+    ${alternatives ? '<details><summary>Other offers to consider</summary><ul>' + alternatives + '</ul></details>' : ''}
+    <small>Confirm scope and VAT treatment before quoting. Price list ${escape(guide.version)}.</small>
+    </section>`;
+}
+
 function reviewPanel({ guest, owner, differences }) {
   const conflicts = differences.map((key) => {
     const label = key === 'need' ? 'Primary need' : ownerLabels[key];
@@ -81,6 +120,8 @@ function reviewPanel({ guest, owner, differences }) {
     `<option value="${key}" ${owner.need === key ? 'selected' : ''}>${label}</option>`).join('');
   const inputs = Object.entries(ownerLabels).map(([key, label]) =>
     `<label>${label}<textarea form="review" rows="${key === 'notes' ? 4 : 2}" name="${key}" maxlength="500">${escape(owner[key] ?? '')}</textarea></label>`).join('');
+  const audits = auditPackages.map((item) =>
+    `<option value="${item.id}" ${item.id === owner.audit ? 'selected' : ''}>${item.name}</option>`).join('');
   const evidence = guest.evidence.map(([label, value]) =>
     `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('');
 
@@ -91,6 +132,10 @@ function reviewPanel({ guest, owner, differences }) {
     <p>Use fictional details only. Your entries take priority. Clear a field to use the guest’s answer again. Saving starts a new brief for review.</p>
     <label>Primary need<select form="review" name="need">
     <option value="">Use questionnaire</option>${options}</select></label>
+    <label>Audit scope, if relevant<select form="review" name="audit"><option value="">Use initial assessment</option>${audits}</select></label>
+    <label>Confirmed setup limit (£, optional)<input form="review" name="setupLimit" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8"
+      value="${Number.isSafeInteger(owner.setupLimit) ? owner.setupLimit / 100 : ''}"></label>
+    <small>Whole pounds, excluding monthly service. Used only to flag a funding gap.</small>
     ${inputs}<button class="primary" form="review" name="action" value="review">Save research</button></details>
     </section><section><details><summary>Original questionnaire choices</summary>
     ${evidence ? '<dl class="choices">' + evidence + '</dl>' : '<p>No recognised choices supplied.</p>'}
@@ -136,7 +181,7 @@ function content(row, readOnly = false) {
     <button class="primary" name="action" value="override">Save decision</button>
     ${row.decisions.map((d) => '<p>Version ' + d.revision + ' · ' + offers[d.offer] + ' · ' + escape(d.reason) + '</p>').join('')}
     </details></section>`}</div>
-    <aside><section>${impact(brief.capacity)}</section><section>${business(brief.company, brief.websiteOnly)}${evidenceList(brief)}</section>
+    <aside>${pricing(row, selected)}<section>${impact(brief.capacity)}</section><section>${business(brief.company, brief.websiteOnly)}${evidenceList(brief)}</section>
     <section><h2>Owner reminder</h2><p>${reminder?.state === 'draft' ? 'Draft ready · nothing sent' : 'Scheduled in this simulation'}</p>
     <small>${reminder ? time(reminder.due) : 'No reminder'}</small>
     ${reminder?.state === 'pending' ? '<p><button name="action" value="reminder">Preview 24-hour reminder</button></p>' : ''}

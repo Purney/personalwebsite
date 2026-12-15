@@ -93,6 +93,15 @@ nav [aria-current]{background:#ffbf00;color:#050a17;font-weight:700}
 .brief dd{margin:0 0 .8rem}
 .brief li{margin-bottom:.7rem}
 .reminder{white-space:pre-line}
+.brief .pricing{border-top:3px solid #ffbf00}
+.brief .pricing h2{margin:.4rem 0 1rem}
+.price-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.price-list div{padding:.65rem;background:#080f1f;border-radius:.45rem}
+.price-list dt{font-size:.85rem}
+.price-list div dd{margin:0;font-size:1.35rem;font-weight:700}
+.price-list div:nth-child(even) dd,.caution{color:#ffcf53}
+.pricing ul{padding-left:1.2rem}
+.brief>div{min-width:0}
 section,aside{min-width:0;overflow-wrap:anywhere}
 summary,article{padding:1rem 0;border-top:1px solid #344056}
 summary{cursor:pointer}

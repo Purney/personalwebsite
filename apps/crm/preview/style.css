@@ -31,6 +31,14 @@ li { padding: 0 0 .85rem .45rem }
 li::marker, summary, [role=alert] { color: #ffca18; font-weight: bold }
 label, select, input { display: block; width: 100%; margin: .5rem 0 1rem }
 footer { padding: 1rem 0 3rem }
+.pricing { border-top: 3px solid #ffca18 }
+.pricing h2 { margin: .4rem 0 1rem }
+.price-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem }
+.price-list div { padding: .65rem; background: #080f1f; border-radius: .45rem }
+.price-list dt { margin: 0; font-size: .85rem }
+.price-list dd { font-size: 1.35rem; font-weight: 700 }
+.price-list div:nth-child(even) dd, .caution { color: #ffcf53 }
+.pricing ul { padding-left: 1.2rem }
 @media (max-width: 760px) {
   .columns, dl { display: block }
   dt { margin-top: .8rem }

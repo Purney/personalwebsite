@@ -15,7 +15,7 @@ const samples = {
   'demo-general': {
     kind: 'general', steps: ['Email arrives', 'Extract information', 'Update spreadsheet'],
     tools: ['Gmail', 'Xero'], impact: 'We redo the work', funding: 'Need a partner or manager to approve',
-    minutes: '8', target: '5', frequency: '40', rate: '32',
+    minutes: '12', target: '10', frequency: '150', rate: '40',
   },
   'demo-unknown': { kind: 'general', steps: ['Custom text omitted'] },
 };
@@ -30,6 +30,10 @@ export function sampleContext(example, previous, action, changes) {
 
   if (budget) {
     initial.budget = budget;
+  }
+
+  if (example.id === 'demo-general') {
+    initial.setupLimit = 350000;
   }
 
   if (example.id === 'demo-unknown') {

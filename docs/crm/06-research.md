@@ -55,6 +55,15 @@ Will extended the three-month rule to research and questionnaire evidence, priva
 
 For production, establish authoritative activity and outcome updates, a unique contact-to-opportunity mapping, an independently protected suppression record for restores and a separate erasure role. Rehearse restoring an old backup and removing previously erased data before any access or delivery. The synthetic test assumes a trusted complete list of linked records.
 
+## Offer and price guidance · 15 December 2026
+
+Will confirmed the hosted examples work after the routing fix. The [internal guide](../../packages/crm/server/offers.js) adds minimum and suggested fees to the selected service. Recalculate when the owner changes the recommendation. Keep all prices in integer pence, with a dated version. The guide has no access to payment collection, contracts, external providers or client records.
+
+- For Technical Document Search and Workflow Automation, Will selected a combined target of 20% of annual capacity value. Suggested setup is the greater of £2,750 and 20% of annual value minus £4,200. Keep monthly service at £350 from handover. Round to the penny and split setup equally, allocating any odd penny to the final payment. At £34,750 annual value the two rules coincide. When value is unknown, show the minimum and ask for evidence.
+- Asha’s £6,624 capacity estimate gives a £1,324.80 target. Minimum pricing totals £6,950 so check other benefits. Ellis’s fictional 150 runs per week × 10 minutes saved × 46 weeks at £40/hour yields £46,000 annual value. Suggest £5,000 setup and £350 per month, £9,200 combined. This exceeds the reported £3,500 implementation budget. Discuss scope and approval before quoting. Capacity cannot establish budget or guarantee savings.
+- For architecture audits, show the £1,495 entry fee. Compare Essential Audit, Discovery Sprint and Validation Programme against the scope in the [published catalogue](../../data/architectureAuditOffers.js). Do not apply implementation or subscription terms to audits. Flag excessive workflow counts for review. Offer direct search as an alternative when finding drawings is among the selected tasks.
+- Keep unqualified prospects on discovery. Exclude pricing from reminder copy and provider requests. Never infer a premium from turnover, seniority or private text. Confirm estimated value, scope and VAT before issue. Phase 9 will snapshot approved terms separately.
+
 ## Codex · remaining production sequence
 
 Keep these unchecked until production requirements pass. Do not relax the synthetic database guard. Introduce separate owner-authorised storage and review scopes, event ordering, reminder delivery and recovery coverage before release. The present booking feed excludes questionnaire answers. Apply the approved field filter at the booking boundary before any future transfer. Validate again in the receiver. Store guest revisions separately from owner edits and audit who changed which fields without copying note text into logs. Test stale edits, erasure and restore before activation.
@@ -67,7 +76,7 @@ Keep these unchecked until production requirements pass. Do not relax the synthe
 
 ## Will · manual actions
 
-Will approved the [read-only hosted rehearsal](06-vercel.md). Verify the signed-in samples and logout. Review the table and [draft privacy wording](05-privacy.md) before live use. Backup storage and key custody remain deferred. Keep live sync, delivery and Companies House off.
+Will confirmed the [read-only hosted rehearsal](06-vercel.md). Verify logout and review the table and [draft privacy wording](05-privacy.md) before live use. Backup storage and key custody remain deferred. Keep live sync, delivery and Companies House off.
 
 ## Acceptance and verification
 

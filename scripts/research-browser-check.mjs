@@ -34,6 +34,8 @@ try {
     await tab.setViewportSize({ width, height: 850 });
     await tab.goto(origin);
     await tab.getByText('147.2 hours · £6,624').waitFor();
+    await tab.getByRole('heading', { name: 'Pricing · Technical Document Search' }).waitFor();
+    assert.match(await tab.locator('.pricing').innerText(), /£2,750/);
     await tab.getByText(/Saved OpenAI result/).waitFor();
     await click('Preview 24-hour reminder');
     await tab.getByText(/Draft ready/).waitFor();
@@ -52,20 +54,25 @@ try {
     await tab.getByLabel('Reason for change').fill('Example requires a wider review');
     await click('Save decision');
     await tab.getByText('Your choice').waitFor();
+    await tab.getByRole('heading', { name: 'Pricing · Essential Audit' }).waitFor();
+    assert.doesNotMatch(await tab.locator('.pricing').innerText(), /Monthly minimum/);
     await tab.getByText('Edit research and corrections').click();
     await tab.getByLabel('Private research notes').fill('Ask about the archive pilot');
     await tab.getByLabel('Tools in use').fill('Owner reviewed tool');
     await tab.getByLabel('Primary need').selectOption('priorities');
+    await tab.getByLabel('Audit scope, if relevant').selectOption('discovery-sprint');
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await click('Save research');
     await tab.getByRole('heading', { name: 'Architecture automation audit' }).waitFor();
+    await tab.getByRole('heading', { name: 'Pricing · Discovery Sprint' }).waitFor();
+    assert.match(await tab.locator('.price-list').innerText(), /£4,595/);
     await tab.getByText('Check these differences on the call').waitFor();
     await tab.getByText('Original questionnaire choices').click();
     await tab.getByText('SharePoint or OneDrive', { exact: true }).waitFor();
     await tab.getByText('Edit research and corrections').click();
     await tab.getByLabel('Primary need').selectOption('');
     await click('Save research');
-    await tab.getByRole('heading', { name: 'Technical document search' }).waitFor();
+    await tab.getByRole('heading', { name: 'Technical document search', exact: true }).waitFor();
     await click('Update answers');
     await tab.getByText(/Local rules/).waitFor();
     await click('Preview 24-hour reminder');
@@ -81,18 +88,32 @@ try {
     await click('Restart example');
 
     await tab.getByRole('link', { name: 'Jo Grey' }).click();
+    await tab.getByRole('heading', { name: 'Discovery first' }).waitFor();
+    assert.doesNotMatch(await tab.locator('.pricing').innerText(), /£/);
     await tab.getByText('Turnover unknown').waitFor();
     await tab.getByText(/<script>/).first().waitFor();
     assert.equal(await tab.locator('script').count(), 0);
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await tab.getByRole('link', { name: 'Sam Reed' }).click();
     await tab.getByText(/Draft ready/).waitFor();
+    await tab.getByRole('link', { name: 'Ellis Shaw' }).click();
+    await tab.getByRole('heading', { name: 'Pricing · Workflow Automation' }).waitFor();
+    assert.match(await tab.locator('.price-list').innerText(), /£5,000/);
+    await tab.getByText(/£1,500 above the recorded limit/).waitFor();
+    await click('Preview 24-hour reminder');
+    assert.doesNotMatch(await tab.locator('.reminder').innerText(), /£/);
+    await click('Reset');
 
     // Exercise the read-only server-rendered markup without contacting Vercel.
     for (const id of ['detail', 'audit', 'general', 'unknown']) {
       const result = await researchPage('demo-' + id);
       await tab.setContent(await result.text());
       await tab.getByText('Fictional call · Read only').waitFor();
+      assert.doesNotMatch(await tab.locator('.reminder').innerText(), /£/);
+      if (id === 'general') {
+        assert.match(await tab.locator('.pricing').innerText(), /£9,200/);
+      }
+
       assert.equal(await tab.getByRole('button').count(), 1);
       assert.equal(await tab.getByRole('navigation').getByRole('link').count(), 4);
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

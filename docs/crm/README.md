@@ -5,7 +5,7 @@
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
 | Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
-| Sales | [6 · Lead intelligence](06-research.md) | Owner-only synthetic review and [Vercel Git setup](06-vercel.md) | Verify signed-in review and recovery |
+| Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Choose backup and key custody before live use |
 | Sales | [7 · Pipeline](07-pipeline.md) | Planned | Contacts and task history |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
@@ -28,7 +28,9 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · Will approved Git deployment of the read-only synthetic workspace. Both Vercel projects now track main. [Deployment guide](06-vercel.md) includes the release checks. 141 tests passed across 18 files, including the demo access gate and disabled workers. Chrome checked local and hosted sample markup at 1280px and 360px. Live sync and CRM email stay off. Owner MFA walkthrough, recovery, lifecycle integration and delivery remain outstanding.
+Latest checkpoint · 15 December 2026 · Will confirmed access after the rewrite fix. [Private pricing](06-research.md) targets 20% of annual value for setup and 12 months combined, with £2,750 setup and £350 monthly minimums for both implementation offers. The guide flags funding gaps and keeps audit scopes separate. 152 tests passed in 19 files, the CRM production build passed and Chrome checked editable and read-only examples at 1280px and 360px. No customer import, delivery, external research, new model calls or quote issuance. Recovery, privacy, signed-out session checks and lifecycle integration remain outstanding.
+
+- 15 December 2026 · Will approved Git deployment of the read-only synthetic workspace. Both Vercel projects now track main. [Deployment guide](06-vercel.md) includes release checks. Keep live sync and CRM email off.
 
 - 15 December 2026 · Will approved limited owner summaries and three months for unsuccessful prospect research after last activity. [Phase 6](06-research.md) includes structured qualification plus owner corrections, private notes, route-specific capacity, draft reminders, [AI safeguards](security.md) and a transactional erasure rehearsal. [Privacy draft](05-privacy.md) updated.
 

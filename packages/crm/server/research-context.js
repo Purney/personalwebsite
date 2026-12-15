@@ -1,5 +1,6 @@
 import { codesOnly, descriptionSources, drawingFields, estimates, fieldSources, questions } from '../../../lib/drawing-questions.js';
 import { funding, outcome, rate, timing, workflows } from '../../../lib/workflow-questions.js';
+import { auditPackages } from './offers.js';
 
 export const needLabels = {
   drawings: 'Finding drawings',
@@ -19,6 +20,25 @@ export const ownerLabels = {
 
 export function ownerInput(fields) {
   const result = {};
+  const audit = fields.get('audit');
+
+  if (fields.getAll('audit').length > 1 || (audit && !auditPackages.some((item) => item.id === audit))) {
+    return null;
+  }
+
+  if (audit) {
+    result.audit = audit;
+  }
+
+  const limit = fields.get('setupLimit');
+
+  if (fields.getAll('setupLimit').length > 1 || (limit && !/^\d{1,8}$/.test(limit))) {
+    return null;
+  }
+
+  if (limit) {
+    result.setupLimit = Number(limit) * 100;
+  }
 
   for (const key of ['need', ...Object.keys(ownerLabels)]) {
     const values = fields.getAll(key);
@@ -165,15 +185,20 @@ export function qualify(kind, raw) {
     }
   }
 
-  return { facts, evidence, prompts, capacity: workload(kind, raw) };
+  const auditTasks = kind === 'audit' ? [...new Set(selected(raw.steps, config.options))] : [];
+
+  return { facts, evidence, prompts, auditTasks, capacity: workload(kind, raw) };
 }
 
 export function combineContext(guest, owner, checked) {
-  const { notes, ...corrections } = owner;
+  const { notes, audit, setupLimit, ...corrections } = owner;
   const answers = { ...guest.facts, ...corrections, checked, source: 'Questionnaire and owner review' };
   const differences = Object.keys(corrections).filter((key) =>
     guest.facts[key] && guest.facts[key] !== corrections[key]
   );
 
-  return { answers, context: { guest, owner: { ...corrections, notes: notes || '' }, differences } };
+  return {
+    answers,
+    context: { guest, owner: { ...corrections, audit, setupLimit, notes: notes || '' }, differences },
+  };
 }

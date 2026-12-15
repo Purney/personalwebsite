@@ -4,7 +4,7 @@ Turn confirmed requirements into a signed and paid agreement. Depends on 5D and 
 
 ## Codex implementation sequence
 
-- [ ] 9A Version packages/crm/server/offers.js. Technical Detail Search starts at £2,750 plus £350 monthly. Allow offer edits before issue and preserve accepted terms. Keep data/architectureAuditOffers.js audit schedules separate.
+- [ ] 9A Use the [Phase 6 internal pricing rules](06-research.md) in packages/crm/server/offers.js as a starting point for new implementation drafts. Technical Document Search and Workflow Automation start at £2,750 plus £350 monthly. Target 20% of estimated annual value for setup plus 12 months combined. Allow offer edits before issue, snapshot the approved version and preserve existing client terms. Keep data/architectureAuditOffers.js audit schedules separate.
 - [ ] 9B Draft scope, exclusions, prerequisites, acceptance, support, rates, tax status, expiry and payment stages. Default implementation split 50% deposit and 50% before handover. Store integer pence.
 - [ ] 9C Lock the exact approved version, capture signer identity, timestamp and document hash. Superseded links cannot accept.
 - [ ] 9D After signature and payment-request approval, create or reuse a Stripe customer and hosted deposit invoice. Store provider IDs only. Verify signed events, customer, agreement, currency, amount and settlement before eligibility.
