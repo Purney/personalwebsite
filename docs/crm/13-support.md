@@ -1,0 +1,22 @@
+# 13 · Support and offboarding
+
+Use active agreement terms from 9 and handover from 12.
+
+## Codex implementation sequence
+
+- [ ] 13A Build apps/portal/app/support with ticket history and agreement-specific response targets. No default promise.
+- [ ] 13B Automatically tag incoming client emails and draft tickets for Will. Deduplicate by message ID and review ambiguous clients.
+- [ ] 13C Include hosting, in-scope fixes and routine issue sheets. Separate questions, defects and new work. Quote new work first.
+- [ ] 13D Track processing minutes per monthly cycle in packages/crm/server/usage.js. Show remaining time. Default 120 minutes, no rollover. Reserve time atomically and pause excess pending an approved quote at the client rate. Version updates and retain rollback evidence.
+- [ ] 13E Monitor each deployment separately and notify Will of downtime, failed updates and overdue tickets.
+- [ ] 13F Record one calendar month notice, reconcile Stripe cancellation, export data and end service. Allow 60 days of document-only read access then revoke sessions and file grants. Apply retention policy separately.
+
+## Will · manual actions
+
+Set client rates, billing cycle, response targets and notice dates. Review tickets, overages and exit checklist.
+
+## Acceptance and verification
+
+After 85 minutes show 35 left. Test concurrent requests, cycle reset, month-end notice and exact expiry. Verify support writes stop at termination and retained links fail after expiry.
+
+Apply the [security checks](security.md) and record results in the [tracker](README.md).

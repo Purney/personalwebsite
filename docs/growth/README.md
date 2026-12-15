@@ -1,5 +1,7 @@
 # Website growth tracker
 
+Continue with the [CRM roadmap and implementation tracker](../crm/README.md) for phases 5–14.
+
 Last reviewed 14 December 2026 · Start here before continuing any phase.
 
 ## Current position

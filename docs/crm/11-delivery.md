@@ -1,0 +1,22 @@
+# 11 · Implementation management
+
+Use the signed scope and readiness baseline from 10E.
+
+## Codex implementation sequence
+
+- [ ] 11A Create apps/crm/app/projects with private tasks and separately published high-level milestones.
+- [ ] 11B Record labour in packages/crm/server/costs.js at £50 per hour or £350 per day. Snapshot cost basis, prevent double counting, include hosting and provider costs.
+- [ ] 11C Attach reviewed Fathom demos, decisions and issues to versions and acceptance tests.
+- [ ] 11D Classify defects against scope and quote enhancements separately. Track impact, cost and approval before work.
+- [ ] 11E Allow portal approval where the agreement requires it. Bind decisions to the exact milestone, demo or change version.
+- [ ] 11F Maintain separate deployment, health, rollback and secret references for each client in Will’s accounts.
+
+## Will · manual actions
+
+Publish milestones, confirm scope decisions, log time and approve releases.
+
+## Acceptance and verification
+
+Five days plus six distinct hours cost £2,050. Confirm private margins stay hidden, old approvals cannot approve revised work and a rollback affects only one deployment.
+
+Apply the [security checks](security.md) and record results in the [tracker](README.md).

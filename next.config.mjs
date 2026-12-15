@@ -1,5 +1,18 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async rewrites() {
+    const host = [{ type: 'host', value: 'www\\.william-purnell\\.com' }];
+    const crm = 'https://william-purnell-crm.vercel.app';
+
+    return [
+      { source: '/crm', has: host, destination: crm + '/' },
+      ...['start', 'callback', 'logout'].map((action) => ({
+        source: '/crm/auth/' + action,
+        has: host,
+        destination: crm + '/auth/' + action,
+      })),
+    ];
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     localPatterns: [

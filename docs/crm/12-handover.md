@@ -1,0 +1,22 @@
+# 12 · Handover and subscriptions
+
+Use 11E acceptance and the signed payment schedule.
+
+## Codex implementation sequence
+
+- [ ] 12A Resolve blocking items and record final demo acceptance.
+- [ ] 12B Generate the approved remaining Stripe invoice. Verify settlement before handover.
+- [ ] 12C Record training, handover time, setup and support contacts in apps/crm/app/handover.
+- [ ] 12D Verify client authorisation for automatic payment. Start the required monthly subscription at handover exactly once in packages/crm/server/billing.js. No minimum term.
+- [ ] 12E Reconcile recurring invoice events, flag failed payments and draft recovery messages. Require review before service changes.
+- [ ] 12F Schedule a review and draft a testimonial request. Track explicit publication permission separately.
+
+## Will · manual actions
+
+Confirm handover time, balance, recurring consent and any published testimonial.
+
+## Acceptance and verification
+
+Simulate missing consent, unpaid balance, duplicate handover and failed renewal in Stripe sandbox. Verify one subscription, correct price and no premature collection. See [Stripe recurring events](https://docs.stripe.com/billing/subscriptions/webhooks).
+
+Apply the [security checks](security.md) and record results in the [tracker](README.md).

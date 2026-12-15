@@ -1,0 +1,301 @@
+import { createHash, randomBytes } from 'node:crypto';
+import * as oidc from 'openid-client';
+import { createPortalReader } from './portal-access.js';
+
+const minute = 60000;
+const sessionLifetime = 8 * 60 * minute;
+const idleLifetime = 20 * minute;
+
+function configured(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function secureUrl(value) {
+  if (!configured(value) || !URL.canParse(value)) {
+    return false;
+  }
+
+  const url = new URL(value);
+
+  return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
+}
+
+function digest(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function cookieId(request, name) {
+  const matches = (request.headers.get('cookie') ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(name + '='));
+
+  if (matches.length !== 1) {
+    return null;
+  }
+
+  const value = matches[0].slice(name.length + 1);
+
+  return /^[a-f0-9]{64}$/.test(value) ? digest(value) : null;
+}
+
+function cookie(name, value, seconds) {
+  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
+}
+
+function respond(status, location, cookies = []) {
+  const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+
+  if (location) {
+    headers.set('Location', location);
+  }
+
+  for (const value of cookies) {
+    headers.append('Set-Cookie', value);
+  }
+
+  return new Response(null, { status, headers });
+}
+
+export async function createAuthIndexes(db) {
+  await db.collection('identities').createIndex({ issuer: 1, subject: 1 }, { unique: true });
+
+  for (const name of ['login_attempts', 'sessions', 'login_limits']) {
+    await db.collection(name).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  }
+}
+
+// Each deployment supplies its own confidential OIDC client and isolated auth database.
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr }) {
+  const owner = app === 'crm';
+  const metadata = config.serverMetadata();
+  const issuer = metadata.issuer;
+  const audience = config.clientMetadata().client_id;
+  const googleOwner = owner && issuer === 'https://accounts.google.com';
+
+  if (
+    (!owner && app !== 'portal') ||
+    !secureUrl(origin) || new URL(origin).origin !== origin ||
+    ![issuer, metadata.authorization_endpoint, metadata.token_endpoint, metadata.jwks_uri].every(secureUrl) ||
+    !configured(audience) ||
+    (googleOwner && ownerAcr !== 'google-mfa') ||
+    (owner && (!configured(ownerSubject) || !configured(ownerAcr) || /\s/.test(ownerAcr)))
+  ) {
+    throw new Error('Invalid application identity configuration');
+  }
+
+  oidc.enableNonRepudiationChecks(config);
+
+  const context = { app, issuer, audience, origin };
+  const attempts = db.collection('login_attempts');
+  const sessions = db.collection('sessions');
+  const identities = db.collection('identities');
+  const loginCookie = '__Host-' + app + '-login';
+  const sessionCookie = '__Host-' + app + '-session';
+  const callback = origin + '/auth/callback';
+
+  function sameOriginPost(request) {
+    return request.method === 'POST' && new URL(request.url).origin === origin &&
+      request.headers.get('origin') === origin;
+  }
+
+  async function start(request) {
+    if (!sameOriginPost(request)) {
+      return respond(403);
+    }
+
+    // Bound outstanding challenges even if the edge limiter is unavailable.
+    const bucket = Math.floor(Date.now() / minute);
+    const limit = await db.collection('login_limits').findOneAndUpdate(
+      { _id: app + ':' + bucket },
+      { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((bucket + 2) * minute) } },
+      { upsert: true, returnDocument: 'after' }
+    );
+
+    if (limit.count > 60) {
+      return respond(429);
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const verifier = oidc.randomPKCECodeVerifier();
+    const state = oidc.randomState();
+    const nonce = oidc.randomNonce();
+    const url = oidc.buildAuthorizationUrl(config, {
+      redirect_uri: callback,
+      scope: googleOwner ? 'openid email' : 'openid',
+      response_type: 'code',
+      code_challenge_method: 'S256',
+      code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+      state,
+      nonce,
+      ...(owner ? { max_age: '300' } : {}),
+      ...(owner && !googleOwner ? { acr_values: ownerAcr } : {}),
+      ...(googleOwner ? {
+        hd: 'william-purnell.com',
+        claims: JSON.stringify({ id_token: { amr: { essential: true }, auth_time: { essential: true } } }),
+      } : {}),
+    });
+
+    await attempts.insertOne({
+      ...context,
+      _id: digest(token),
+      verifier,
+      state,
+      nonce,
+      expiresAt: new Date(Date.now() + 5 * minute),
+    });
+
+    return respond(303, url.href, [cookie(loginCookie, token, 300)]);
+  }
+
+  async function identity(subject) {
+    if (typeof subject !== 'string' || !subject || (owner && subject !== ownerSubject)) {
+      return null;
+    }
+
+    const user = await identities.findOne({ issuer, subject, active: true });
+
+    if (
+      !user || user.issuer !== issuer || user.subject !== subject || user.active !== true ||
+      typeof user._id !== 'string' || !/^[a-f0-9]{32}$/.test(user._id) ||
+      !Number.isSafeInteger(user.version) || user.version < 1
+    ) {
+      return null;
+    }
+
+    return user;
+  }
+
+  async function finish(request) {
+    const url = new URL(request.url);
+    const id = cookieId(request, loginCookie);
+    const clear = cookie(loginCookie, '', 0);
+
+    if (!id || request.method !== 'GET' || url.origin + url.pathname !== callback) {
+      return respond(403);
+    }
+
+    const attempt = await attempts.findOneAndDelete({
+      ...context,
+      _id: id,
+      state: url.searchParams.get('state'),
+      expiresAt: { $gt: new Date() },
+    });
+
+    if (!attempt) {
+      return respond(403);
+    }
+
+    let claims;
+
+    try {
+      const tokens = await oidc.authorizationCodeGrant(config, url, {
+        expectedState: attempt.state,
+        expectedNonce: attempt.nonce,
+        pkceCodeVerifier: attempt.verifier,
+        ...(owner ? { maxAge: 300 } : {}),
+      });
+
+      claims = tokens.claims();
+    } catch {
+      return respond(403, null, [clear]);
+    }
+
+    if (!claims || claims.aud !== audience || (owner && !googleOwner && claims.acr !== ownerAcr)) {
+      return respond(403, null, [clear]);
+    }
+
+    if (googleOwner && (
+      claims.hd !== 'william-purnell.com' ||
+      claims.email !== 'hello@william-purnell.com' ||
+      claims.email_verified !== true ||
+      !Array.isArray(claims.amr) ||
+      !claims.amr.includes('mfa')
+    )) {
+      return respond(403, null, [clear]);
+    }
+
+    const user = await identity(claims.sub);
+
+    if (!user) {
+      return respond(403, null, [clear]);
+    }
+
+    const previous = cookieId(request, sessionCookie);
+
+    if (previous) {
+      await sessions.deleteOne({ ...context, _id: previous });
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const now = Date.now();
+
+    await sessions.insertOne({
+      ...context,
+      _id: digest(token),
+      identityId: user._id,
+      subject: user.subject,
+      version: user.version,
+      acr: owner ? ownerAcr : null,
+      lastSeen: new Date(now),
+      expiresAt: new Date(now + sessionLifetime),
+    });
+
+    return respond(303, origin + '/', [clear, cookie(sessionCookie, token, sessionLifetime / 1000)]);
+  }
+
+  async function resolve(request) {
+    const id = cookieId(request, sessionCookie);
+
+    if (!id || new URL(request.url).origin !== origin) {
+      return null;
+    }
+
+    const now = Date.now();
+    const session = await sessions.findOneAndUpdate({
+      ...context,
+      _id: id,
+      acr: owner ? ownerAcr : null,
+      expiresAt: { $gt: new Date(now) },
+      lastSeen: { $gt: new Date(now - idleLifetime) },
+    }, { $max: { lastSeen: new Date(now) } });
+
+    if (!session) {
+      return null;
+    }
+
+    const user = await identity(session.subject);
+
+    return user && user._id === session.identityId && user.version === session.version ? user._id : null;
+  }
+
+  async function logout(request) {
+    if (!sameOriginPost(request)) {
+      return respond(403);
+    }
+
+    const id = cookieId(request, sessionCookie);
+
+    if (id) {
+      await sessions.deleteOne({ ...context, _id: id });
+    }
+
+    return respond(204, null, [cookie(sessionCookie, '', 0)]);
+  }
+
+  if (owner) {
+    return { start, finish, logout, resolveOwner: resolve };
+  }
+
+  return {
+    start,
+    finish,
+    logout,
+    async signedIn(request) {
+      return Boolean(await resolve(request));
+    },
+    readOverview(request, portalDb, agreementId) {
+      return createPortalReader(portalDb, () => resolve(request))(agreementId);
+    },
+  };
+}

@@ -1,0 +1,103 @@
+import { databaseFor } from './setup.js';
+import { deploymentAuth } from './deployment.js';
+
+function screen(app, status, message, action) {
+  const title = app === 'crm' ? 'Owner workspace' : 'Client portal';
+  const button = action === 'logout' ? 'Sign out' : 'Sign in';
+  const form = action ? `<form method="post" action="/auth/${action}"><button>${button}</button></form>` : '';
+
+  return new Response(`<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} | William Purnell</title>
+<style>
+body{margin:0;display:grid;place-items:center;min-height:100svh;background:#050a17;color:#e2e8f0;font:1rem/1.6 system-ui,sans-serif}
+main{width:min(26rem,84vw);padding:3rem 0;border-top:2px solid #ffbf00}
+strong{color:#ffbf00;text-transform:uppercase;letter-spacing:.16em;font-size:.8rem}
+h1{font-size:clamp(2rem,7vw,2.8rem);line-height:1.15;letter-spacing:-.04em;margin:1rem 0}
+button{font:inherit;font-weight:700;color:#050a17;background:#ffbf00;border:none;border-radius:.35rem;padding:.75rem 2rem;margin-top:1rem;cursor:pointer}
+button:focus-visible{outline:3px solid white;outline-offset:5px}
+</style></head><body><main><strong>William Purnell</strong>
+<h1>${title}</h1><p>${message}</p>${form}</main></body></html>`, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https:",
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'origin',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+export function privateRoutes(app, env = process.env) {
+  let auth;
+
+  return async function handle(request) {
+    const { origin, pathname } = new URL(request.url);
+    const expected = env[app.toUpperCase() + '_OIDC_ORIGIN'];
+
+    try {
+      if (!expected) {
+        return screen(app, 503, 'Sign-in is not configured yet.');
+      }
+
+      if (origin !== expected) {
+        return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+      }
+
+      if (!auth) {
+        const { db } = databaseFor(app, env);
+        auth = deploymentAuth(app, db, env);
+      }
+
+      if (pathname === '/' && request.method === 'GET') {
+        const signedIn = app === 'crm' ? await auth.resolveOwner(request) : await auth.signedIn(request);
+
+        if (signedIn) {
+          return screen(app, 200, 'You’re signed in. Your workspace is being prepared.', 'logout');
+        }
+
+        return screen(app, 200, 'Use the account registered for this workspace.', 'start');
+      }
+
+      let response;
+
+      if (pathname === '/auth/start' && request.method === 'POST') {
+        response = await auth.start(request);
+      } else if (pathname === '/auth/callback' && request.method === 'GET') {
+        response = await auth.finish(request);
+      } else if (pathname === '/auth/logout' && request.method === 'POST') {
+        response = await auth.logout(request);
+
+        if (response.ok) {
+          const headers = new Headers(response.headers);
+          headers.set('Location', origin + '/');
+
+          return new Response(null, { status: 303, headers });
+        }
+      } else {
+        return screen(app, 404, 'This page is unavailable.');
+      }
+
+      if (response.status === 403) {
+        const denied = screen(app, 403, 'We couldn’t verify your sign-in. Please try again.', 'start');
+
+        for (const value of response.headers.getSetCookie()) {
+          denied.headers.append('Set-Cookie', value);
+        }
+
+        return denied;
+      }
+
+      if (response.status === 429) {
+        return screen(app, 429, 'Please wait a minute before trying again.', 'start');
+      }
+
+      return response;
+    } catch {
+      return screen(app, 503, 'Sign-in is temporarily unavailable. Please try again later.');
+    }
+  };
+}
