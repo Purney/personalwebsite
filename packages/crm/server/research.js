@@ -16,7 +16,7 @@ const needs = {
     'Which fields are copied, and what should happen when the two systems disagree?'],
 };
 
-function date(value) {
+export function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
 }
@@ -33,14 +33,14 @@ function companyMatch(lead, candidates) {
   );
   const firm = matches[0];
 
-  if (matches.length !== 1 || !date(firm.checked) || !firm.source ||
+  if (matches.length !== 1 || !validDate(firm.checked) || !firm.source ||
       !/^[a-z0-9]{8}$/.test(normal(firm.number)) ||
       (number && normal(firm.number) !== number) || (domain && normal(firm.domain) !== domain)) {
     return null;
   }
 
   const filings = firm.filings.filter((item) => normal(item.number) === normal(firm.number) &&
-    item.source && date(item.checked) && date(item.from) && date(item.to) &&
+    item.source && validDate(item.checked) && validDate(item.from) && validDate(item.to) &&
     item.from <= item.to && item.to <= item.checked
   ).sort((a, b) => b.to.localeCompare(a.to) || b.checked.localeCompare(a.checked));
   const latest = filings[0];
@@ -83,7 +83,7 @@ function estimate(answers) {
 // The offline provider sees controlled categories only. Treat its output as untrusted.
 export function research(lead, candidates, answers, draft) {
   const company = companyMatch(lead, candidates);
-  const supplied = date(answers.checked) && answers.source ? answers : {};
+  const supplied = validDate(answers.checked) && answers.source ? answers : {};
   const facts = {};
 
   for (const key of ['role', 'authority', 'pain', 'tools', 'budget']) {
@@ -94,24 +94,29 @@ export function research(lead, candidates, answers, draft) {
     }
   }
 
-  const need = Object.hasOwn(needs, supplied.need) && facts.pain ? supplied.need : null;
+  const need = typeof supplied.need === 'string' && Object.hasOwn(needs, supplied.need) && facts.pain ? supplied.need : null;
   const [offer, rationale, question] = need ? needs[need] :
     ['discovery', 'There is too little evidence to recommend a service.', 'What task prompted you to book a call?'];
   const questions = [question];
+  const topics = ['workflow'];
 
   if (!company) {
+    topics.push('identity');
     questions.push('Which legal entity and website should we use for this project?');
   }
 
   if (!facts.authority) {
+    topics.push('authority');
     questions.push('Who would approve the work and the monthly service?');
   }
 
   if (!facts.budget) {
+    topics.push('value');
     questions.push('What would a worthwhile result be worth to the practice?');
   }
 
   const capacity = estimate(supplied);
+  topics.push('measurement');
 
   if (!capacity) {
     questions.push('How many people do this, how often, and how long does it take each time?');
@@ -141,7 +146,7 @@ export function research(lead, candidates, answers, draft) {
   }
 
   return {
-    company, facts, capacity, questions,
+    company, facts, capacity, questions, topics,
     source: supplied.source || null, checked: supplied.checked || null,
     recommendation: { offer, confidence, rationale, evidence, accepted },
   };

@@ -12,6 +12,16 @@ When you contact me or book a call directly, I keep a private record of your nam
 
 I use MongoDB Atlas to store these records and Vercel to run the service. If we decide not to work together, I remove your prospect contact details from the CRM three months after our last activity. Paying client records are handled separately. The scheduling database, calendar and email have separate retention arrangements. You can contact me to ask for a copy, correction or deletion.
 
+## Phase 6 alternative wording for review only
+
+The earlier draft describes the limited Phase 5 feed. Replace its questionnaire exclusion before enabling structured qualification. Neither draft changes the published site.
+
+If you complete the optional questionnaire, I use selected answers to tailor the call. These can include your workflow, tools, goals, budget range, approval process, timing and workload estimates. For drawing search, I can also use the file format and where drawing details and descriptions are kept. I keep these choices alongside my research notes and relevant information from company websites and public professional profiles. Your custom paths, free-text answers and meeting links stay out of this automated transfer.
+
+I may use OpenAI to help prioritise questions for our conversation. It receives predefined categories about the task, available evidence and possible questions. I keep names, contact details, notes and individual answers out of these requests. I review suggestions and make decisions myself.
+
+Before activation, confirm how long research and notes stay on file, cover them in deletion and restore tests, and reconcile this text with the booking form, email handling and actual providers.
+
 ## Codex · required before activation
 
 1. Reconcile the draft with app/privacy/page.js and existing form notices. Keep the existing 30-day booking retention and separate email and calendar disclosures. Do not describe the new feed as active until release.

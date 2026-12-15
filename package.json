@@ -6,6 +6,7 @@
     "dev": "next dev",
     "dev:booking": "node scripts/booking-preview.mjs",
     "dev:research": "node scripts/research-preview.mjs",
+    "research:check": "node scripts/research-check.mjs",
     "auth:setup": "node scripts/auth-setup.mjs",
     "build:crm": "next build apps/crm",
     "build:portal": "next build apps/portal",

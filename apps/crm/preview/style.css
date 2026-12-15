@@ -4,7 +4,11 @@ header, nav, .actions { display: flex; flex-wrap: wrap; gap: .6rem }
 header { justify-content: space-between; padding: 1.6rem 0; border-bottom: 1px solid #303c53 }
 header b, main > small { text-transform: uppercase; color: #ffca18; letter-spacing: .15em; font-size: .8rem; font-weight: 750 }
 nav { margin: 1.3rem 0 2rem }
-a, button, input, select { border: 1px solid #546580; padding: .65rem .9rem; background: #10192a; font: inherit; color: inherit; border-radius: .45rem; min-height: 44px }
+a, button, input, select, textarea { border: 1px solid #546580; padding: .65rem .9rem; background: #10192a; font: inherit; color: inherit; border-radius: .45rem; min-height: 44px }
+textarea { width: 100%; display: block; resize: vertical; margin-top: .4rem; background: #060b17 }
+.choices { display: block }
+.choices dd { margin-bottom: 1rem }
+.reminder { white-space: pre-line }
 a, button, summary { cursor: pointer; text-decoration: none }
 a:hover, button:hover { border-color: #ffca18 }
 [aria-current], .primary { background: #ffca18; color: #080e1b; font-weight: 700; border-color: #ffca18 }

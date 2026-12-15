@@ -4,31 +4,52 @@ Prepare an evidence-backed call brief from 5D–E and an approved processing pol
 
 ## Synthetic implementation boundary
 
+Will approved Companies House, company websites and publicly available professional profiles on 15 December 2026. The CRM OpenAI ceiling is USD 20 per month. Keep booking and enquiry sync disabled. No live lead data or outbound mail in the rehearsal.
+
+The [provider setup guide](06-provider-setup.md) covers credentials, the shared spend ledger and activation gates. Companies House is paused. The preview uses reviewed fictional websites and profiles without registry access. It replays three verified OpenAI results offline. A changed set of input categories or an unmatched lead uses local rules.
+
 Build an isolated local rehearsal with fictional records before connecting 5E. Keep booking synchronisation, real research, model calls and delivery off. Use the existing workflow calculator. Put evidence matching and fit in packages/crm/server/research.js, lifecycle logic in research-briefs.js, examples and presentation in apps/crm/preview and the loopback launcher in scripts/research-preview.mjs. Test missing and conflicting information, structured recommendations, revisions, cancellation, owner decisions and reminders with Vitest and disposable MongoDB. Verify the preview with no production credentials.
 
 ## Rehearsal · 15 December 2026
 
-Run `npm run dev:research` from the repository root and open [the local preview](http://127.0.0.1:4317). Use fictional information only. The loopback server has no owner authentication. It uses a disposable MongoDB replica set and a fixed UK clock of 15 December 2026 at 10am. Closing the process discards its data. It does not import the booking database, email transport, external research or AI clients. The MongoDB test binary must be available to the development machine.
+Run `npm run dev:research` from the repository root and open [the local preview](http://127.0.0.1:4317). Use fictional information only. The loopback server has no owner authentication. It uses a disposable MongoDB replica set and a fixed UK clock of 15 December 2026 at 10am. Closing the process discards its data. It does not connect to booking, email, research or AI services. The MongoDB test binary must be available to the development machine.
 
 | Example | What to check |
 | --- | --- |
-| Asha Bell | Two firms have the same name. The identifiers select the filing showing £1.85m. Eight people × 12 monthly searches × 15 minutes × 12 months × 50% gives 144 hours of potential annual capacity, valued at £6,480 at £45/hour. Approval sits with both partners. |
+| Asha Bell | Two firms have the same name. Identity and turnover remain unverified. At 24 team searches a week, reducing each from 15 to 7 minutes over 46 weeks gives 147.2 hours of potential capacity, valued at £6,624 at £45/hour. Approval sits with both partners. |
 | Sam Reed | Turnover and workload are unknown. Compare bottlenecks in an audit. The call falls within 24 hours so the owner reminder is drafted immediately. |
 | Ellis Shaw | Repeated rekeying suggests a specific workflow. Finance still needs to approve recurring spend. |
 | Jo Grey | No reliable company match. Ignore instructions inside the fictional response. Leave turnover unknown and start with discovery. |
 
-Try changing an offer with a reason. Update the answers and confirm the old decision is visible in the history but requires fresh review. Move or cancel the call to replace or withdraw the reminder. Reset returns to the original scenario while keeping decision history for this process. A reminder is a draft in the rehearsal. There is no clock-driven production worker.
+On Asha’s brief, select **Preview 24-hour reminder** to simulate the due time. Try changing an offer with a reason. Update the answers and confirm the old decision is visible in the history but requires fresh review. Move or cancel the call to replace or withdraw the reminder. Reset returns to the original scenario while keeping decision history for this process. A reminder is a draft in the rehearsal. There is no clock-driven production worker.
+
+## Combined qualification and owner review · 15 December 2026
+
+Will chose structured questionnaire choices and owner research together. In Asha’s brief open **Edit research and corrections**, choose a different primary need, add a fictional note and save. Compare the differences with **Original questionnaire choices**. Clear an entry to return to the guest value. **Update answers** simulates a new guest response. Moving the call keeps corrections, cancellation removes the active brief and reset restores the sample.
+
+The [field filter](../../packages/crm/server/research-context.js) uses the existing question definitions. The [sample adapter](../../apps/crm/preview/questionnaires.js) supplies fictional answers only. No booking handler, outbox or deployed receiver changed.
+
+| Route | Proposed structured inputs | Capacity over 46 weeks |
+| --- | --- | --- |
+| Drawing search | Storage, format, consistency, impact, benefit, budget band, standard drawing fields with source locations and description sources | Weekly team searches × (current minutes − target minutes) ÷ 60 × 46 |
+| Architecture audit | Standard priorities and tools, practice size, impact, outcome, timing and funding status | Target weekly hours recovered × 46, bounded by current workload |
+| Automation | Standard steps and tools, industry, impact, outcome, timing and funding status | Weekly runs × minutes recovered per run ÷ 60 × 46 |
+
+Hourly staff cost is optional. Missing cost leaves monetary value unknown. Funding status alone never identifies the decision maker. Skip custom labels, paths, filenames, links and free text. Owner role, authority, budget, tools, problem, primary need and private notes are separate from guest selections. Notes are excluded from model input and reminder drafts. A changed brief needs fresh review.
 
 ## Codex · synthetic work complete
 
 - [x] Match supplied domain and company number against synthetic candidates. Keep dated filing evidence separate from reported authority and budget.
-- [x] Generate local recommendations and call questions. Only controlled need and evidence labels enter the simulated provider. Reject unverifiable outputs and use local rules on failure. The simulation demonstrates the response contract and does not evaluate real model quality.
+- [x] Generate local recommendations and call questions. Validate three synthetic API results with only controlled need, evidence and question labels. Reject unverifiable outputs and use local rules on failure.
 - [x] Record reasoned decisions by revision. Keep one current document per fictional meeting, with a due time 24 hours before start or immediately for short notice.
 - [x] Reuse the workflow calculator. Leave incomplete estimates unknown. Check the [test scenarios](../../packages/crm/server/research.test.js) and run `node scripts/research-browser-check.mjs` against a fresh preview with Chrome installed. Browser checks change synthetic examples.
+- [x] Validate reviewed websites, professional profiles, registry identity and accounts references in research-sources.js. Show sources in the preview.
+- [x] Use atomic USD 20 monthly reservations and constrained drafts with fallback in research-ai.js. Only let a validated suggestion reorder existing discovery questions.
+- [x] Process due reminder drafts with a bounded worker. Claim a revision before enrichment so competing workers do not repeat charges. Ignore late results after cancellation. See [integration tests](../../packages/crm/server/research-integrations.test.js).
 
 ## Codex · remaining production sequence
 
-Keep these unchecked until production requirements pass. Do not relax the synthetic database guard. Introduce separate owner-authorised storage and review scopes, event ordering, reminder delivery and recovery coverage before release. The present booking feed excludes questionnaire answers. A separately approved source is needed for business context. Do not infer it from payment history, revenue or an attendee's title.
+Keep these unchecked until production requirements pass. Do not relax the synthetic database guard. Introduce separate owner-authorised storage and review scopes, event ordering, reminder delivery and recovery coverage before release. The present booking feed excludes questionnaire answers. Apply the approved field filter at the booking boundary before any future transfer. Validate again in the receiver. Store guest revisions separately from owner edits and audit who changed which fields without copying note text into logs. Test stale edits, erasure and restore before activation.
 
 - [ ] 6A Build packages/crm/server/research.js to match company number, domain and filings. Record source, date, currency and accounting period. Leave unavailable revenue unknown.
 - [ ] 6B Capture attendee role, decision authority, pain, existing tools, time lost and budget from public business sources and voluntary answers.
@@ -38,7 +59,7 @@ Keep these unchecked until production requirements pass. Do not relax the synthe
 
 ## Will · manual actions
 
-Confirm research sources, AI spending limit against the $100 monthly credit and sample recommendations.
+Review the table and [draft privacy wording](05-privacy.md). Decide whether the three-month unsuccessful prospect rule also covers questionnaire evidence, notes and decision history. Choose whether owner reminders should link to the private CRM only or include a limited summary. Backup storage remains deferred. Keep live sync, delivery and Companies House off.
 
 ## Acceptance and verification
 

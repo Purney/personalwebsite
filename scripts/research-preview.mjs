@@ -4,8 +4,11 @@ import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { briefStore } from '../packages/crm/server/research-briefs.js';
 import { offers } from '../packages/crm/server/research.js';
-import { examples, simulatedDraft } from '../apps/crm/preview/examples.js';
+import { examples } from '../apps/crm/preview/examples.js';
+import { syntheticWorkflow } from '../apps/crm/preview/providers.js';
 import { page } from '../apps/crm/preview/page.js';
+import { sampleContext } from '../apps/crm/preview/questionnaires.js';
+import { ownerInput } from '../packages/crm/server/research-context.js';
 
 const now = Date.parse('2026-12-15T10:00:00Z');
 const host = '127.0.0.1';
@@ -14,28 +17,21 @@ const origin = 'http://' + host + ':' + port;
 const css = await readFile(new URL('../apps/crm/preview/style.css', import.meta.url));
 const cluster = await MongoMemoryReplSet.create({ replSet: { count: 1, ip: host } });
 const client = await MongoClient.connect(cluster.getUri());
-const store = briefStore(client.db('crm_research_synthetic'));
+const db = client.db('crm_research_synthetic');
+const store = briefStore(db, syntheticWorkflow(now));
 
-async function refresh(example, row, action) {
+async function refresh(example, row, action, changes) {
   const reset = action === 'reset';
-  const previous = row?.brief;
   const start = reset ? now + example.hours * 3600000 : row.start;
-  const answers = { ...example.answers };
+  const { answers, context } = sampleContext(example, row?.context, action, changes);
 
-  if (action === 'update') {
-    answers.authority = 'Director joins the next call to approve a pilot.';
-    answers.budget = '£4,500 implementation ceiling. Monthly service needs separate approval.';
-  } else if (!reset && previous) {
-    Object.assign(answers, previous.facts);
-  }
-
-  const updated = await store.refresh({
-    ...example, answers, cancelled: action === 'cancel',
+  await store.refresh({
+    ...example, answers, context, cancelled: action === 'cancel',
     start: action === 'move' ? start + 86400000 : start,
     revision: (row?.revision ?? 0) + 1,
-  }, now, simulatedDraft);
+  }, now);
 
-  await store.prepareReminder(example.id, updated.revision, now);
+  await store.draftDue(now);
 }
 
 for (const example of examples) {
@@ -47,6 +43,8 @@ async function handle(req, res) {
   res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
 
   if (req.headers.host !== host + ':' + port || !['GET', 'POST'].includes(req.method)) {
     return res.writeHead(403).end();
@@ -70,7 +68,7 @@ async function handle(req, res) {
   }
 
   if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/x-www-form-urlencoded' ||
-      !/^\d{1,4}$/.test(req.headers['content-length'] || '')) {
+      !/^\d{1,5}$/.test(req.headers['content-length'] || '') || Number(req.headers['content-length']) > 32000) {
     return res.writeHead(403).end();
   }
 
@@ -83,11 +81,23 @@ async function handle(req, res) {
   const fields = new URLSearchParams(body);
   const action = fields.get('action');
 
+  if (new Set(fields.keys()).size !== fields.size) {
+    return res.writeHead(400).end();
+  }
+
   if (fields.get('revision') !== String(row.revision) || (row.cancelled && action !== 'reset')) {
     return res.writeHead(409, html).end(page(row, 'The call has changed. Review the latest version.'));
   }
 
-  if (action === 'override') {
+  if (action === 'review') {
+    const changes = ownerInput(fields);
+
+    if (!changes) {
+      return res.writeHead(400, html).end(page(row, 'Check your selections and use up to 500 characters per field.'));
+    }
+
+    await refresh(item, row, action, changes);
+  } else if (action === 'override') {
     const reason = fields.get('reason');
     const offer = fields.get('offer');
 
@@ -96,6 +106,8 @@ async function handle(req, res) {
     }
 
     await store.override(item.id, row.revision, offer, reason, now);
+  } else if (action === 'reminder' && row.reminder?.state === 'pending') {
+    await store.prepareReminder(item.id, row.revision, row.reminder.due);
   } else if (['reset', 'move', 'update', 'cancel'].includes(action)) {
     await refresh(item, row, action);
   } else {

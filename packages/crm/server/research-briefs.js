@@ -1,13 +1,18 @@
 import { offers, research } from './research.js';
+import { ownerDraft } from './research-reminder.js';
 
 const day = 86400000;
 
 // This rehearsal deliberately has no production database or delivery adapter.
-export function briefStore(db) {
+export function requireSynthetic(db) {
   if (db.databaseName !== 'crm_research_synthetic' || db.client.options.srvHost ||
       !db.client.options.hosts?.length || !db.client.options.hosts.every(({ host }) => host === '127.0.0.1')) {
     throw new Error('Use an isolated synthetic research database');
   }
+}
+
+export function briefStore(db, build = null) {
+  requireSynthetic(db);
 
   const briefs = db.collection('briefs');
 
@@ -22,16 +27,19 @@ export function briefStore(db) {
     const active = !cancelled && start > now;
     const fields = {
       revision, start, cancelled,
+      context: cancelled ? null : meeting.context ?? null,
       attendee: lead.attendee, practice: lead.name,
-      brief: cancelled ? null : research(lead, candidates, answers, draft),
+      brief: cancelled ? null : research(lead, build ? [] : candidates, answers ?? {}, draft),
       reminder: active ? { due: Math.max(now, start - day), state: 'pending' } : null,
       override: null,
     };
 
-    // One document per meeting. A stale update cannot replace a newer brief or its reminder.
+    // Replace the stale reminder before any slow request. Only the revision winner may incur cost.
+    let saved;
+
     try {
-      return await briefs.findOneAndUpdate(
-        { _id: id, revision: { $lt: revision } },
+      saved = await briefs.findOneAndUpdate(
+        { _id: id, erased: { $ne: true }, revision: { $lt: revision } },
         { $set: fields, $setOnInsert: { decisions: [] } },
         { upsert: true, returnDocument: 'after' }
       );
@@ -40,8 +48,29 @@ export function briefStore(db) {
         throw error;
       }
 
+      return read(id);
+    }
+
+    if (!build || !active) {
+      return saved;
+    }
+
+    let enriched;
+
+    try {
+      enriched = await build(meeting);
+    } catch {
+      // Keep the local brief. Never retry an uncertain provider call for this revision.
       return briefs.findOne({ _id: id });
     }
+
+    const current = await briefs.findOneAndUpdate(
+      { _id: id, revision, cancelled: false },
+      { $set: { brief: enriched } },
+      { returnDocument: 'after' }
+    );
+
+    return current ?? briefs.findOne({ _id: id });
   }
 
   async function override(id, revision, offer, reason, now) {
@@ -51,25 +80,34 @@ export function briefStore(db) {
 
     const decision = { revision, offer, reason: reason.trim(), at: now };
 
-    return briefs.findOneAndUpdate(
+    return ownerDraft(await briefs.findOneAndUpdate(
       { _id: id, revision, cancelled: false, start: { $gt: now } },
       { $set: { override: decision }, $push: { decisions: decision } },
       { returnDocument: 'after' }
-    );
+    ));
   }
 
   async function prepareReminder(id, revision, now) {
-    return briefs.findOneAndUpdate(
+    return ownerDraft(await briefs.findOneAndUpdate(
       { _id: id, revision, cancelled: false, start: { $gt: now },
         'reminder.due': { $lte: now }, 'reminder.state': 'pending' },
-      { $set: {
-        'reminder.state': 'draft',
-        'reminder.subject': 'Your discovery call brief is ready',
-        'reminder.body': 'Review the latest call brief in your private CRM before the meeting. https://www.william-purnell.com/crm',
-      } },
+      { $set: { 'reminder.state': 'draft' } },
       { returnDocument: 'after' }
-    );
+    ));
   }
 
-  return { refresh, override, prepareReminder, read: (id) => briefs.findOne({ _id: id }) };
+  async function draftDue(now) {
+    const due = await briefs.find({
+      cancelled: false, start: { $gt: now }, 'reminder.state': 'pending', 'reminder.due': { $lte: now },
+    }, { projection: { revision: 1 } }).sort({ 'reminder.due': 1 }).limit(25).toArray();
+    const drafts = await Promise.all(due.map((item) => prepareReminder(item._id, item.revision, now)));
+
+    return drafts.filter(Boolean).length;
+  }
+
+  async function read(id) {
+    return ownerDraft(await briefs.findOne({ _id: id }));
+  }
+
+  return { refresh, override, prepareReminder, draftDue, read };
 }

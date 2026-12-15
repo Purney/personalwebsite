@@ -5,7 +5,7 @@
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
 | Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
-| Sales | [6 · Lead intelligence](06-research.md) | Local synthetic preview tested | Review examples, permitted sources and AI budget before external integration |
+| Sales | [6 · Lead intelligence](06-research.md) | Combined qualification and owner review tested locally | [Confirm retention and reminder content](06-research.md) |
 | Sales | [7 · Pipeline](07-pipeline.md) | Planned | Contacts and task history |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
@@ -28,7 +28,13 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · [Phase 6 rehearsal](06-research.md) runs with `npm run dev:research`. Four fictional leads, constrained simulated recommendations, owner decisions, potential capacity estimates and versioned reminder drafts. 120 Vitest tests passed in 15 files. Chrome walkthrough passed at 1280px and 360px. No production deployment, live research, OpenAI spend, booking sync or email delivery for this phase.
+Latest checkpoint · 15 December 2026 · Will chose structured choices plus owner notes. [Local rehearsal](06-research.md) now covers all three questionnaires, corrections, conflicting answers, private notes and route-specific capacity estimates. 134 tests passed in 17 files. Scoped ESLint and Chrome at 1280px and 360px passed. [Privacy draft](05-privacy.md) updated for review. Confirm retention and owner reminder content next. No live sync, deployment, registry, email or new AI calls in this step.
+
+- 15 December 2026 · Updated OpenAI key verified. [Provider checks and budget](06-provider-setup.md) cover three saved service recommendations and two retained reservations. The ambiguous example skipped generation. The offline preview supports reminder rehearsal. 130 tests passed in 16 files and Chrome passed at 1280px and 360px.
+
+- 15 December 2026 · Will approved company websites, public professional profiles and a USD 20 monthly CRM OpenAI ceiling. Provider adapters and the due reminder worker passed synthetic checks. 128 tests passed across 16 files, scoped ESLint passed, Chrome walkthrough passed at 1280px and 360px.
+
+- 15 December 2026 · [Phase 6 rehearsal](06-research.md) runs with `npm run dev:research`. Four fictional leads, constrained simulated recommendations, owner decisions, potential capacity estimates and versioned reminder drafts. Initial 120 Vitest tests passed in 15 files.
 
 - 15 December 2026 · Will confirmed the live owner dashboard. Atlas confirmed a session for the pinned identity. The owner-only release is live at [the CRM](https://www.william-purnell.com/crm). Keep sync off until independent backup storage is chosen. Client portal and recurring email remain closed. See [record handling and draft notice](05-privacy.md).
 
