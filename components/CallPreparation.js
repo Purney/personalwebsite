@@ -1,0 +1,89 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { preparationCopy } from '@/lib/workflow-questions';
+import DrawingPreparation from './DrawingPreparation';
+import { pathAnswers } from './DrawingPath';
+import WorkflowPreparation from './WorkflowPreparation';
+
+export default function CallPreparation({ kind, token, request, sandbox, expanded }) {
+  const copy = preparationCopy[kind];
+  const [status, setStatus] = useState('ready');
+  const [error, setError] = useState('');
+  const heading = useRef(null);
+  const sending = status === 'sending';
+
+  async function submit(event) {
+    event.preventDefault();
+
+    if (sending) {
+      return;
+    }
+
+    const form = new FormData(event.currentTarget);
+    const answers = {
+      ...Object.fromEntries(form),
+      kind,
+      ...(kind === 'detail'
+        ? { ...pathAnswers(form), descriptions: form.getAll('descriptions') }
+        : { steps: form.getAll('steps'), tools: form.getAll('tools') }),
+    };
+
+    setError('');
+    setStatus('sending');
+
+    try {
+      await request({ action: 'prepare', token, answers });
+      setStatus('sent');
+      heading.current?.focus();
+    } catch (reason) {
+      setError(reason.status && reason.status < 500 ? reason.message : 'Could not confirm delivery. Your call is still booked. Retry or bring your answers to the call.');
+      setStatus('ready');
+    }
+  }
+
+  return (
+    <section className="mt-8 border-t border-white/15 pt-7">
+      <h3 ref={heading} tabIndex={-1} className="text-2xl font-semibold">{copy.title}</h3>
+      {status === 'sent' ? (
+        <p role="status" className="mt-4 text-accent-cyan">
+          {sandbox ? 'Test answers accepted. No email was sent.' : copy.thanks}
+        </p>
+      ) : (
+        <details open={expanded} className="mt-4">
+          <summary className="cursor-pointer py-2 font-semibold text-accent-cyan">{copy.summary} (optional)</summary>
+          <p className="mt-2 leading-7 text-slate-300">
+            {copy.intro}{' '}
+            Your call is already booked. You can come back using the link in your confirmation email.
+          </p>
+          <form onSubmit={submit} autoComplete="off" className="mt-7">
+            {kind === 'detail' ? (
+              <DrawingPreparation sending={sending} />
+            ) : (
+              <WorkflowPreparation kind={kind} disabled={sending} />
+            )}
+            <p className="my-6 text-sm leading-6 text-slate-300">
+              {sandbox ? 'Local test only. No answers will be emailed.' : 'Your answers go to William by email for this call. They won’t appear on your calendar invitation.'}
+            </p>
+            {error && <p role="alert" className="mb-4 text-accent-amber">{error}</p>}
+            <div className="flex flex-wrap gap-4">
+              <button className="btn-primary" disabled={sending}>{sending ? 'Sending…' : copy.action}</button>
+              <button
+                className="btn-secondary"
+                type="button"
+                disabled={sending}
+                onClick={(event) => {
+                  const details = event.currentTarget.closest('details');
+                  details.open = false;
+                  details.querySelector('summary').focus();
+                }}
+              >
+                Skip for now
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+    </section>
+  );
+}

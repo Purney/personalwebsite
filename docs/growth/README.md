@@ -12,8 +12,17 @@ Last reviewed 14 December 2026 · Start here before continuing any phase.
 | [3 · Demonstration](03-demonstration.md) | Demo and calculator live | Review buyer feedback | Confirm GA4 attribution |
 | [4 · Acquisition](04-acquisition.md) | Both guides and index live and listed in sitemap | Review distribution drafts | Verify Google indexing and measure 28 days |
 | [Drawing search call preparation](#drawing-search-call-preparation) | Local implementation | Review questions and budget ranges | Verify owner inbox after deployment |
+| [Audit and automation preparation](#audit-and-automation-preparation) | Local implementation | Review prompts and estimates | Verify both guest and owner emails after deployment |
 
 **Production serves native booking and Phases 2–4.** Keep the existing Calendly event for fallback until the replacement is verified. Never treat an availability response as a confirmed production booking.
+
+## Audit and automation preparation
+
+14 December 2026 · Native [architecture audit](http://localhost:3000/book/audit) and [automation](http://localhost:3000/book/general) bookings now use the same optional confirmation and private management flow as drawing search. Guests can submit a single task. The audit ranks unique issues. The automation builder accepts repeated steps. Both support custom entries, software and optional estimates, outcomes, blockers, timing and funding readiness.
+
+- **Codex** · Maintain shared submission handling in `components/CallPreparation.js`, the two builders in `components/WorkflowPreparation.js`, prompts in `lib/workflow-questions.js` and the private email analysis in `lib/scheduling/workflow-briefing.js`. The guest receives a preparation link in the confirmation and day reminder until submission. The one-hour reminder remains short. No new environment settings or migration.
+- **Will** · Review the example tasks and software. After deployment, use a controlled booking on each route to check the private link, email receipt, correct call type and UK appointment time. Verify no answers appear on the calendar or guest emails, then cancel test appointments. No live messages were sent during local verification.
+- **Interpreting value** · Audit estimates use total weekly team hours on the top priority. Automation estimates use team runs per week multiplied by minutes per run, divided by 60. Both use 46 working weeks. Only a supplied target produces a potential capacity figure. Only a supplied cost rate produces a monetary estimate. Validate these assumptions, decision authority and access before recommending a pilot.
 
 ## Guest booking emails
 

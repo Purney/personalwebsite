@@ -9,7 +9,7 @@ import { track } from '@/lib/analytics';
 import { displayTime } from '@/lib/scheduling/times';
 
 const Captcha = dynamic(() => import('react-google-recaptcha'), { ssr: false });
-const DrawingPreparation = dynamic(() => import('./DrawingPreparation'));
+const CallPreparation = dynamic(() => import('./CallPreparation'));
 const questions = {
   general: 'Which task would you like to automate?',
   audit: 'Which practice workflow takes the most time?',
@@ -286,8 +286,9 @@ export default function BookingFlow({ kind }) {
           </div>
         )}
         {preparationToken && ['confirmed', 'manage'].includes(step) && (
-          <DrawingPreparation
+          <CallPreparation
             key={preparationToken}
+            kind={kind || current.kind}
             token={preparationToken}
             request={request}
             sandbox={sandbox}
