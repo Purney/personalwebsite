@@ -2,7 +2,7 @@ import { receiveEvent } from '../../../../../packages/crm/server/events.js';
 import { recordDatabase } from '../../workspace.js';
 
 export async function POST(request) {
-  if (process.env.VERCEL_ENV !== 'production') {
+  if (process.env.CRM_RESEARCH_DEMO === 'true' || process.env.VERCEL_ENV !== 'production') {
     return new Response(null, { status: 404 });
   }
 

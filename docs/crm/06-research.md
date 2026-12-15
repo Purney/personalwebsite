@@ -47,6 +47,14 @@ Hourly staff cost is optional. Missing cost leaves monetary value unknown. Fundi
 - [x] Use atomic USD 20 monthly reservations and constrained drafts with fallback in research-ai.js. Only let a validated suggestion reorder existing discovery questions.
 - [x] Process due reminder drafts with a bounded worker. Claim a revision before enrichment so competing workers do not repeat charges. Ignore late results after cancellation. See [integration tests](../../packages/crm/server/research-integrations.test.js).
 
+## Owner reminder and retention decisions · 15 December 2026
+
+Will approved a limited summary. [Owner draft](../../packages/crm/server/research-reminder.js) renders the company, UK meeting time, latest service, two or three suggested topics and the private CRM link. Preview it on Asha's example, then override the service. A short-notice example has an immediate draft. No delivery or scheduling service is connected. Keep the subject generic. Omit attendee, budget, notes, original answers, decision reasons and model prose. Company labels outside the conservative character set fall back to a CRM lookup.
+
+Will extended the three-month rule to research and questionnaire evidence, private notes and decision history. [Retention rehearsal](../../packages/crm/server/research-retention.js) uses a separate disposable lifecycle fixture. Calculate from the latest real activity across all resolved links, using UTC calendar months with end-of-month clamping. Recheck the preview version, links, paid status, outcomes and activity inside a transaction. Replace expired documents with identifier-only erasure markers to suppress replay. Do not infer loss from cancellation. No deletion endpoint is exposed to the dashboard.
+
+For production, establish authoritative activity and outcome updates, a unique contact-to-opportunity mapping, an independently protected suppression record for restores and a separate erasure role. Rehearse restoring an old backup and removing previously erased data before any access or delivery. The synthetic test assumes a trusted complete list of linked records.
+
 ## Codex · remaining production sequence
 
 Keep these unchecked until production requirements pass. Do not relax the synthetic database guard. Introduce separate owner-authorised storage and review scopes, event ordering, reminder delivery and recovery coverage before release. The present booking feed excludes questionnaire answers. Apply the approved field filter at the booking boundary before any future transfer. Validate again in the receiver. Store guest revisions separately from owner edits and audit who changed which fields without copying note text into logs. Test stale edits, erasure and restore before activation.
@@ -59,7 +67,7 @@ Keep these unchecked until production requirements pass. Do not relax the synthe
 
 ## Will · manual actions
 
-Review the table and [draft privacy wording](05-privacy.md). Decide whether the three-month unsuccessful prospect rule also covers questionnaire evidence, notes and decision history. Choose whether owner reminders should link to the private CRM only or include a limited summary. Backup storage remains deferred. Keep live sync, delivery and Companies House off.
+Will approved the [read-only hosted rehearsal](06-vercel.md). Verify the signed-in samples and logout. Review the table and [draft privacy wording](05-privacy.md) before live use. Backup storage and key custody remain deferred. Keep live sync, delivery and Companies House off.
 
 ## Acceptance and verification
 

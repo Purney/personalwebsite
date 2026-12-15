@@ -97,7 +97,7 @@ function reviewPanel({ guest, owner, differences }) {
     </details></section>`;
 }
 
-function content(row) {
+function content(row, readOnly = false) {
   const { brief, override, reminder } = row;
 
   if (!brief) {
@@ -114,7 +114,7 @@ function content(row) {
     ? 'Saved OpenAI result · ' + escape(brief.recording.model) + ' · ' + escape(brief.recording.date)
     : 'Local rules';
 
-  return `<div class="columns"><div>
+  return `<div class="${readOnly ? 'grid brief' : 'columns'}"><div>
     <section class="fit"><small>${override ? 'Your choice' : 'Suggested starting point'}</small>
     <h2>${offers[selected]}</h2>
     ${override ? '<p>' + escape(override.reason) + '</p><b>Original suggestion · ' + offers[fit.offer] + '</b>' : ''}
@@ -128,24 +128,36 @@ function content(row) {
     <small>${escape(brief.source)} · ${escape(brief.checked)}</small>
     ${brief.profile ? '<p>Public role · ' + escape(brief.profile.role) + '</p><small>' + escape(brief.profile.source) + ' · ' + escape(brief.profile.checked) + '</small>' : ''}
     </section>
-    ${row.context ? reviewPanel(row.context) : ''}
+    ${row.context && !readOnly ? reviewPanel(row.context) : ''}
     <section><h2>Ask on the call</h2><ol>${questions.map((q) => '<li>' + escape(q) + '</li>').join('')}</ol></section>
-    <section><details><summary>Change recommendation</summary>
+    ${readOnly ? '' : `<section><details><summary>Change recommendation</summary>
     <label>Starting point<select name="offer">${options}</select></label>
     <label>Reason for change<input name="reason" maxlength="240" placeholder="Use fictional details only"></label>
     <button class="primary" name="action" value="override">Save decision</button>
     ${row.decisions.map((d) => '<p>Version ' + d.revision + ' · ' + offers[d.offer] + ' · ' + escape(d.reason) + '</p>').join('')}
-    </details></section></div>
+    </details></section>`}</div>
     <aside><section>${impact(brief.capacity)}</section><section>${business(brief.company, brief.websiteOnly)}${evidenceList(brief)}</section>
     <section><h2>Owner reminder</h2><p>${reminder?.state === 'draft' ? 'Draft ready · nothing sent' : 'Scheduled in this simulation'}</p>
     <small>${reminder ? time(reminder.due) : 'No reminder'}</small>
     ${reminder?.state === 'pending' ? '<p><button name="action" value="reminder">Preview 24-hour reminder</button></p>' : ''}
     ${reminder?.body ? '<p><b>' + escape(reminder.subject) + '</b></p><p class="reminder">' + escape(reminder.body) + '</p>' : ''}
-    </section><section><h2>Try a change</h2><p>Changes affect this example only.</p>
+    </section>${readOnly ? '' : `<section><h2>Try a change</h2><p>Changes affect this example only.</p>
     <div class="actions"><button name="action" value="update">Update answers</button>
     <button name="action" value="move">Move one day later</button>
     <button name="action" value="cancel">Cancel call</button>
-    <button name="action" value="reset">Reset</button></div></section></aside></div>`;
+    <button name="action" value="reset">Reset</button></div></section>`}</aside></div>`;
+}
+
+export function samplePage(row) {
+  const nav = examples.map((item) =>
+    `<a href="/crm?research=${item.id}" ${item.id === row._id ? 'aria-current="page"' : ''}>${escape(item.lead.attendee)}</a>`).join('');
+
+  return `<a href="/crm">← Owner workspace</a>
+    <nav aria-label="Fictional attendees">${nav}</nav>
+    <strong>Fictional call · Read only</strong><h1>${escape(row.practice)}</h1>
+    <p>${escape(row.attendee)} · ${time(row.start)} UK time</p>
+    <p>These examples use saved results. Live sync and email delivery are off.</p>
+    ${content(row, true)}`;
 }
 
 export function page(row, message = '') {

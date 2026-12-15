@@ -3,7 +3,7 @@
 ## Will's decisions · 15 December 2026
 
 - Include future direct website bookings and contact enquiries once recovery and privacy checks are complete. Leave both switches off until then.
-- Keep unsuccessful prospects’ CRM contact details for three months after last activity. Paying clients are excluded.
+- Keep unsuccessful prospects’ CRM contact details, questionnaire evidence, research notes and decision history for three calendar months after last activity. Paying clients are excluded.
 - Decide the encrypted backup destination later. Do not schedule recurring mail on the strength of the one-off test.
 
 ## Draft website wording for review
@@ -20,7 +20,9 @@ If you complete the optional questionnaire, I use selected answers to tailor the
 
 I may use OpenAI to help prioritise questions for our conversation. It receives predefined categories about the task, available evidence and possible questions. I keep names, contact details, notes and individual answers out of these requests. I review suggestions and make decisions myself.
 
-Before activation, confirm how long research and notes stay on file, cover them in deletion and restore tests, and reconcile this text with the booking form, email handling and actual providers.
+If we decide not to work together, I remove your questionnaire evidence, research notes and decision history from the CRM along with your prospect contact details three months after our last activity.
+
+Before activation, cover these records in deletion and restore tests and reconcile this text with the booking form, email handling and actual providers. The research rehearsal only removes temporary fictional records. Copies in email and backups require separate policies.
 
 ## Codex · required before activation
 

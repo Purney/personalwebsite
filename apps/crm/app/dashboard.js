@@ -56,6 +56,18 @@ export function dashboard(data) {
   const rows = data.opportunities.map((item) => opportunity(item, data.activities)).join('');
   const alerts = data.email ? 'Pause email alerts' : 'Enable email alerts';
 
+  return ownerPage(`<h1>Owner workspace</h1><p>All times in the UK. Showing up to 50 recent items per list.</p>
+${data.rehearsal ? '<p><a href="/crm?research=demo-detail">Explore fictional discovery calls →</a></p>' : ''}
+<div class="grid"><section><h2>Opportunities</h2>
+${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>
+<aside><h2>Inbox · ${data.unread.length}</h2>${notices || '<p>No unread activity.</p>'}
+<h2>Notifications</h2>
+${data.failed ? '<p>Check email delivery before retrying. Some alerts need review.</p>' : ''}
+${data.mailReady ? `<form method="post" action="/crm"><button name="email" value="${data.email ? 'off' : 'on'}">${alerts}</button></form>` : '<p>Email alerts are not connected.</p>'}
+</aside></div>`);
+}
+
+export function ownerPage(content) {
   return new Response(`<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -71,6 +83,16 @@ h2{font-size:1.3rem}
 p,span,ol{color:#becbe0}
 span{display:block;font-size:.92rem}
 .grid{display:grid;grid-template-columns:2fr 1fr;gap:clamp(1rem,5vw,4rem)}
+a{color:#ffcf53;text-underline-offset:.23em}
+nav{display:flex;flex-wrap:wrap;gap:.6rem;margin:1.5rem 0}
+nav a{padding:.65rem .9rem;border-radius:.45rem;background:#142139;text-decoration:none}
+nav [aria-current]{background:#ffbf00;color:#050a17;font-weight:700}
+.brief section{padding:1.1rem;background:#101829;border:1px solid #293852;border-radius:.7rem;margin-bottom:1rem}
+.brief h2{margin-top:0}
+.brief dt,small{color:#becbe0}
+.brief dd{margin:0 0 .8rem}
+.brief li{margin-bottom:.7rem}
+.reminder{white-space:pre-line}
 section,aside{min-width:0;overflow-wrap:anywhere}
 summary,article{padding:1rem 0;border-top:1px solid #344056}
 summary{cursor:pointer}
@@ -84,14 +106,7 @@ mark{background:#ffbf00;color:#050a17;font-size:.8rem;padding:.12rem .4rem;borde
 @media(max-width:44rem){.grid{grid-template-columns:1fr}aside{grid-row:1}header{gap:.5rem}}
 </style></head><body>
 <header><strong>William Purnell</strong><form method="post" action="/crm/auth/logout"><button>Sign out</button></form></header>
-<main><h1>Owner workspace</h1><p>All times in the UK. Showing up to 50 recent items per list.</p>
-<div class="grid"><section><h2>Opportunities</h2>
-${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>
-<aside><h2>Inbox · ${data.unread.length}</h2>${notices || '<p>No unread activity.</p>'}
-<h2>Notifications</h2>
-${data.failed ? '<p>Check email delivery before retrying. Some alerts need review.</p>' : ''}
-${data.mailReady ? `<form method="post" action="/crm"><button name="email" value="${data.email ? 'off' : 'on'}">${alerts}</button></form>` : '<p>Email alerts are not connected.</p>'}
-</aside></div></main></body></html>`, {
+<main>${content}</main></body></html>`, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',

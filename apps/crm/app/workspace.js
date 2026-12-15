@@ -24,7 +24,7 @@ function back(headers = new Headers(privateHeaders)) {
   return new Response(null, { status: 303, headers });
 }
 
-export function ownerRoutes(auth, connect, mailReady = false) {
+export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false) {
   return async function handle(request) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/crm(?=\/|$)/, '') || '/';
@@ -77,10 +77,20 @@ export function ownerRoutes(auth, connect, mailReady = false) {
       return screen('crm', post ? 403 : 200, 'Sign in with your Google Workspace account and MFA.', 'start');
     }
 
+    if (url.searchParams.has('research')) {
+      if (!rehearsal || post || url.searchParams.size !== 1) {
+        return new Response(null, { status: 404, headers: privateHeaders });
+      }
+
+      const { researchPage } = await import('./research.js');
+
+      return researchPage(url.searchParams.get('research'));
+    }
+
     const db = connect();
 
     if (!post) {
-      return dashboard({ ...await workspace(db), mailReady });
+      return dashboard({ ...await workspace(db), mailReady: mailReady && !rehearsal, rehearsal });
     }
 
     if (request.headers.get('content-type') !== 'application/x-www-form-urlencoded' ||
@@ -91,7 +101,7 @@ export function ownerRoutes(auth, connect, mailReady = false) {
     const fields = new URLSearchParams(await request.text());
     const [[action, value] = []] = fields;
 
-    if (fields.size !== 1 || (action === 'email' && !mailReady) ||
+    if (fields.size !== 1 || (action === 'email' && (!mailReady || rehearsal)) ||
         !await changeInbox(db, actor, action, value)) {
       return new Response(null, { status: 400, headers: privateHeaders });
     }
@@ -115,5 +125,5 @@ export function ownerWorkspace(config) {
   const mailReady = process.env.VERCEL_ENV === 'production' &&
     Boolean(process.env.CRM_MAILGUN_KEY && process.env.CRON_SECRET?.length >= 32);
 
-  return ownerRoutes(auth, recordDatabase, mailReady);
+  return ownerRoutes(auth, recordDatabase, mailReady, process.env.CRM_RESEARCH_DEMO === 'true');
 }

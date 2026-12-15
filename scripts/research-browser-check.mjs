@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
+import { researchPage } from '../apps/crm/app/research.js';
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const origin = 'http://127.0.0.1:4317';
@@ -86,6 +87,17 @@ try {
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await tab.getByRole('link', { name: 'Sam Reed' }).click();
     await tab.getByText(/Draft ready/).waitFor();
+
+    // Exercise the read-only server-rendered markup without contacting Vercel.
+    for (const id of ['detail', 'audit', 'general', 'unknown']) {
+      const result = await researchPage('demo-' + id);
+      await tab.setContent(await result.text());
+      await tab.getByText('Fictional call · Read only').waitFor();
+      assert.equal(await tab.getByRole('button').count(), 1);
+      assert.equal(await tab.getByRole('navigation').getByRole('link').count(), 4);
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+
     console.log('Browser checks passed at', width);
   }
 

@@ -1,0 +1,18 @@
+{
+  "name": "william-purnell-crm",
+  "private": true,
+  "scripts": {
+    "build": "next build"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "mongodb": "7.10.0",
+    "openid-client": "6.9.1",
+    "jose": "6.3.1"
+  }
+}

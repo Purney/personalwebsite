@@ -7,7 +7,8 @@ export async function GET(request) {
   const secret = process.env.CRON_SECRET;
   const headers = { 'Cache-Control': 'private, no-store' };
 
-  if (process.env.VERCEL_ENV !== 'production' || process.env.CRM_WORKSPACE_ENABLED !== 'true' ||
+  if (process.env.CRM_RESEARCH_DEMO === 'true' ||
+      process.env.VERCEL_ENV !== 'production' || process.env.CRM_WORKSPACE_ENABLED !== 'true' ||
       !process.env.CRM_MAILGUN_KEY || !secret || secret.length < 32) {
     return new Response(null, { status: 404, headers });
   }

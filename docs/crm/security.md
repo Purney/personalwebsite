@@ -14,6 +14,8 @@ Company → contacts and opportunities → meetings and activities → versioned
 
 ## Threats and required evidence
 
+Phase 6 treats guest text, owner notes, public evidence and model responses as untrusted. Only allowlisted categories reach the model. No external tools, raw documents or free-text prompts. Reject extra inputs, duplicate categories, oversized model responses, tool calls, unrecognised fields and unsupported recommendations. Use locally defined questions and reminder copy. Limit ambiguous charges and fall back to local rules. Test with [synthetic inputs](../../packages/crm/server/research-integrations.test.js) and repeat these checks before adding any new model, document extraction, Fathom or email integration. This boundary does not protect future raw-text workflows automatically.
+
 | Risk | Implementation and release test |
 | --- | --- |
 | Tenant data disclosure | Recheck membership and resource ownership per operation. Use explicit field lists. Test two companies, two agreements, revoked users, altered IDs, private fields and cache separation. |

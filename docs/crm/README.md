@@ -5,7 +5,7 @@
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
 | Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
-| Sales | [6 · Lead intelligence](06-research.md) | Combined qualification and owner review tested locally | [Confirm retention and reminder content](06-research.md) |
+| Sales | [6 · Lead intelligence](06-research.md) | Owner-only synthetic review and [Vercel Git setup](06-vercel.md) | Verify signed-in review and recovery |
 | Sales | [7 · Pipeline](07-pipeline.md) | Planned | Contacts and task history |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
@@ -28,7 +28,9 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · Will chose structured choices plus owner notes. [Local rehearsal](06-research.md) now covers all three questionnaires, corrections, conflicting answers, private notes and route-specific capacity estimates. 134 tests passed in 17 files. Scoped ESLint and Chrome at 1280px and 360px passed. [Privacy draft](05-privacy.md) updated for review. Confirm retention and owner reminder content next. No live sync, deployment, registry, email or new AI calls in this step.
+Latest checkpoint · 15 December 2026 · Will approved Git deployment of the read-only synthetic workspace. Both Vercel projects now track main. [Deployment guide](06-vercel.md) includes the release checks. 141 tests passed across 18 files, including the demo access gate and disabled workers. Chrome checked local and hosted sample markup at 1280px and 360px. Live sync and CRM email stay off. Owner MFA walkthrough, recovery, lifecycle integration and delivery remain outstanding.
+
+- 15 December 2026 · Will approved limited owner summaries and three months for unsuccessful prospect research after last activity. [Phase 6](06-research.md) includes structured qualification plus owner corrections, private notes, route-specific capacity, draft reminders, [AI safeguards](security.md) and a transactional erasure rehearsal. [Privacy draft](05-privacy.md) updated.
 
 - 15 December 2026 · Updated OpenAI key verified. [Provider checks and budget](06-provider-setup.md) cover three saved service recommendations and two retained reservations. The ambiguous example skipped generation. The offline preview supports reminder rehearsal. 130 tests passed in 16 files and Chrome passed at 1280px and 360px.
 
