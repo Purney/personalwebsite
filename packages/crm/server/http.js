@@ -67,12 +67,19 @@ export function privateRoutes(app, env = process.env) {
               env.PORTAL_READ_URI !== env.PORTAL_AUTH_URI && /^portal_published_(preview|production)$/.test(env.PORTAL_READ_DB)) {
             const id = url.searchParams.get('agreement');
 
-            if (!validId(id) || url.searchParams.size !== 1 || !env.PORTAL_READ_DB.endsWith('_' + env.VERCEL_ENV)) {
+            if ((url.searchParams.size && (!validId(id) || url.searchParams.size !== 1)) ||
+                !env.PORTAL_READ_DB.endsWith('_' + env.VERCEL_ENV)) {
               return screen(app, 403, 'Open your approved agreement link.', 'logout');
             }
 
             published ??= new MongoClient(env.PORTAL_READ_URI, { tls: true, tlsAllowInvalidCertificates: false,
               tlsAllowInvalidHostnames: false, maxPoolSize: 3 }).db(env.PORTAL_READ_DB);
+            if (!id) {
+              const agreements = await auth.agreements(request, published);
+              const links = agreements.map((value, i) => `<p><a style="color:#ffbf00" href="/?agreement=${value}">Open agreement ${i + 1}</a></p>`);
+              return screen(app, 200, links.join('') || 'No active agreements.', 'logout');
+            }
+
             const data = await auth.readOverview(request, published, id);
             return screen(app, data ? 200 : 403, data ? portalOverview(data) : 'Agreement unavailable.', 'logout');
           }

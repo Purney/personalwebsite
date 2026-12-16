@@ -592,6 +592,7 @@ it('requires both a portal session and membership and rejects a renamed owner co
   const request = await login();
 
   expect(auth.resolveOwner).toBeUndefined();
+  expect(await auth.agreements(request, db)).toEqual([]);
   expect(await auth.readOverview(request, db, agreementId)).toBeNull();
 
   await db.collection('portal_memberships').insertOne({
@@ -603,10 +604,13 @@ it('requires both a portal session and membership and rejects a renamed owner co
     serviceEndsAt: null,
   });
 
+  expect(await auth.agreements(request, db)).toEqual([agreementId]);
   expect(await auth.readOverview(request, db, agreementId)).toEqual({
     documentsOnly: false,
     documents: [],
     milestones: [],
+    inputs: [],
+    tickets: [],
   });
 
   const cookie = owner.headers.get('cookie').replace('crm-session', 'portal-session');

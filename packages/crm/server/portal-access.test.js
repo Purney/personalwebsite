@@ -11,6 +11,8 @@ const agreementId = '3'.repeat(32);
 const other = '4'.repeat(32);
 const document = { id: '5'.repeat(32), title: 'Issue sheet' };
 const milestone = { id: '6'.repeat(32), title: 'Demo' };
+const input = { id: 'b'.repeat(32), title: 'Drawing sample requested' };
+const ticket = { id: 'c'.repeat(32), title: 'Awaiting review' };
 const end = new Date('2027-03-01T00:00:00Z');
 const expiry = end.getTime() + 60 * 86400000;
 
@@ -30,7 +32,9 @@ beforeAll(async () => {
 
   const scope = { companyId, agreementId, published: true };
 
-  for (const [collection, item] of [['portal_documents', document], ['portal_milestones', milestone]]) {
+  for (const [collection, item] of [
+    ['portal_documents', document], ['portal_milestones', milestone], ['portal_inputs', input], ['portal_tickets', ticket],
+  ]) {
     await db.collection(collection).insertMany([
       { ...scope, _id: item.id, title: item.title, privateNotes: 'Internal', driveId: 'secret' },
       { ...scope, _id: '7'.repeat(32), title: 'Private', published: false },
@@ -67,8 +71,8 @@ it('returns only published titles and IDs within one company and agreement', asy
     documentsOnly: false,
     documents: [document],
     milestones: [milestone],
-    inputs: [],
-    tickets: [],
+    inputs: [input],
+    tickets: [ticket],
   });
   expect(await read(other)).toBeNull();
 });

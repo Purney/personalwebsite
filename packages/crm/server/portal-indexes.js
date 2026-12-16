@@ -10,7 +10,7 @@ export async function createPortalIndexes(db) {
     { unique: true }
   );
 
-  for (const collection of ['portal_documents', 'portal_milestones']) {
+  for (const collection of ['portal_documents', 'portal_milestones', 'portal_inputs', 'portal_tickets']) {
     await db.collection(collection).createIndex({
       companyId: 1,
       agreementId: 1,

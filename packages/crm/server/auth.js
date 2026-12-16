@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
-import { createPortalReader } from './portal-access.js';
+import { createPortalReader, validId } from './portal-access.js';
 import { invitationDigest } from './invitations.js';
 
 const minute = 60000;
@@ -350,6 +350,28 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     async signedIn(request) {
       return Boolean(await resolve(request));
     },
+    async agreements(request, portalDb) {
+      const identityId = await resolve(request);
+
+      if (!validId(identityId)) {
+        return [];
+      }
+
+      const rows = await portalDb.collection('portal_memberships').find({
+        identityId, status: 'active', depositVerified: true,
+      }, { projection: { agreementId: 1, identityId: 1 } }).limit(50).toArray();
+      const visible = [];
+
+      for (const row of rows) {
+        if (row.identityId === identityId && validId(row.agreementId) && await createPortalReader(portalDb,
+          () => resolve(request))(row.agreementId)) {
+          visible.push(row.agreementId);
+        }
+      }
+
+      return visible;
+    },
+
     readOverview(request, portalDb, agreementId) {
       return createPortalReader(portalDb, () => resolve(request))(agreementId);
     },

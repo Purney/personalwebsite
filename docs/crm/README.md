@@ -1,6 +1,6 @@
 # CRM delivery tracker
 
-15 December 2026 · Start here after [website growth](../growth/README.md). Planning decisions are separate from verified deployments. Update the status, evidence and next action after each slice. Never put real records or secrets in this tracker.
+16 December 2026 · Start here after [website growth](../growth/README.md). See the [production checklist](production-checklist.md) for the rehearsal walkthrough, manual decisions and remaining engineering. Planning decisions are separate from verified deployments. Never put real records or secrets in this tracker.
 
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
@@ -8,12 +8,12 @@
 | Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Choose backup and key custody before live use |
 | Sales | [7 · Pipeline](07-pipeline.md) | Synthetic rehearsal | Review the read-only view after MFA and try actions locally |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
-| Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
-| Delivery | [10 · Onboarding](10-onboarding.md) | Planned | Verified payment |
-| Delivery | [11 · Implementation](11-delivery.md) | Planned | Readiness checklist |
-| Delivery | [12 · Handover](12-handover.md) | Planned | Final acceptance |
-| Service | [13 · Support and exit](13-support.md) | Planned | Active agreements |
-| Service | [14 · Reporting](14-reporting.md) | Planned | Reconciled event and cost history |
+| Commercial | [9 · Agreements and Stripe](09-commercial.md) | Rehearsal a78eea2 | Verified signature and sandbox invoices |
+| Delivery | [10 · Onboarding](10-onboarding.md) | Rehearsal 0bb48bb | Eligibility, managed passkeys and Drive |
+| Delivery | [11 · Implementation](11-delivery.md) | Rehearsal 358fdd7 | Real approval and deployment records |
+| Delivery | [12 · Handover](12-handover.md) | Rehearsal b1e3f90 | Payment mandates and provider events |
+| Service | [13 · Support and exit](13-support.md) | Rehearsal f8c24e8 | Inbound mail, monitoring and revocation |
+| Service | [14 · Reporting](14-reporting.md) | Rehearsal b44bf35 | Reconciled event and cost history |
 
 Read the [security design and release checks](security.md) before each phase. Paths in the plans are proposed unless explicitly marked implemented. Each phase inherits those checks. Only Will approves commercial changes, client invitations, new correspondence and each follow-up. Existing scheduling messages continue independently. Defer the post-booking video, outbound prospecting and accounting sync.
 
@@ -28,7 +28,9 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 16 December 2026 · [Phase 8](08-meetings.md) now has a [persistent local board](http://127.0.0.1:4318/pipeline/demo-call-1). Ten fictional meetings survived a restart. Two OpenAI checks used the shared spend ledger and fictional text only. Verified saved classifications are available offline. Real Fathom, live sync, CRM delivery and production rollout remain off.
+Latest checkpoint · 16 December 2026 · Phases 8–14 verified separately and committed locally. All 196 source tests in 29 files passed with two workers after parallel MongoDB startup timeouts. Both private Next.js builds and scoped lint passed. Headless Chrome at 1280px and 360px verified fictional agreement through support and exit, including £3,100 collected in the minimum-price example. The backup runner restored synthetic CRM records successfully. No real Stripe transactions, email, sync, deployment or live pilot. See [launch gates](production-checklist.md).
+
+Phase 8 · 9497c22 · [Meeting intelligence](08-meetings.md) now has a [persistent local board](http://127.0.0.1:4318/pipeline/demo-call-1). Ten fictional meetings survived a restart. Two OpenAI checks used the shared spend ledger and fictional text only. Verified saved classifications are available offline. Real Fathom, live sync, CRM delivery and production rollout remain off.
 
 Phase 8 · 15 December 2026 · [Phase 8](08-meetings.md) rehearses ten fictional recordings with nine unique matches and one held call. Review [local meetings](http://127.0.0.1:4317/pipeline/demo-call-1) using `npm run dev:research`. Import replay and reversal, separate outcome confirmation, internal drafting and task completion tested. All 173 source tests across 21 files, scoped ESLint, the CRM production build and Chrome at 1280px and 360px passed. Extraction uses known fictional phrases only. No production deployment, real imports, model calls, sync or CRM email.
 
