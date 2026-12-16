@@ -120,6 +120,10 @@ export function pipelineView(board, id, local = false, meetings = []) {
 }
 
 export const pipelineStyles = `
+.engagement label{display:block;margin:.75rem 0}
+.engagement input{box-sizing:border-box;display:block;width:100%;min-height:44px;padding:.65rem;background:#080f1f;color:#edf2f9;border:1px solid #63799b;border-radius:.35rem;font:inherit}
+.engagement form{margin:.5rem 0}
+.engagement button{white-space:normal;height:auto;max-width:100%;overflow-wrap:anywhere}
 .pipeline nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:1.5rem 0}
 .pipeline nav a{display:block;padding:1rem;background:#101b2e;border:1px solid #394961;border-radius:.7rem;text-decoration:none;color:#edf2f9}
 .pipeline nav span,.pipeline small{display:block;font-size:.9rem;color:#b5c6de;margin-top:.3rem}

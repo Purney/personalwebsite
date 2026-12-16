@@ -1,6 +1,7 @@
 import { requireSynthetic } from '../../../packages/crm/server/research-briefs.js';
 import { pipelineExamples, simulate } from './pipeline.js';
 import { changeMeeting } from './meetings.js';
+import { updateEngagement } from '../app/projects/workspace.js';
 
 export async function pipelineStore(db) {
   requireSynthetic(db);
@@ -29,11 +30,17 @@ async function boardStore(db) {
     const board = await read();
     const revision = board.revision;
 
-    if (fields.size !== 2 || new Set(fields.keys()).size !== fields.size || fields.get('revision') !== String(revision)) {
+    const engagement = fields.get('action')?.startsWith('work-');
+
+    if ((!engagement && fields.size !== 2) || new Set(fields.keys()).size !== fields.size || fields.get('revision') !== String(revision)) {
       return 409;
     }
 
-    if (id.startsWith('demo-call-')) {
+    if (engagement) {
+      if (!updateEngagement(board, id, fields)) {
+        return 400;
+      }
+    } else if (id.startsWith('demo-call-')) {
       if (!changeMeeting(board, id, fields.get('action'))) {
         return 400;
       }

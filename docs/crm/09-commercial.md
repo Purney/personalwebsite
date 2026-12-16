@@ -1,5 +1,9 @@
 # 9 · Agreements and Stripe
 
+## Implementation checkpoint · fictional workspace
+
+Editable terms, supersession, signature rehearsal, split invoices, refunds and the sandbox-only Stripe adapter passed scoped lint and three commercial tests including signed fixtures. No Stripe account was modified. The 14-day validity and invoice due date are example defaults. Legal wording, signer verification and real provider reconciliation remain release gates.
+
 Turn confirmed requirements into a signed and paid agreement. Depends on 5D and reviewed discovery notes.
 
 ## Codex implementation sequence

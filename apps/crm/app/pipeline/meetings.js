@@ -2,6 +2,7 @@ import { calls, calendar, changeMeeting, selectedCall } from '../../preview/meet
 import { savedReview } from '../../preview/meeting-results.js';
 import { analyse, dryRun } from '../../../../packages/crm/server/fathom.js';
 import { escape } from './view.js';
+import { engagementView } from '../projects/workspace.js';
 
 const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', minimumFractionDigits: 0 });
 const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' });
@@ -103,5 +104,5 @@ export function meetingView(board, id, local = false) {
     <h1>Meeting review</h1><p>Fictional Fathom excerpts · ${local ? 'Local rehearsal' : 'Read only'} · Sync and email off</p>
     <nav aria-label="Meetings">${cards.join('')}</nav>
     ${local ? `<form method="post" action="/pipeline/${id}"><input type="hidden" name="revision" value="${board.revision}">${body}</form>` : body}
-    </div>`;
+    </div>${local ? engagementView(board, id) : ''}`;
 }
