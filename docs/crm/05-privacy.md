@@ -1,5 +1,14 @@
 # Phase 5 · record handling before activation
 
+## Active scope · 16 December 2026
+
+This update supersedes the earlier draft release decisions below. The published notice covers the limited website feed only. New direct bookings and enquiries are enabled. No historical import or transfer of preparation answers is enabled. Will deferred backups and agreed to interim manual review. The live dashboard recalculates review dates when opened. It does not run an erasure job.
+
+1. In [Prospect retention](https://www.william-purnell.com/crm#retention), check all opportunities for the contact. Use **Record contact now** only after a real interaction outside the website. New website events update activity when first processed. Receipt delays may shift review dates, so verify dates against correspondence. Owner classification, reading alerts and duplicate delivery do not extend the period.
+2. Mark paying clients promptly. If any linked opportunity is a paying client, the whole contact is protected. Resolve ambiguous matches separately. No-show or cancellation alone does not close a prospect. Mark each genuinely unsuccessful opportunity. A new website update reopens the affected unsuccessful opportunity.
+3. Review due contacts monthly and check upcoming expiry dates in advance. Review dates use three calendar months in UTC, clamped to the final day of the month and displayed in UK time. Check correspondence, changed addresses, other opportunities, billing and unresolved identities before removal. A review date is not permission to delete.
+4. Arrange manual erasure with a separate administrator. Recheck dependencies, pending source events, shared company links, inbox, audit and matching data. Keep only minimal non-identifying evidence to prevent reimport and confirm removal. Never grant delete privileges to the dashboard. Keep email and calendar handling separate.
+
 ## Will's decisions · 15 December 2026
 
 - Include future direct website bookings and contact enquiries once recovery and privacy checks are complete. Leave both switches off until then.

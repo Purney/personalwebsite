@@ -1,6 +1,7 @@
 import { createAuth } from '../../../packages/crm/server/auth.js';
 import { databaseFor } from '../../../packages/crm/server/setup.js';
 import { workspace, changeInbox } from '../../../packages/crm/server/inbox.js';
+import { classifyProspect, retentionReview } from '../../../packages/crm/server/prospect-retention.js';
 import { dashboard, ownerPage } from './dashboard.js';
 import { screen } from './screen.js';
 
@@ -133,7 +134,10 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
     const db = connect();
 
     if (!post) {
-    return dashboard({ ...await workspace(db), mailReady: mailReady && !rehearsal, rehearsal, editable: rehearsal && Boolean(board) });
+      const data = await workspace(db);
+      const retention = rehearsal ? null : await retentionReview(db);
+
+      return dashboard({ ...data, retention, mailReady: mailReady && !rehearsal, rehearsal, editable: rehearsal && Boolean(board) });
     }
 
     if (request.headers.get('content-type') !== 'application/x-www-form-urlencoded' ||
@@ -143,6 +147,16 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
     const fields = new URLSearchParams(await request.text());
     const [[action, value] = []] = fields;
+
+    if (action === 'retention' && fields.size === 1 && !rehearsal) {
+      if (!await classifyProspect(db, actor, value)) {
+        return new Response('Refresh the dashboard and check the latest activity.', { status: 409, headers: privateHeaders });
+      }
+
+      const headers = new Headers(privateHeaders);
+      headers.set('Location', home + '#retention');
+      return new Response(null, { status: 303, headers });
+    }
 
     if (fields.size !== 1 || (action === 'email' && (!mailReady || rehearsal)) ||
         !await changeInbox(db, actor, action, value)) {

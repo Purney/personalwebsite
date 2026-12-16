@@ -11,6 +11,7 @@ import { receiveEvent, syntheticBooking } from './events';
 import { createRecordIndexes } from './records';
 import { encryptedSnapshot, restoreRehearsal } from './recovery';
 import { changeInbox, notifyOwner, workspace } from './inbox';
+import { classifyProspect, retentionReview } from './prospect-retention';
 
 const secret = 'x'.repeat(40);
 const origin = 'https://www.william-purnell.com';
@@ -171,6 +172,42 @@ it('restores an authenticated snapshot in isolation with outbound mail paused', 
   await expect(restoreRehearsal(restored, key, archive)).rejects.toThrow();
 });
 
+it('requires an explicit outcome, clamps month ends and reopens on fresh website activity', async () => {
+  await receive({ ...event, type: 'cancelled' });
+  const source = 'booking:' + event.id;
+  const key = source + ':13:0:';
+  const end = new Date('2027-02-28T14:00:00Z');
+  await db.collection('opportunities').updateOne({ _id: source }, {
+    $set: { updatedAt: new Date('2026-11-30T14:00:00Z') },
+  });
+
+  expect((await retentionReview(db, end))[0].state).toBe('classify');
+  expect(await classifyProspect(db, 'owner', key + 'unsuccessful')).toBe(true);
+  expect(await classifyProspect(db, 'owner', key + 'client')).toBe(false);
+  expect((await retentionReview(db, new Date(+end - 1)))[0].state).toBe('scheduled');
+  expect((await retentionReview(db, end))[0].state).toBe('due');
+  await receive({ ...event, revision: 2 });
+  expect((await retentionReview(db))[0].state).toBe('open');
+  expect(await db.collection('audit').countDocuments({ action: 'retention-unsuccessful' })).toBe(1);
+});
+
+it('protects paying clients, future bookings and ambiguous matches across opportunities', async () => {
+  await receive({ ...event, start: Date.now() + 86400000 });
+  await receive({ ...event, id: 'b'.repeat(32), type: 'enquiry', start: null });
+  const key = 'booking:' + event.id + ':11:0:';
+
+  expect(await classifyProspect(db, 'owner', key + 'unsuccessful')).toBe(false);
+  expect(await classifyProspect(db, 'owner', key + 'client')).toBe(true);
+  await receive({ ...event, revision: 2, type: 'cancelled' });
+  const groups = await retentionReview(db);
+  expect(groups).toHaveLength(1);
+  expect(groups[0].links).toHaveLength(2);
+  expect(groups[0].state).toBe('client');
+
+  await receive({ ...event, id: 'c'.repeat(32), name: 'Another person' });
+  expect((await retentionReview(db)).map((group) => group.state)).toEqual(['match', 'client']);
+});
+
 it('restricts the dashboard and audits owner actions', async () => {
   await receive(event);
   const url = origin + '/crm';
@@ -183,7 +220,10 @@ it('restricts the dashboard and audits owner actions', async () => {
 
   const result = await handle(new Request(url));
   expect(result.headers.get('cache-control')).toContain('no-store');
-  expect(await result.text()).toContain('&lt;Test&gt;');
+  const page = await result.text();
+  expect(page).toContain('&lt;Test&gt;');
+  expect(page).toContain('Prospect retention');
+  expect(page).toContain('Mark paying client');
 
   const body = new URLSearchParams({ read: (await workspace(db)).unread[0]._id }).toString();
   const headers = { origin, 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(body.length) };
@@ -192,6 +232,15 @@ it('restricts the dashboard and audits owner actions', async () => {
   expect((await handle(new Request(url, { method: 'POST', body, headers }))).status).toBe(303);
   expect((await workspace(db)).unread).toHaveLength(0);
   expect(await db.collection('audit').countDocuments({ action: 'read' })).toBe(1);
+
+  const contact = new URLSearchParams({ retention: 'booking:' + event.id + ':11:0:contact' }).toString();
+  const submit = () => handle(new Request(url, {
+    method: 'POST', body: contact, headers: { ...headers, 'content-length': String(contact.length) },
+  }));
+
+  expect((await submit()).status).toBe(303);
+  expect((await submit()).status).toBe(409);
+  expect(await db.collection('audit').countDocuments({ action: 'retention-contact' })).toBe(1);
 });
 
 it('keeps enquiries queued while disabled and holds uncertain mail for review', async () => {

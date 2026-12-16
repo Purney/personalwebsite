@@ -42,6 +42,54 @@ function opportunity(item, activities) {
   </details>`;
 }
 
+function retentionPanel(groups) {
+  if (!groups) {
+    return '';
+  }
+
+  if (!groups.length) {
+    return '<section id="retention"><h2>Prospect retention</h2><p>No contacts to review. Unsuccessful prospects will be flagged three months after their last activity for manual removal.</p></section>';
+  }
+
+  const labels = {
+    due: 'Review for removal',
+    classify: 'Check outcome',
+    match: 'Resolve identity before removal',
+    client: 'Paying client · protected',
+    scheduled: 'Awaiting review date',
+    open: 'Open prospect',
+  };
+  const due = groups.filter(({ state }) => state === 'due').length;
+  const rows = groups.map(({ links, state, expiry }) => {
+    const person = links[0];
+    const date = ['scheduled', 'due'].includes(state) ? ' · ' + ukDate.format(expiry) : '';
+    const controls = links.map((item) => {
+      const token = escape([item._id, item.order, item.retentionVersion || 0].join(':'));
+      const outcome = item.outcome || 'open';
+      const upcoming = item.status === 'confirmed' && item.start > new Date();
+      const button = (action, text) => `<button name="retention" value="${token}:${action}">${text}</button>`;
+
+      const title = service[item.kind] + ' · ' + (item.status === 'enquiry' ? 'Enquiry' : 'Call');
+
+      return `<form method="post" action="/crm" aria-label="${escape(person.name)} · ${title}">
+        <p>${title} · ${escape(outcome)} · Last activity ${item.activity ? ukDate.format(item.activity) : 'unknown'}</p>
+        ${outcome === 'client' ? button('open', 'Correct client status to open') : `
+          ${button('contact', 'Record contact now')}
+          ${outcome === 'unsuccessful' ? button('open', 'Reopen') : ''}
+          ${outcome !== 'unsuccessful' && !upcoming ? button('unsuccessful', 'Mark unsuccessful') : ''}
+          ${button('client', 'Mark paying client')}`}
+      </form>`;
+    }).join('');
+
+    return `<details><summary>${escape(person.name)} · ${labels[state]}${date}</summary>
+      <div class="history"><p>${escape(person.email)}</p>${controls}</div></details>`;
+  }).join('');
+
+  return `<section id="retention"><h2>Prospect retention · ${due} due for review</h2>
+    <p>Review unsuccessful prospects three calendar months after their last activity. Record contact only after a real conversation or reply. Check linked records and any payments before manual removal. Nothing is deleted automatically.</p>
+    ${rows}</section>`;
+}
+
 export function dashboard(data) {
   const notices = data.unread.map((entry) => {
     const item = data.opportunities.find((op) => op._id === entry.source);
@@ -66,7 +114,7 @@ ${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>
 <h2>Notifications</h2>
 ${data.failed ? '<p>Check email delivery before retrying. Some alerts need review.</p>' : ''}
 ${data.mailReady ? `<form method="post" action="/crm"><button name="email" value="${data.email ? 'off' : 'on'}">${alerts}</button></form>` : '<p>Email alerts are not connected.</p>'}
-</aside></div>`);
+</aside></div>${retentionPanel(data.retention)}`);
 }
 
 export function ownerPage(content, styles = '') {
@@ -109,6 +157,9 @@ summary,article{padding:1rem 0;border-top:1px solid #344056}
 summary{cursor:pointer}
 summary::marker{color:#ffbf00}
 .history{background:#101829;padding:.5rem 1rem;border-radius:.4rem}
+#retention{margin-top:2rem;border-top:1px solid #344056}
+#retention form{display:flex;gap:.6rem;flex-wrap:wrap;padding-bottom:1rem}
+#retention form p{flex-basis:100%;margin-bottom:.25rem}
 button{border:1px solid #63799b;background:transparent;color:#e2e8f0;font:inherit;padding:.55rem 1rem;border-radius:.35rem;cursor:pointer;min-height:44px}
 article button{margin-top:.6rem}
 button:hover,summary:hover{color:#ffcf53}

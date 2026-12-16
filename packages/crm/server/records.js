@@ -124,6 +124,10 @@ export async function recordEvent(db, event, dryRun = false) {
     } else if (current || event.type === 'prepared') {
       const fields = current ? { status, start: event.start, order: event.order, updatedAt: now } : {};
 
+      if (current && previous.outcome === 'unsuccessful') {
+        fields.outcome = 'open';
+      }
+
       if (event.type === 'prepared') {
         fields.prepared = true;
       }

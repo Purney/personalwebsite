@@ -2,6 +2,8 @@
 
 ## Current release · 16 December 2026
 
+The production website sender was activated after explicit approval. Both website switches below are already enabled. Backups are deferred by owner choice. The existing isolated rehearsal is not a production backup. Review the first real event in the private dashboard and confirm receipt of the generic owner alert. The five-minute schedules are separate, with a single alert attempted per notification run.
+
 Git pushes to main deploy both projects. Do not copy the older staged shell. The private CRM accepts signed events, has the owner-only mail worker scheduled every five minutes and has no demo settings. The production sender requires both `CRM_SYNC_ENABLED=true` and `CRM_ENQUIRIES_ENABLED=true` on the website project followed by a deployment. The two production projects already share the signed event secret. Never copy credentials to preview. Check the latest tracker before enabling.
 
 At cutover, verify the website deployment is promoted and the new privacy wording is live. Check the first authorised booking or enquiry in the source queue, owner dashboard and inbox. Allow separate five-minute worker cycles. Check the matching Mailgun delivery to the owner. Keep approval-based prospect mail separate. If delivery is ambiguous, inspect the provider record before retrying. Stop intake on the website first if rollback is needed. Pause alerts in the owner dashboard and preserve the queue.
