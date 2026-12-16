@@ -54,6 +54,8 @@ export function simulate(board, id, action) {
     const initial = pipelineExamples();
     board.now = initial.now;
     board.leads = initial.leads;
+    delete board.meetings;
+    delete board.lastBatch;
   } else if (action === 'reply') {
     linkReply(lead, sampleReply(lead), board.now);
   } else if (action === 'failure') {

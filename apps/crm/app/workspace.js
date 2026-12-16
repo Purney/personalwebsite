@@ -32,7 +32,7 @@ function back(headers = new Headers(privateHeaders)) {
   return new Response(null, { status: 303, headers });
 }
 
-export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false) {
+export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false, board = null) {
   return async function handle(request) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/crm(?=\/|$)/, '') || '/';
@@ -94,13 +94,18 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false)
       return screen('crm', post ? 403 : 200, message, 'start');
     }
 
-    if (url.searchParams.has('research') || url.searchParams.has('pipeline')) {
+    if (url.searchParams.has('research') || url.searchParams.has('pipeline') || url.searchParams.has('work')) {
       // Next's host-matched rewrite can append the captured hostname to the query.
       // It is routing metadata only. The request origin and owner were checked above.
       const queries = new URLSearchParams(url.searchParams);
 
       if (queries.getAll('host').length === 1 && queries.get('host') === 'www.william-purnell.com') {
         queries.delete('host');
+      }
+
+      if (rehearsal && board && queries.size === 1 && queries.has('work')) {
+        const { reviewWorkspace } = await import('./review-workspace.js');
+        return reviewWorkspace(request, queries.get('work'), board);
       }
 
       if (!rehearsal || post || queries.size !== 1) {
@@ -123,7 +128,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false)
     const db = connect();
 
     if (!post) {
-      return dashboard({ ...await workspace(db), mailReady: mailReady && !rehearsal, rehearsal });
+    return dashboard({ ...await workspace(db), mailReady: mailReady && !rehearsal, rehearsal, editable: rehearsal && Boolean(board) });
     }
 
     if (request.headers.get('content-type') !== 'application/x-www-form-urlencoded' ||
@@ -158,5 +163,8 @@ export function ownerWorkspace(config) {
   const mailReady = process.env.VERCEL_ENV === 'production' &&
     Boolean(process.env.CRM_MAILGUN_KEY && process.env.CRON_SECRET?.length >= 32);
 
-  return ownerRoutes(auth, recordDatabase, mailReady, process.env.CRM_RESEARCH_DEMO === 'true');
+  const board = process.env.CRM_REHEARSAL_EDIT === 'true'
+    ? async () => (await import('./review-workspace.js')).connectBoard() : null;
+
+  return ownerRoutes(auth, recordDatabase, mailReady, process.env.CRM_RESEARCH_DEMO === 'true', board);
 }

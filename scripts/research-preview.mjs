@@ -1,7 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { MongoClient } from 'mongodb';
-import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
+import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server-core';
 import { briefStore } from '../packages/crm/server/research-briefs.js';
 import { offers } from '../packages/crm/server/research.js';
 import { examples } from '../apps/crm/preview/examples.js';
@@ -11,13 +12,26 @@ import { sampleContext } from '../apps/crm/preview/questionnaires.js';
 import { ownerInput } from '../packages/crm/server/research-context.js';
 import { pipelineStore } from '../apps/crm/preview/pipeline-store.js';
 import { pipelineStyles, pipelineView } from '../apps/crm/app/pipeline/view.js';
+import { calls, meetingInbox } from '../apps/crm/preview/meetings.js';
+import { meetingView } from '../apps/crm/app/pipeline/meetings.js';
 
 const now = Date.parse('2026-12-15T10:00:00Z');
 const host = '127.0.0.1';
-const port = 4317;
+const persistent = process.argv.includes('--persistent');
+const port = persistent ? 4318 : 4317;
 const origin = 'http://' + host + ':' + port;
 const css = await readFile(new URL('../apps/crm/preview/style.css', import.meta.url));
-const cluster = await MongoMemoryReplSet.create({ replSet: { count: 1, ip: host } });
+async function localCluster() {
+  if (!persistent) {
+    return MongoMemoryReplSet.create({ replSet: { count: 1, ip: host } });
+  }
+
+  const dbPath = fileURLToPath(new URL('../.crm-rehearsal/mongo/', import.meta.url));
+  await mkdir(dbPath, { recursive: true });
+  return MongoMemoryServer.create({ instance: { ip: host, dbPath, storageEngine: 'wiredTiger' } });
+}
+
+const cluster = await localCluster();
 const client = await MongoClient.connect(cluster.getUri());
 const db = client.db('crm_research_synthetic');
 const store = briefStore(db, syntheticWorkflow(now));
@@ -57,15 +71,17 @@ async function handle(req, res) {
     return res.writeHead(200, { 'Content-Type': 'text/css' }).end(css + pipelineStyles);
   }
 
-  const selected = examples.find((entry) => req.url === '/pipeline/' + entry.id);
+  const meeting = calls.find((entry) => req.url === '/pipeline/' + entry.id);
+  const selected = meeting || examples.find((entry) => req.url === '/pipeline/' + entry.id);
   const html = { 'Content-Type': 'text/html; charset=utf-8' };
 
   if (selected && req.method === 'GET') {
-    const content = pipelineView(await pipeline.read(), selected.id, true);
+    const board = await pipeline.read();
+    const content = meeting ? meetingView(board, selected.id, true) : pipelineView(board, selected.id, true, meetingInbox(board));
 
     return res.writeHead(200, html).end(`<!doctype html><html lang="en-GB"><head>
       <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Sales pipeline · Synthetic CRM</title><link rel="stylesheet" href="/style.css"></head>
+      <title>${meeting ? 'Meeting review' : 'Sales pipeline'} · Synthetic CRM</title><link rel="stylesheet" href="/style.css"></head>
       <body><main>${content}</main></body></html>`);
   }
 
@@ -148,7 +164,7 @@ const server = createServer((req, res) => {
 async function stop() {
   server.close();
   await client.close();
-  await cluster.stop();
+  await cluster.stop(persistent ? { doCleanup: false } : undefined);
 }
 
 server.on('error', async () => {

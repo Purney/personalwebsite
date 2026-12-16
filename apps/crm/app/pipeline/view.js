@@ -5,7 +5,7 @@ const date = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short',
 });
 
-function escape(value) {
+export function escape(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
@@ -61,7 +61,7 @@ function draftPanel(lead) {
     <h3>${escape(subject)}</h3><p class="letter">${escape(body)}</p></article>`;
 }
 
-export function pipelineView(board, id, local = false) {
+export function pipelineView(board, id, local = false, meetings = []) {
   const lead = board.leads.find((entry) => entry.id === id);
 
   if (!lead) {
@@ -72,6 +72,13 @@ export function pipelineView(board, id, local = false) {
   const brief = local ? '/' : '/crm?research=';
   const alerts = board.leads.flatMap((item) => inbox(item, board.now).map((label) =>
     `<li><a href="${link + item.id}">${escape(item.attendee)}</a> · ${escape(label)}</li>`));
+
+  if (local) {
+    for (const item of meetings) {
+      alerts.push(`<li><a href="/pipeline/${escape(item.id)}">${escape(item.guest)}</a> · ${escape(item.label)}</li>`);
+    }
+  }
+
   const cards = board.leads.map((item) => {
     const count = inbox(item, board.now).length;
 
@@ -90,6 +97,7 @@ export function pipelineView(board, id, local = false) {
   return `<div class="pipeline">
     <a href="${local ? '/' : '/crm'}">← ${local ? 'Research examples' : 'Owner workspace'}</a>
     <h1>Sales pipeline</h1>
+    ${local ? '<a href="/pipeline/demo-call-1">Review fictional meetings →</a>' : ''}
     <p>Fictional records · ${local ? 'Local simulation' : 'Read only'} · ${date.format(board.now)} UK time<br>Live sync and email delivery are off.</p>
     <nav aria-label="Opportunities">${cards.join('')}</nav>
     <div class="panels"><div>

@@ -59,7 +59,7 @@ function companyMatch(lead, candidates) {
   };
 }
 
-function estimate(answers) {
+export function estimate(answers) {
   const { people, times, minutes, rate, reduction } = answers;
   const values = [people, times, minutes, rate, reduction];
   const limits = [10000, 10000, 1440, 10000, 90];

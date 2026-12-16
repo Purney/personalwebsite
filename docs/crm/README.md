@@ -7,7 +7,7 @@
 | Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
 | Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Choose backup and key custody before live use |
 | Sales | [7 · Pipeline](07-pipeline.md) | Synthetic rehearsal | Review the read-only view after MFA and try actions locally |
-| Commercial | [8 · Meeting intelligence](08-meetings.md) | Planned | Record matching and retention |
+| Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Planned | Confirmed discovery outcomes |
 | Delivery | [10 · Onboarding](10-onboarding.md) | Planned | Verified payment |
 | Delivery | [11 · Implementation](11-delivery.md) | Planned | Readiness checklist |
@@ -28,7 +28,11 @@ Read the [security design and release checks](security.md) before each phase. Pa
 
 ## Evidence log
 
-Latest checkpoint · 15 December 2026 · [Phase 7](07-pipeline.md) uses four fictional opportunities. Will approved review reminders at 2, 7 and 14 days with a dormant review at 60 days. The [owner view](https://www.william-purnell.com/crm?pipeline=demo-detail) is read-only. Use `npm run dev:research` for disposable local edits. All 166 tests passed across 20 files, along with scoped lint, the CRM production build and Chrome checks at 1280px and 360px. Verify the hosted view after MFA. Live sync, Gmail and CRM delivery stay off.
+Latest checkpoint · 16 December 2026 · [Phase 8](08-meetings.md) now has a [persistent local board](http://127.0.0.1:4318/pipeline/demo-call-1). Ten fictional meetings survived a restart. Two OpenAI checks used the shared spend ledger and fictional text only. Verified saved classifications are available offline. Real Fathom, live sync, CRM delivery and production rollout remain off.
+
+Phase 8 · 15 December 2026 · [Phase 8](08-meetings.md) rehearses ten fictional recordings with nine unique matches and one held call. Review [local meetings](http://127.0.0.1:4317/pipeline/demo-call-1) using `npm run dev:research`. Import replay and reversal, separate outcome confirmation, internal drafting and task completion tested. All 173 source tests across 21 files, scoped ESLint, the CRM production build and Chrome at 1280px and 360px passed. Extraction uses known fictional phrases only. No production deployment, real imports, model calls, sync or CRM email.
+
+Phase 7 · 15 December 2026 · [Phase 7](07-pipeline.md) uses four fictional opportunities. Will approved review reminders at 2, 7 and 14 days with a dormant review at 60 days. The [owner view](https://www.william-purnell.com/crm?pipeline=demo-detail) is read-only. Use `npm run dev:research` for disposable local edits. All 166 tests passed across 20 files, along with scoped lint, the CRM production build and Chrome checks at 1280px and 360px. Verify the hosted view after MFA. Live sync, Gmail and CRM delivery stay off.
 
 Phase 6 · 15 December 2026 · Will confirmed access after the rewrite fix. [Private pricing](06-research.md) targets 20% of annual value for setup and 12 months combined, with £2,750 setup and £350 monthly minimums for both implementation offers. The guide flags funding gaps and keeps audit scopes separate. 152 tests passed in 19 files, the CRM production build passed and Chrome checked editable and read-only examples at 1280px and 360px. No customer import, delivery, external research, new model calls or quote issuance. Recovery, privacy, signed-out session checks and lifecycle integration remain outstanding.
 

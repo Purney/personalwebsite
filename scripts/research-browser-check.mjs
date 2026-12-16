@@ -129,6 +129,34 @@ try {
     await tab.locator('.panels').getByText('Won', { exact: true }).waitFor();
     await click('Reset all examples');
 
+    await tab.getByRole('link', { name: 'Review fictional meetings' }).click();
+    await click('Import fictional calls');
+    await tab.getByText('10 of 10 imported').waitFor();
+    await tab.getByText(/Saved OpenAI analysis/).waitFor();
+    await click('Exclude 05:15');
+    await click('Restore 05:15');
+    await click('Approve notes');
+    await tab.getByText(/Quote draft · Technical Document Search/).waitFor();
+    await click('Complete task 1');
+    await tab.getByText(/Completed ·/).waitFor();
+    await tab.getByRole('link', { name: /North Quay Studio · booked/ }).click();
+    await click('Confirm attendance');
+    await tab.getByRole('link', { name: 'Review fictional meetings' }).click();
+    await click('Approve message only');
+    await tab.getByText(/Approved for rehearsal/).waitFor();
+    await click('Confirm follow-up in 2 days');
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await tab.getByRole('link', { name: /Ellis Shaw/ }).click();
+    await click('Approve notes');
+    await click('Confirm won');
+    await tab.getByText(/Confirmed · Won/).waitFor();
+    await tab.getByRole('link', { name: /Jo Grey/ }).click();
+    await click('Keep unlinked');
+    await click('Reverse latest batch');
+    await tab.getByText('3 of 10 imported').waitFor();
+    await tab.getByRole('link', { name: /Sales pipeline/ }).click();
+    await click('Reset all examples');
+
     const hosted = ownerPage(pipelineView(pipelineExamples(), 'demo-audit'), pipelineStyles);
     await tab.setContent(await hosted.text());
     await tab.getByText(/Awaiting your approval/).waitFor();
