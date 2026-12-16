@@ -47,3 +47,28 @@ export function readyJourney() {
   act('ready');
   return state;
 }
+
+export function deliveredJourney() {
+  const state = readyJourney();
+  const { act } = state;
+  act('deploy', { version: 'v1', health: 'healthy' });
+
+  for (const demo of ['MVP', 'Final']) {
+    act('milestone', { demo, notes: 'Passed' });
+    act('publish');
+    act('acceptDemo');
+  }
+
+  act('final');
+  act('balance');
+  return state;
+}
+
+export function activeJourney() {
+  const state = deliveredJourney();
+  state.act('pay-1');
+  state.act('training', { contact: 'Support', training: 'Complete' });
+  state.act('consent');
+  state.act('handover');
+  return state;
+}

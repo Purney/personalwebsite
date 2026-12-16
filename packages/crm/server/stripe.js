@@ -41,5 +41,19 @@ export function sandboxStripe(key, request = fetch) {
     return { id: final.id, url: final.hosted_invoice_url };
   }
 
-  return { customer, hostedInvoice };
+  async function subscribe(deal, priceId, method) {
+    check(deal.subscription && !deal.hold && deal.consent?.hash === deal.signature.hash &&
+      /^price_\w+$/.test(priceId) && /^pm_\w+$/.test(method));
+    const result = await post('subscriptions', {
+      customer: deal.customer, 'items[0][price]': priceId, default_payment_method: method,
+      payment_behavior: 'default_incomplete', collection_method: 'charge_automatically',
+      'metadata[agreement]': deal.id,
+    }, deal.subscription.key);
+    const price = result.items?.data?.[0]?.price;
+    check(result.customer === deal.customer && price?.currency === 'gbp' && price.unit_amount === deal.terms.monthly &&
+      price.recurring?.interval === 'month' && price.recurring.interval_count === 1);
+    return result.id;
+  }
+
+  return { customer, hostedInvoice, subscribe };
 }

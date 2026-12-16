@@ -1,5 +1,9 @@
 # 12 · Handover and subscriptions
 
+## Implementation checkpoint · fictional workspace
+
+Scoped lint and six tests passed. The owner rehearsal supports final sign-off, separate balance approval, training, recurring consent, monthly invoices, failure review and testimonials. Test-mode subscription requests were mocked. No live mandates or billing. Dates use UTC with month-end clamping and an example 30-day review.
+
 Use 11E acceptance and the signed payment schedule.
 
 ## Codex implementation sequence
