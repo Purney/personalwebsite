@@ -33,10 +33,23 @@ it('flags failed renewals, prevents duplicate cycles and keeps service active', 
 
 it('checks the returned sandbox subscription amount and cycle', async () => {
   const { row: { deal } } = activeJourney();
-  const api = sandboxStripe('sk_test_mock', async () => Response.json({
-    customer: deal.customer, livemode: false, id: 'sub_example', items: { data: [{ price: {
-      currency: 'gbp', unit_amount: 35000, recurring: { interval: 'month', interval_count: 1 },
-    } }] },
-  }));
+  const price = { id: 'price_example', livemode: false, active: true, currency: 'gbp', unit_amount: 35000,
+    recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } };
+  const method = { id: 'pm_test', customer: deal.customer, livemode: false };
+  let writes = 0;
+  const api = sandboxStripe('sk_test_mock', async (url, options) => {
+    if (options.method === 'GET') {
+      return Response.json(url.includes('/prices/') ? price : method);
+    }
+
+    writes++;
+    return Response.json({ customer: deal.customer, livemode: false, id: 'sub_example', items: { data: [{ price }] } });
+  });
   expect(await api.subscribe(deal, 'price_example', 'pm_test')).toBe('sub_example');
+  price.unit_amount++;
+  await expect(api.subscribe(deal, 'price_example', 'pm_test')).rejects.toThrow();
+  price.unit_amount--;
+  method.customer = 'cus_wrong';
+  await expect(api.subscribe(deal, 'price_example', 'pm_test')).rejects.toThrow();
+  expect(writes).toBe(1);
 });

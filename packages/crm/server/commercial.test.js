@@ -48,6 +48,7 @@ it('finalises only an isolated draft invoice with stable request keys', async ()
   const { row: { deal } } = journey();
   const bill = deal.invoices[0];
   bill.status = 'open';
+  bill.paid = 0;
   const keys = [];
   const api = sandboxStripe('sk_test_fixture', async (_, init) => {
     keys.push(init.headers['Idempotency-Key']);

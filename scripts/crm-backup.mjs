@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFile, writeFile, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { encryptedSnapshot, restoreRehearsal } from '../packages/crm/server/recovery.js';
@@ -43,9 +43,9 @@ async function backup(folder) {
   }
 
   const destination = await realpath(folder);
-  const path = relative(await realpath(process.cwd()), destination);
+  const path = relative(await realpath(new URL('../', import.meta.url)), destination);
 
-  if (!isAbsolute(path) && !path.startsWith('..')) {
+  if (!isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)) {
     throw new Error();
   }
 

@@ -1,17 +1,17 @@
-import { check } from './commercial.js';
+import { check, digest, settled } from './commercial.js';
 
 // Explicit sandbox only. No scheduled calls, email dispatch or live keys.
 export function sandboxStripe(key, request = fetch) {
   check(/^(sk|rk)_test_[a-zA-Z0-9]+$/.test(key));
 
-  async function post(path, fields, operation) {
+  async function call(path, fields, operation) {
     const result = await request('https://api.stripe.com/v1/' + path, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+      method: operation ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(12000),
       headers: {
         Authorization: 'Bearer ' + key, 'Stripe-Version': '2026-11-18.endive',
-        'Idempotency-Key': operation, 'Content-Type': 'application/x-www-form-urlencoded',
+        ...(operation ? { 'Idempotency-Key': operation, 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
       },
-      body: new URLSearchParams(fields),
+      body: operation ? new URLSearchParams(fields) : undefined,
     });
     check(result.ok);
     const data = await result.json();
@@ -20,37 +20,51 @@ export function sandboxStripe(key, request = fetch) {
   }
 
   async function customer(deal) {
-    check(deal.signature && !deal.hold);
-    const account = await post('customers', { email: deal.contact, 'metadata[agreement]': deal.id }, deal.id + '-customer');
+    check(deal.signature && !deal.hold && digest(deal.terms) === deal.signature.hash && deal.signature.signer === deal.contact);
+    const account = await call('customers', { email: deal.contact, 'metadata[agreement]': deal.id }, deal.id + '-customer');
     return account.id;
   }
 
   async function hostedInvoice(deal, bill) {
-    check(deal.signature && deal.invoices.includes(bill) && bill.status === 'open' && !deal.hold && deal.customer);
-    const draft = await post('invoices', {
+    check(deal.signature && deal.invoices.includes(bill) && bill.status === 'open' && !bill.paid && !deal.hold &&
+      deal.customer && digest(deal.terms) === deal.signature.hash && ['deposit', 'balance'].includes(bill.kind) &&
+      bill.key === deal.signature.hash + '-' + bill.kind && bill.amount === deal.terms[bill.kind] &&
+      (bill.kind === 'deposit' || (settled(deal, 'deposit') && deal.finalAccepted)));
+    const draft = await call('invoices', {
       customer: deal.customer, collection_method: 'send_invoice', days_until_due: '14',
       auto_advance: 'false', pending_invoice_items_behavior: 'exclude', 'metadata[agreement]': deal.id,
     }, bill.key + '-invoice');
     check(/^in_\w+$/.test(draft.id) && draft.customer === deal.customer);
-    await post('invoiceitems', {
+    await call('invoiceitems', {
       customer: deal.customer, invoice: draft.id, amount: bill.amount, currency: 'gbp', description: bill.kind,
     }, bill.key + '-item');
-    const final = await post('invoices/' + draft.id + '/finalize', { auto_advance: 'false' }, bill.key + '-final');
+    const final = await call('invoices/' + draft.id + '/finalize', { auto_advance: 'false' }, bill.key + '-final');
     check(final.id === draft.id && final.customer === deal.customer && final.amount_due === bill.amount &&
       final.currency === 'gbp' && new URL(final.hosted_invoice_url).origin === 'https://invoice.stripe.com');
     return { id: final.id, url: final.hosted_invoice_url };
   }
 
   async function subscribe(deal, priceId, method) {
-    check(deal.subscription && !deal.hold && deal.consent?.hash === deal.signature.hash &&
+    check(deal.subscription && !deal.hold && !deal.end && !deal.ended && deal.consent?.hash === deal.signature.hash &&
+      digest(deal.terms) === deal.signature.hash && deal.consent.contact === deal.contact &&
+      deal.subscription.key === deal.signature.hash + '-subscription' && settled(deal, 'deposit') && settled(deal, 'balance') &&
       /^price_\w+$/.test(priceId) && /^pm_\w+$/.test(method));
-    const result = await post('subscriptions', {
+
+    const product = await call('prices/' + priceId);
+    check(product.id === priceId && product.active === true && product.currency === 'gbp' &&
+      product.unit_amount === deal.terms.monthly && product.recurring?.interval === 'month' &&
+      product.recurring.interval_count === 1 && product.recurring.usage_type === 'licensed');
+    const payment = await call('payment_methods/' + method);
+    check(payment.id === method && payment.customer === deal.customer);
+
+    const result = await call('subscriptions', {
       customer: deal.customer, 'items[0][price]': priceId, default_payment_method: method,
       payment_behavior: 'default_incomplete', collection_method: 'charge_automatically',
       'metadata[agreement]': deal.id,
     }, deal.subscription.key);
     const price = result.items?.data?.[0]?.price;
-    check(result.customer === deal.customer && price?.currency === 'gbp' && price.unit_amount === deal.terms.monthly &&
+    check(result.customer === deal.customer && result.items.data.length === 1 && price?.id === priceId &&
+      price.currency === 'gbp' && price.unit_amount === deal.terms.monthly &&
       price.recurring?.interval === 'month' && price.recurring.interval_count === 1);
     return result.id;
   }
