@@ -4,6 +4,10 @@ The Phase 8–14 workspace is a fictional rehearsal. Owner actions labelled “S
 
 ## Try the complete workflow safely
 
+For a read-only tour, sign in with owner MFA at [/crm](https://www.william-purnell.com/crm) and open [the sample meeting](https://www.william-purnell.com/crm?meeting=demo-call-1). Check the £3,100 example and 35 minutes remaining. Sign out and reopen the URL to confirm that the login screen returns.
+
+Hosted editing is separate. Create a new Atlas database user limited to readWrite on `crm_rehearsal` only. Check effective roles, confirm isolated writes and remove the test document. In the private Vercel CRM project only, add the dedicated SRV connection string as `CRM_REHEARSAL_URI` and set `CRM_REHEARSAL_EDIT=true` for production with `CRM_RESEARCH_DEMO=true`. Redeploy and check `/crm?work=demo-call-1` after MFA. Confirm changes persist across refresh and sign-out blocks access. Disable editing and redeploy if the checks fail. Never reuse booking, authentication or production records credentials.
+
 Run `npm run dev:research -- --persistent` and open [the first meeting](http://127.0.0.1:4318/pipeline/demo-call-1). Only enter fictional data. The local application has no sign-in. Its isolated MongoDB board survives restarts and is excluded from Git and Vercel uploads. Resetting examples will clear this board.
 
 1. Import the examples if needed. Approve Asha's notes, open her pipeline opportunity and confirm attendance. Return to the meeting and confirm the two-day follow-up.
@@ -16,10 +20,12 @@ For reproducible browser tests, run `npm run dev:research` separately on port 43
 
 ## Decisions and access Will must supply
 
-- [ ] Choose an independent encrypted backup location, key custodian and recovery contact. Confirm data retention, including the three-month prospect rule, recordings, transcripts, audit history, approved evidence, client documents and backup expiry.
+- [x] Created the restricted CRM encrypted backups folder in Workspace Drive. Only the business owner had access at creation. No archives uploaded.
+- [ ] Name a separate key custodian and recovery contact. Confirm the three-month unsuccessful prospect rule is applied from last activity. Set expiry for recordings, transcripts, audit history, approved evidence, client documents and backups.
 - [ ] Confirm recording rights, meeting notices and the pilot companies. Confirm the existing client's signed terms and prior payments separately. Select which Fathom recordings can be processed and the Google Workspace mailbox and restricted Drive parent. No real files or historical meetings have been imported.
 - [ ] Approve the contract template, signatory verification, VAT wording, cancellation terms, recurring payment consent and client support targets. The rehearsal uses 14 days for draft validity and invoice payment, UTC anniversary dates and a 30-day review. Confirm these defaults. The quoted £50 hourly and £350 daily defaults are editable.
-- [ ] Grant access to a separate [Stripe sandbox](https://docs.stripe.com/sandboxes). The connected William Purnell Ltd account exposed live mode only. Complete any required Stripe verification directly. Confirm the automatic collection policy and tax settings before real payments.
+- [x] Created a dedicated Stripe sandbox with a fictional customer, £350 monthly price and unsent £1,375 draft deposit due in 14 days. No payment method, email address or subscription was added.
+- [ ] Authorise sandbox-only API and webhook credentials for the staging worker. The connector exposed only the live account. Test settlement, duplicate events, failed collection, refunds and cancellation before approving automatic collection or live keys. Complete any Stripe identity checks and confirm tax settings directly.
 - [ ] Choose a managed passkey identity provider for client work emails, a separate portal hostname and a verified recovery procedure. Retain owner MFA. Complete any required account consent, DNS authorisation or MFA prompts directly.
 - [ ] Approve an isolated pilot, notification recipients, message templates, payer and sample invitee. Confirm your access, logout, revocation, client isolation and restoration results before any customer-facing release.
 

@@ -94,7 +94,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return screen('crm', post ? 403 : 200, message, 'start');
     }
 
-    if (url.searchParams.has('research') || url.searchParams.has('pipeline') || url.searchParams.has('work')) {
+    if (['research', 'pipeline', 'work', 'meeting'].some((key) => url.searchParams.has(key))) {
       // Next's host-matched rewrite can append the captured hostname to the query.
       // It is routing metadata only. The request origin and owner were checked above.
       const queries = new URLSearchParams(url.searchParams);
@@ -110,6 +110,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
       if (!rehearsal || post || queries.size !== 1) {
         return new Response(null, { status: 404, headers: privateHeaders });
+      }
+
+      if (queries.has('meeting')) {
+        const { sampleWorkspace } = await import('./review-workspace.js');
+        return sampleWorkspace(queries.get('meeting'));
       }
 
       if (queries.has('pipeline')) {

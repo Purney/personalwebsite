@@ -1,11 +1,13 @@
 # CRM delivery tracker
 
+16 December 2026 · Release update superseding the local checkpoint below. All 197 tests in 29 files passed. The owner can review a read-only fictional engagement under `/crm?meeting=demo-call-1` with demo mode enabled. Hosted editing needs a dedicated Atlas identity. Created an owner-only Drive backup folder and a separate Stripe sandbox with a draft invoice. No live sync, delivery, payments or backup uploads enabled. See the [launch checklist](production-checklist.md) for outstanding implementation and owner decisions.
+
 16 December 2026 · Start here after [website growth](../growth/README.md). See the [production checklist](production-checklist.md) for the rehearsal walkthrough, manual decisions and remaining engineering. Planning decisions are separate from verified deployments. Never put real records or secrets in this tracker.
 
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
-| Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Choose backup storage, verify recovery and logout](05-operations.md) |
-| Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Choose backup and key custody before live use |
+| Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Verify recovery and logout](05-operations.md) |
+| Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Confirm key custody and recovery before live use |
 | Sales | [7 · Pipeline](07-pipeline.md) | Synthetic rehearsal | Review the read-only view after MFA and try actions locally |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Rehearsal a78eea2 | Verified signature and sandbox invoices |

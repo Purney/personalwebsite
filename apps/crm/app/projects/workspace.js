@@ -64,7 +64,7 @@ function commercial({ deal, row, now, action, guide }) {
 
 const sections = [onboarding, delivery, handoverView, service];
 
-function workspace(board, id) {
+function workspace(board, id, readOnly = false) {
   const row = board.meetings?.find((item) => item.id === id);
   const lead = board.leads.find((item) => item.id === row?.lead);
   const example = examples.find((item) => item.id === row?.lead);
@@ -85,6 +85,10 @@ function workspace(board, id) {
   const commands = new Map();
 
   function action(key, label, run, fields = {}) {
+    if (readOnly) {
+      return '';
+    }
+
     const name = 'work-' + key;
     check(!commands.has(name));
     commands.set(name, { label, run, fields });
@@ -125,8 +129,8 @@ function workspace(board, id) {
   return { html, commands, deal, row };
 }
 
-export function engagementView(board, id) {
-  return workspace(board, id)?.html ?? '';
+export function engagementView(board, id, readOnly = false) {
+  return workspace(board, id, readOnly)?.html ?? '';
 }
 
 export function updateEngagement(board, id, fields) {

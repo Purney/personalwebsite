@@ -3,6 +3,23 @@ import { expect, it, vi } from 'vitest';
 import { ownerRoutes } from '../../../apps/crm/app/workspace.js';
 import { meetingBoard } from '../../../apps/crm/preview/meetings.js';
 
+it('shows a read-only customer journey without any database or provider dependency', async () => {
+  const url = 'https://www.william-purnell.com/crm?meeting=demo-call-1&host=www.william-purnell.com';
+  const auth = { resolveOwner: vi.fn().mockResolvedValueOnce(null).mockResolvedValue('owner') };
+  const records = vi.fn();
+  const handle = ownerRoutes(auth, records, false, true);
+
+  expect(await (await handle(new Request(url))).text()).not.toContain('Asha Bell');
+  const html = await (await handle(new Request(url))).text();
+  expect(html).toContain('£3,100.00');
+  expect(html).toContain('35 of 120 minutes left');
+  expect(html.match(/<form/g)).toHaveLength(1);
+  expect(html).not.toMatch(/work-revise|href="\/pipeline\/|name="revision"/);
+  expect((await handle(new Request(url + '&work=demo-call-1'))).status).toBe(404);
+  expect((await ownerRoutes(auth, records)(new Request(url))).status).toBe(404);
+  expect(records).not.toHaveBeenCalled();
+});
+
 it('gates editable examples by owner, demo mode, origin and exact route', async () => {
   const url = 'https://www.william-purnell.com/crm?work=demo-call-1&host=www.william-purnell.com';
   const auth = { resolveOwner: vi.fn().mockResolvedValueOnce(null).mockResolvedValue('owner') };

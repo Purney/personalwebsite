@@ -5,8 +5,23 @@ import { examples } from '../preview/examples.js';
 import { ownerPage } from './dashboard.js';
 import { meetingView } from './pipeline/meetings.js';
 import { pipelineStyles, pipelineView } from './pipeline/view.js';
+import { activeJourney } from '../../../packages/crm/server/journey-fixture.js';
+import { engagementView } from './projects/workspace.js';
 
 let client;
+
+export function sampleWorkspace(id) {
+  if (!calls.some((item) => item.id === id)) {
+    return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+  }
+
+  const { board, act } = activeJourney();
+  act('pay-2');
+  act('ticket', { id: 'example', subject: 'Issue sheet update' });
+  act('reserve', { minutes: '85', ref: 'A' });
+  const content = meetingView(board, id) + engagementView(board, id, true);
+  return ownerPage(content.replaceAll('href="/pipeline/', 'href="/crm?meeting='), pipelineStyles);
+}
 
 export function connectBoard() {
   const uri = process.env.CRM_REHEARSAL_URI;
