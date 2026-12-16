@@ -1,5 +1,13 @@
 # Phase 5 · release and recovery
 
+## Current release · 16 December 2026
+
+Git pushes to main deploy both projects. Do not copy the older staged shell. The private CRM accepts signed events, has the owner-only mail worker scheduled every five minutes and has no demo settings. The production sender requires both `CRM_SYNC_ENABLED=true` and `CRM_ENQUIRIES_ENABLED=true` on the website project followed by a deployment. The two production projects already share the signed event secret. Never copy credentials to preview. Check the latest tracker before enabling.
+
+At cutover, verify the website deployment is promoted and the new privacy wording is live. Check the first authorised booking or enquiry in the source queue, owner dashboard and inbox. Allow separate five-minute worker cycles. Check the matching Mailgun delivery to the owner. Keep approval-based prospect mail separate. If delivery is ambiguous, inspect the provider record before retrying. Stop intake on the website first if rollback is needed. Pause alerts in the owner dashboard and preserve the queue.
+
+The provisional manual review must cover each unsuccessful prospect three calendar months after the last genuine contact. Never infer an outcome from cancelled calls or inbox reads. Review other opportunities, paying-client history and shared contact links before deletion. Do not give the dashboard delete permission. Recovery testing still needs an independent encrypted archive and verified restore with separate key custody.
+
 ## Production checkpoint · 15 December 2026
 
 The first five storage steps below are provisioned. Will confirmed the live dashboard and Atlas confirmed a session for the pinned account. Live expiry, logout and revocation testing remain open. Both runtime roles were verified against Atlas. The migration user was revoked after setup. Recreate a short-lived setup account only when needed. The shared project network rule remains in place. No booking permissions changed.

@@ -2,13 +2,11 @@
 
 The Phase 8–14 workspace is a fictional rehearsal. Owner actions labelled “Simulate” generate local evidence only. No customer signature, claim of payment, invitation, mandate or cancellation should be inferred. Enabling production settings alone cannot turn this into a live CRM. The public booking site and its existing calendar and mail jobs remain separate.
 
-## Try the complete workflow safely
+## Current hosted workspace
 
-Atlas now has `crm_rehearsal_runtime` scoped to the bookings cluster and `readWrite@crm_rehearsal`. The private Vercel project holds the production-only sensitive URI. Do not recreate the user. With editing enabled, `apps/crm/check-rehearsal.mjs` checks the role and creates, reads and removes a unique temporary record before a Vercel build. Runtime access checks the same identity and role. Inspect deployment logs for the successful temporary record check before the signed-in test.
+The production dashboard is owner-only. The hosted rehearsal was retired after persistence testing. Keep `CRM_RESEARCH_DEMO`, `CRM_REHEARSAL_EDIT` and `CRM_REHEARSAL_URI` unset. Local fictional examples remain separate. See [current operations](05-operations.md) for deployment and rollback.
 
-For a read-only tour, sign in with owner MFA at [/crm](https://www.william-purnell.com/crm) and open [the sample meeting](https://www.william-purnell.com/crm?meeting=demo-call-1). Check the £3,100 example and 35 minutes remaining. Sign out and reopen the URL to confirm that the login screen returns.
-
-Keep `CRM_REHEARSAL_URI` and `CRM_REHEARSAL_EDIT=true` in the private CRM production environment only with `CRM_RESEARCH_DEMO=true`. Check [hosted editing](https://www.william-purnell.com/crm?work=demo-call-1) after MFA. Confirm changes persist across refresh and sign-out blocks access. Disable editing and redeploy if the checks fail. Never reuse booking, authentication or production records credentials.
+## Local rehearsal only
 
 Run `npm run dev:research -- --persistent` and open [the first meeting](http://127.0.0.1:4318/pipeline/demo-call-1). Only enter fictional data. The local application has no sign-in. Its isolated MongoDB board survives restarts and is excluded from Git and Vercel uploads. Resetting examples will clear this board.
 
@@ -37,7 +35,7 @@ Keep credentials in each service's protected secrets store. Never paste them int
 
 | Area | Remaining integration and release test |
 | --- | --- |
-| Hosting | Both Vercel deployments of `cd1f5a1` passed. Keep CRM_RESEARCH_DEMO=true, CRM_SYNC_ENABLED=false and delivery off. Finish the signed-in editing check above. The separate portal needs its own deployment and identity configuration. |
+| Hosting | Signed-in persistence verified and hosted demo retired. The separate portal needs its own deployment and identity configuration. |
 | Data | Replace synthetic board operations with authenticated production records and per-agreement transactions. Enforce owner, role, company and agreement boundaries on every operation. Preserve approvals and immutable signed terms. Never copy fictional records to production. Check owner logout, stale writes, revocation and shared-origin risks. |
 | Backups | Schedule independent snapshots, restore tests, alerts and key rotation. Cover all future sales, billing, permissions, service and document records. Prove both recovery targets within 24 hours. |
 | Bookings and research | Reconcile cancelled and rescheduled appointments. Enable only approved new enquiries and bookings after privacy and recovery checks. Confirm shared cost ceilings, verify current provider prices, and keep Companies House paused unless requested. |

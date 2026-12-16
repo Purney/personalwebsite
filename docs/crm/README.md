@@ -1,5 +1,11 @@
 # CRM delivery tracker
 
+## Current production status · 16 December 2026
+
+Both Vercel projects promoted `855e4b6`. Verified the ten-call test survived reload, reversed the batch and confirmed zero imports. Removed all three rehearsal settings from the CRM project. The signed-in dashboard shows zero opportunities, zero alerts and an active email preference. The former editor returns 404. Vercel schedules the booking and private notification workers every five minutes. Both private endpoints reject unsigned traffic with 401. The enquiry expiry index is present. No historic bookings are eligible. The website sender is still paused pending the backup and retention decision. No real delivery has been observed. See [operations](05-operations.md) before making changes.
+
+## Previous rehearsal checkpoints
+
 16 December 2026 · Hosted editing deployed at `cd1f5a1` to both Vercel projects. All 198 tests and scoped lint passed. The private CRM build confirmed one rehearsal-only Atlas role over TLS and created, read and removed a temporary record. The marketing site returned 200. Signed-out dashboard, sample and editor returned the private login page. The CRM receiver and notification endpoints returned 404. Live sync and CRM email remain disabled. Next check is [owner MFA and persistence](production-checklist.md) in the hosted browser. Keep client data out of this board.
 
 16 December 2026 · Release update superseding the local checkpoint below. All 197 tests in 29 files passed. The owner can review a read-only fictional engagement under `/crm?meeting=demo-call-1` with demo mode enabled. Hosted editing needs a dedicated Atlas identity. Created an owner-only Drive backup folder and a separate Stripe sandbox with a draft invoice. No live sync, delivery, payments or backup uploads enabled. See the [launch checklist](production-checklist.md) for outstanding implementation and owner decisions.
