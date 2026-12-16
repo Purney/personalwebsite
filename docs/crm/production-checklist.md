@@ -37,7 +37,7 @@ Keep credentials in each service's protected secrets store. Never paste them int
 
 | Area | Remaining integration and release test |
 | --- | --- |
-| Hosting | Deploy the verified revision through Git/Vercel when authorised. Keep CRM_RESEARCH_DEMO=true, CRM_SYNC_ENABLED=false and delivery off. For the optional hosted rehearsal only, follow [Phase 8](08-meetings.md). The separate portal needs its own deployment and identity configuration. |
+| Hosting | Both Vercel deployments of `cd1f5a1` passed. Keep CRM_RESEARCH_DEMO=true, CRM_SYNC_ENABLED=false and delivery off. Finish the signed-in editing check above. The separate portal needs its own deployment and identity configuration. |
 | Data | Replace synthetic board operations with authenticated production records and per-agreement transactions. Enforce owner, role, company and agreement boundaries on every operation. Preserve approvals and immutable signed terms. Never copy fictional records to production. Check owner logout, stale writes, revocation and shared-origin risks. |
 | Backups | Schedule independent snapshots, restore tests, alerts and key rotation. Cover all future sales, billing, permissions, service and document records. Prove both recovery targets within 24 hours. |
 | Bookings and research | Reconcile cancelled and rescheduled appointments. Enable only approved new enquiries and bookings after privacy and recovery checks. Confirm shared cost ceilings, verify current provider prices, and keep Companies House paused unless requested. |
