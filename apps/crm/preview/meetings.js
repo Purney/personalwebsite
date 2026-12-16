@@ -3,6 +3,7 @@ import { pipelineExamples } from './pipeline.js';
 import { normaliseRecording } from '../../../packages/crm/server/fathom-source.js';
 import { excerptKey } from '../../../packages/crm/server/meeting-review.js';
 import { savedReview } from './meeting-results.js';
+import { serviceAlerts } from '../../../packages/crm/server/usage.js';
 import { analyse, confirmOutcome, dryRun, handoff, importBatch, reverseBatch } from '../../../packages/crm/server/fathom.js';
 
 const leads = pipelineExamples().leads;
@@ -88,6 +89,10 @@ export function meetingInbox(board) {
     }
 
     const add = (label) => notices.push({ id: call.id, guest: call.guest, label });
+
+    if (row.deal) {
+      serviceAlerts(row.deal, board.now).forEach(add);
+    }
 
     if (!row.lead) {
       add('Check meeting match');

@@ -1,5 +1,9 @@
 # 13 · Support and offboarding
 
+## Implementation checkpoint · fictional workspace
+
+Fifteen tests and scoped lint passed. The owner rehearsal has tagged test mail, deadline tracking, usage and approval under the board revision check, failure alerts and staged offboarding. The portal reader filters published ticket summaries. The service end and 60-day cut-off use UTC. No mailbox, cancellation, remote export or permission changes run against live services.
+
 Use active agreement terms from 9 and handover from 12.
 
 ## Codex implementation sequence

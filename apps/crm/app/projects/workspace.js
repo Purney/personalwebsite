@@ -2,6 +2,8 @@ import { escape } from '../pipeline/view.js';
 import { onboarding } from './onboarding.js';
 import { delivery } from './delivery.js';
 import { handoverView } from './handover.js';
+import { service } from './support.js';
+import { access } from '../../../../packages/crm/server/usage.js';
 import { examples } from '../../preview/examples.js';
 import { calls } from '../../preview/meetings.js';
 import { priceGuide } from '../../../../packages/crm/server/offers.js';
@@ -59,7 +61,7 @@ function commercial({ deal, row, now, action, guide }) {
     invoice(deal, 'deposit', 'in_deposit_' + deal.id, now)));
 }
 
-const sections = [onboarding, delivery, handoverView];
+const sections = [onboarding, delivery, handoverView, service];
 
 function workspace(board, id) {
   const row = board.meetings?.find((item) => item.id === id);
@@ -112,7 +114,8 @@ function workspace(board, id) {
   const html = `<div class="pipeline engagement"><h2>Client workspace · ${escape(lead.company)}</h2>
     <p>Fictional agreement · No legal signature, email or payment will be issued.</p>
     <div class="panels"><div><section><h2>Agreement</h2>${commercial(ctx)}</section>
-    ${settled(deal, 'deposit') ? sections.map((render) => render(ctx)).join('') : ''}</div>
+    ${settled(deal, 'deposit') ? sections.filter((render) => !deal.end || access(deal, now) === 'active' || render === service)
+      .map((render) => render(ctx)).join('') : ''}</div>
     <aside><section><h2>Payments</h2>${deal.hold ? '<mark>Review required · access paused</mark>' : ''}
     ${bills || '<p>Awaiting signed terms.</p>'}</section>
     <section><h2>Decision history</h2><ol>${history}</ol></section></aside></div></div>`;
