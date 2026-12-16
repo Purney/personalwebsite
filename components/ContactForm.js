@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import Link from 'next/link';
 import { Data } from "@/data/servicesData";
 import { architectureAuditOffers } from '@/data/architectureAuditOffers';
 import { appointmentKind, appointments, auditService, bookingPath, detailService, nativeBooking } from '@/lib/booking';
@@ -288,6 +289,10 @@ export default function ContactForm({
                 </div>
               )}
             </div>
+            <p className="mb-4 text-sm text-slate-300">
+              I use your contact details and chosen service to respond and follow up on your enquiry.{' '}
+              <Link href="/privacy" className="underline">How I handle your information</Link>
+            </p>
             <button
               type="submit"
               disabled={!captchaRequested || !isVerified || isSubmitting}

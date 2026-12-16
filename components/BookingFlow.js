@@ -251,7 +251,10 @@ export default function BookingFlow({ kind }) {
                   <p className="text-sm text-slate-300">Use sample details such as test@example.com.</p>
                 ) : (
                   <>
-                    <p className="text-sm text-slate-300">Your answer appears on the invitation. Leave out confidential details. You’ll receive confirmation and reminder emails. <Link className="underline" href="/privacy">Privacy policy</Link></p>
+                    <p className="text-sm text-slate-300">
+                      Your answer appears on the invitation. Leave out confidential details. I use your contact and appointment details to prepare and follow up. You’ll receive confirmation and reminder emails.{' '}
+                      <Link className="underline" href="/privacy">Privacy policy</Link>
+                    </p>
                     <Captcha ref={captchaRef} sitekey={process.env.NEXT_PUBLIC_SITE_KEY} size="compact" onChange={setCaptcha} onExpired={() => setCaptcha('')} />
                   </>
                 )}

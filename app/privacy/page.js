@@ -23,7 +23,7 @@ export default function Privacy() {
           ]}
         />
         <h1 className="text-3xl font-semibold text-white">Privacy Policy</h1>
-        <p className="mb-6 mt-3 text-sm text-slate-300"><strong className="text-white">Last Updated:</strong> 14/12/2026</p>
+        <p className="mb-6 mt-3 text-sm text-slate-300"><strong className="text-white">Last updated</strong> 16 December 2026</p>
 
         <div className="space-y-8 text-slate-300">
           <section>
@@ -39,6 +39,8 @@ export default function Privacy() {
             ['4. Appointments and providers', 'Vercel hosts this site. Where the booking page displays Calendly, it processes scheduling details and provides its own cookie controls. For direct bookings I store your contact details, optional company, topic, timezone and appointment details in a booking database. Google Calendar and Meet handle invitations and calls. Mailgun sends confirmations, changes and reminders. Google reCAPTCHA helps prevent abuse. Providers may process technical information such as IP addresses.'],
             ['Optional call preparation', 'After booking, you can share a fictional drawing path, workflow steps or priorities, software, business context, time and cost estimates, goals, timing and budget information. Mailgun delivers these answers to my inbox so I can prepare for your call. The booking database records questionnaire submission status only. Answers are excluded from the invitation and analytics. Please leave out real project names, client details and confidential information.'],
             ['Booking records', 'The scheduling service normally removes completed booking records from its database 30 days after the scheduled time. Unresolved issues may require longer retention. Email and calendar copies are separate. Keep your private management link confidential. Contact me to request a change or deletion.'],
+            ['Enquiries and follow-up', 'When you contact me or book directly, I may keep a private record in MongoDB Atlas, accessed through Vercel. It includes your name, email address, service category and, for bookings, your company if supplied, appointment changes and whether you completed call preparation. I use it to respond, prepare and follow up. Your message, preparation answers and meeting links stay out of this record. Mailgun sends me an alert without your contact details.'],
+            ['How long I keep enquiry details', 'If we decide not to work together, I remove prospect contact details from my CRM three calendar months after our last activity. Paying client records are handled separately. Contact form details awaiting transfer are removed from the queue after delivery or expire after 30 days. You can contact me to request a copy, correction or deletion.'],
             ["5. Data Security", "We implement appropriate measures to keep your data secure. No method of transmission over the internet or electronic storage is completely secure, so absolute security cannot be guaranteed."],
             ["6. Your Rights", "You can request access to the personal data we hold about you or ask us to delete your personal data by contacting us through the contact page."],
             ["7. Changes to This Privacy Policy", "We may update this policy from time to time. Changes will be posted on this page with an updated date."],
