@@ -1,6 +1,26 @@
 # 8 · Meetings and pilot migration
 
-Link meetings to 5D records after recording and retention review.
+## Individual discovery review · 16 December 2026
+
+The live route below supersedes the rehearsal instructions for discovery calls only. No backfill, webhook, automatic sale decision, model call, quote, payment or prospect email. Backups remain deferred.
+
+### Owner checklist for the first call
+
+1. Use a new synced booking. Arrange recording permission with attendees and check Fathom sharing and retention settings independently. Use the booked email on the calendar invitation.
+2. Open [the CRM](https://www.william-purnell.com/crm), open research and pricing, resolve identity warnings and confirm attendance after the call. Open **Find a matching Fathom recording** in Discovery notes.
+3. Check the attendee, speaker, recording number and UK time against Fathom. Leave the page if anything is unclear. No transcript is requested by viewing this page.
+4. Only with permission, tick the box and review that recording. This consumes one approval. The server selects up to three guest excerpts per topic using keywords. Check timestamps and context in the original. Missing excerpts do not mean a topic was never discussed.
+5. Write at least one concise note, excluding sensitive details. Confirm and save within 15 minutes. Reopen the brief and check the notes. Closing without saving discards the draft. There is one saved discovery review per booking. Correct mistakes through a controlled records correction, never by importing a different call over it.
+6. Record outcomes separately in the sales workflow. At the three-month unsuccessful prospect review, include discovery notes and identifying references in manual removal. Review the source recording separately. Client retention is separate.
+
+### Implementation and verification
+
+- `apps/crm/app/workspace.js` checks origin, owner and workspace. `live-brief.js` links to `recordings.js`. The route requires production and `CRM_FATHOM_API_KEY` in william-purnell-crm only. To disable retrieval, revoke the dedicated William Purnell CRM key in Fathom and remove the Vercel variable, then redeploy. Rotate by replacing that sensitive variable and redeploying.
+- `packages/crm/server/recording-review.js` uses [meeting metadata](https://developers.fathom.ai/api-reference/meetings/list-meetings) created from one hour before to 24 hours after the booking, at most three pages. It checks the recorder, exact scheduled start, unique invitee and speaker again before the [single transcript request](https://developers.fathom.ai/api-reference/recordings/get-transcript). Missing or ambiguous matches stay blocked. No manual ID override.
+- The owner, booking versions, action and recording are bound to expiring signed forms. A transaction consumes approval before retrieval. Failed reads require new approval. Reviewed notes are embedded in the opportunity. A unique match lock prevents duplicate saves and audit entries record the decisions without transcript content.
+- Run `npm test -- packages/crm/server/phase5.test.js packages/crm/server/fathom.test.js` and `npm run build:crm`. The tests use a temporary replica set and synthetic responses. A real transcript remains untested until individually approved.
+
+## Historical rehearsal notes
 
 ## Saved rehearsal · 16 December 2026
 

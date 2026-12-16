@@ -4,6 +4,7 @@ import { auditPackages } from '../../../packages/crm/server/offers.js';
 import { offers } from '../../../packages/crm/server/research.js';
 import { escape, impact, money, pricing, time } from './guidance.js';
 import { ownerPage } from './dashboard.js';
+import { discoveryPanel } from './recordings.js';
 import { salesAction, salesView } from '../../../packages/crm/server/live-sales.js';
 
 const styles = `
@@ -119,6 +120,7 @@ function render(row, person, path) {
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
     <div class="grid brief"><div>
+    ${discoveryPanel(row)}
     <section><strong>${choice ? 'Reviewed' : 'Needs review'}</strong><h2>${offers[selected]}</h2>
     <p>${suggested === 'discovery' && !choice ? 'Based on the requested service. Confirm the problem before recommending this offer.' : escape(brief.recommendation.rationale)}</p>
     ${choice ? `<p>Owner decision · ${escape(choice.reason)}</p>` : ''}

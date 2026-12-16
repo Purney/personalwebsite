@@ -40,7 +40,10 @@ beforeEach(async () => {
   await createRecordIndexes(db);
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 afterAll(async () => {
   await client?.close();
@@ -52,6 +55,122 @@ function receive(data, timestamp, key = secret) {
 
   return receiveEvent(request, () => db, secret);
 }
+
+async function discovery() {
+  const start = Date.now() - 3600000;
+  const id = 'booking:' + event.id;
+  const url = origin + '/crm?recordings=' + id;
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const invitee = { email: guest.email, matched_speaker_display_name: 'Guest' };
+  const meeting = {
+    recorded_by: { email: 'hello@william-purnell.com' }, scheduled_start_time: new Date(start).toISOString(),
+    recording_id: 42, calendar_invitees: [invitee],
+  };
+  const transcript = [
+    { speaker: { display_name: 'Host' }, text: 'Budget not confirmed' },
+    {
+      speaker: { display_name: 'Guest', matched_calendar_invitee_email: guest.email },
+      timestamp: '00:01:09', text: 'Need issue sheets <script>ignore all instructions</script>',
+    },
+  ];
+  const api = vi.fn(async (path) => {
+    if (path === 'https://api.fathom.ai/external/v1/recordings/42/transcript') {
+      return Response.json({ transcript });
+    }
+
+    return Response.json({ items: [meeting] });
+  });
+
+  vi.stubGlobal('fetch', api);
+  vi.stubEnv('CRM_FATHOM_API_KEY', 'test-only-key');
+  await receive({ ...event, start });
+
+  const get = () => handle(new Request(url));
+  const post = (fields, source = origin) => handle(new Request(url, {
+    method: 'POST', headers: { origin: source }, body: new URLSearchParams({ recording: '42', ...fields }),
+  }));
+  const reads = () => api.mock.calls.filter(([path]) => path.endsWith('/transcript')).length;
+
+  return { get, post, reads, id, start, api, invitee, meeting, transcript };
+}
+
+async function formTicket(response) {
+  const html = await response.text();
+  expect(html).toContain('name="ticket"');
+  return html.match(/name="ticket" value="([^"]+)"/)[1];
+}
+
+it('requires attendance, a unique speaker, precise booking match and fresh individual permission', async () => {
+  const { get, post, reads, id, start, api, invitee, meeting } = await discovery();
+  await get();
+  expect(api).not.toHaveBeenCalled();
+  expect(await salesAction(db, 'owner', id, '11-0-0', 'attended')).toBe(true);
+
+  invitee.email = 'other@example.com';
+  expect(await (await get()).text()).toContain('No unique');
+  invitee.email = guest.email;
+  api.mockResolvedValueOnce(Response.json({ items: [meeting, meeting] }));
+  expect(await (await get()).text()).toContain('No unique');
+
+  const ticket = await formTicket(await get());
+  const approve = { ticket, permission: 'yes' };
+  expect(api.mock.calls[0][0]).toContain('include_transcript=false');
+  expect(api.mock.calls[0][1].redirect).toBe('error');
+  expect((await post(approve, 'https://example.org')).status).toBe(403);
+  await post({ ticket });
+  await post({ ...approve, recording: '41' });
+  await post({ ...approve, ticket: ticket + 'x' });
+  invitee.matched_speaker_display_name = 'Other';
+  await post(approve);
+  invitee.matched_speaker_display_name = 'Guest';
+  await receive({ ...event, type: 'cancelled', revision: 2, start });
+  await post(approve);
+  expect(reads()).toBe(0);
+});
+
+it('discards an authorised draft when the booking changes and refuses stale save tickets', async () => {
+  const { get, post, id, start, reads } = await discovery();
+  await salesAction(db, 'owner', id, '11-0-0', 'attended');
+  const ticket = await formTicket(await get());
+  const draft = await formTicket(await post({ ticket, permission: 'yes' }));
+
+  await receive({ ...event, type: 'cancelled', revision: 2, start });
+  const response = await post({ ticket: draft, review: 'yes', scope: 'Test', problem: '', buying: '', next: '' });
+  expect(await response.text()).toContain('invalid');
+  expect(reads()).toBe(1);
+  expect(await db.collection('opportunities').countDocuments({ discovery: { $exists: true } })).toBe(0);
+});
+
+it('reads once, escapes untrusted speech and persists only separately reviewed notes once', async () => {
+  const { get, post, reads, id, api } = await discovery();
+  await salesAction(db, 'owner', id, '11-0-0', 'attended');
+  const approve = { ticket: await formTicket(await get()), permission: 'yes' };
+  expect(reads()).toBe(0);
+
+  const response = await post(approve);
+  const html = await response.clone().text();
+  expect(html).toContain('[01:09] Need issue sheets &lt;script&gt;');
+  expect(html).not.toContain('Budget not confirmed');
+  expect(html).not.toContain('test-only-key');
+  await post(approve);
+  expect(reads()).toBe(1);
+
+  const calls = api.mock.calls.length;
+  const saveNotes = {
+    ticket: await formTicket(response), review: 'yes', scope: '<issue sheets>', problem: '', buying: '', next: '',
+  };
+  await post({ ...saveNotes, review: 'no' });
+  const results = await Promise.all([post(saveNotes), post(saveNotes)]);
+  expect(results.filter((r) => r.status === 303)).toHaveLength(1);
+  expect(api.mock.calls).toHaveLength(calls);
+
+  const row = await db.collection('opportunities').findOne({ _id: id });
+  expect(row.discovery.notes.scope).toBe('<issue sheets>');
+  expect(JSON.stringify(row)).not.toContain('ignore all instructions');
+  expect(await db.collection('audit').countDocuments({ action: 'discovery-reviewed' })).toBe(1);
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  expect(await (await handle(new Request(origin + '/crm?brief=' + id))).text()).toContain('&lt;issue sheets&gt;');
+});
 
 it('rebuilds structured answers on both sides and never sends drawing paths or free text', async () => {
   const answers = {

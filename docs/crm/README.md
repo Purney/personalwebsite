@@ -1,5 +1,7 @@
 # CRM delivery tracker
 
+**Phase 8 · 16 December 2026.** [Individual Fathom approval](08-meetings.md) starts in the brief after confirmed attendance. The dedicated key is a sensitive production variable in the private CRM only. No real recording approved or transcript tested. First live match and reviewed save remain manual. Backups deferred by owner.
+
 **Phase 7 · 16 December 2026.** [Sales workflow](07-pipeline.md) adds owner-confirmed attendance, follow-up tasks, internal draft approvals, manual replies and a daily due-review notification. No Gmail access or prospect email dispatch. Phase 6 deployed in `5f6bde8` with 203 passing tests. Verified the signed-out boundary, active schedules and public disclosure. Live provider delivery is still awaiting a genuine event.
 
 **Phase 6 · 16 December 2026.** [Live brief workflow](06-research.md) covers owner research, structured preparation, offer reviews, indicative pricing and generic reminders. The owner chose local recommendations, manual public-source review and no backups. Confirm the first genuine submission and reminder in production. Earlier synthetic checkpoints below are historical.
