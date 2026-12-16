@@ -4,9 +4,11 @@ The Phase 8–14 workspace is a fictional rehearsal. Owner actions labelled “S
 
 ## Try the complete workflow safely
 
+Atlas now has `crm_rehearsal_runtime` scoped to the bookings cluster and `readWrite@crm_rehearsal`. The private Vercel project holds the production-only sensitive URI. Do not recreate the user. With editing enabled, `apps/crm/check-rehearsal.mjs` checks the role and creates, reads and removes a unique temporary record before a Vercel build. Runtime access checks the same identity and role. Inspect deployment logs for the successful temporary record check before the signed-in test.
+
 For a read-only tour, sign in with owner MFA at [/crm](https://www.william-purnell.com/crm) and open [the sample meeting](https://www.william-purnell.com/crm?meeting=demo-call-1). Check the £3,100 example and 35 minutes remaining. Sign out and reopen the URL to confirm that the login screen returns.
 
-Hosted editing is separate. Create a new Atlas database user limited to readWrite on `crm_rehearsal` only. Check effective roles, confirm isolated writes and remove the test document. In the private Vercel CRM project only, add the dedicated SRV connection string as `CRM_REHEARSAL_URI` and set `CRM_REHEARSAL_EDIT=true` for production with `CRM_RESEARCH_DEMO=true`. Redeploy and check `/crm?work=demo-call-1` after MFA. Confirm changes persist across refresh and sign-out blocks access. Disable editing and redeploy if the checks fail. Never reuse booking, authentication or production records credentials.
+Keep `CRM_REHEARSAL_URI` and `CRM_REHEARSAL_EDIT=true` in the private CRM production environment only with `CRM_RESEARCH_DEMO=true`. Check [hosted editing](https://www.william-purnell.com/crm?work=demo-call-1) after MFA. Confirm changes persist across refresh and sign-out blocks access. Disable editing and redeploy if the checks fail. Never reuse booking, authentication or production records credentials.
 
 Run `npm run dev:research -- --persistent` and open [the first meeting](http://127.0.0.1:4318/pipeline/demo-call-1). Only enter fictional data. The local application has no sign-in. Its isolated MongoDB board survives restarts and is excluded from Git and Vercel uploads. Resetting examples will clear this board.
 

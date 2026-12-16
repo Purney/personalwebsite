@@ -2,6 +2,7 @@ import { requireSynthetic } from '../../../packages/crm/server/research-briefs.j
 import { pipelineExamples, simulate } from './pipeline.js';
 import { changeMeeting } from './meetings.js';
 import { updateEngagement } from '../app/projects/workspace.js';
+import { verifyRehearsalAccess } from './rehearsal-access.mjs';
 
 export async function pipelineStore(db) {
   requireSynthetic(db);
@@ -9,11 +10,7 @@ export async function pipelineStore(db) {
 }
 
 export async function hostedBoard(db) {
-  if (db.databaseName !== 'crm_rehearsal' || !db.client.options.srvHost || !db.client.options.tls ||
-      db.client.options.tlsAllowInvalidCertificates || db.client.options.tlsAllowInvalidHostnames) {
-    throw new Error('Dedicated rehearsal database required');
-  }
-
+  await verifyRehearsalAccess(db);
   return boardStore(db);
 }
 

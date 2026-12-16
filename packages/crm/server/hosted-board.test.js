@@ -2,6 +2,33 @@
 import { expect, it, vi } from 'vitest';
 import { ownerRoutes } from '../../../apps/crm/app/workspace.js';
 import { meetingBoard } from '../../../apps/crm/preview/meetings.js';
+import { verifyRehearsalAccess } from '../../../apps/crm/preview/rehearsal-access.mjs';
+
+it('checks the authenticated rehearsal identity and rejects additional privileges before writes', async () => {
+  const role = { role: 'readWrite', db: 'crm_rehearsal' };
+  const user = { user: 'crm_rehearsal_runtime', db: 'admin' };
+  const authInfo = { authenticatedUsers: [user], authenticatedUserRoles: [role] };
+  const options = { srvHost: 'example.invalid', tls: true };
+  const db = {
+    databaseName: role.db,
+    client: { options },
+    command: vi.fn().mockResolvedValue({ authInfo }),
+  };
+
+  await expect(verifyRehearsalAccess(db)).resolves.toBeUndefined();
+  expect(db.command).toHaveBeenCalledWith({ connectionStatus: 1 });
+
+  for (const roles of [[], [role, role], [{ ...role, db: 'other' }], [{ ...role, role: 'dbOwner' }]]) {
+    authInfo.authenticatedUserRoles = roles;
+    await expect(verifyRehearsalAccess(db)).rejects.toThrow('permissions');
+  }
+
+  authInfo.authenticatedUserRoles = [role];
+  user.user = 'other';
+  await expect(verifyRehearsalAccess(db)).rejects.toThrow('permissions');
+  options.tlsInsecure = true;
+  await expect(verifyRehearsalAccess(db)).rejects.toThrow('Dedicated');
+});
 
 it('shows a read-only customer journey without any database or provider dependency', async () => {
   const url = 'https://www.william-purnell.com/crm?meeting=demo-call-1&host=www.william-purnell.com';

@@ -2,7 +2,7 @@
   "name": "william-purnell-crm",
   "private": true,
   "scripts": {
-    "build": "next build"
+    "build": "node check-rehearsal.mjs && next build"
   },
   "engines": {
     "node": "24.x"
