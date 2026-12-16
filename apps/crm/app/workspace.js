@@ -95,6 +95,21 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return screen('crm', post ? 403 : 200, message, 'start');
     }
 
+    if (url.searchParams.has('brief')) {
+      const query = new URLSearchParams(url.searchParams);
+
+      if (query.getAll('host').length === 1 && query.get('host') === 'www.william-purnell.com') {
+        query.delete('host');
+      }
+
+      if (rehearsal || query.size !== 1) {
+        return new Response(null, { status: 404, headers: privateHeaders });
+      }
+
+      const { briefRoute } = await import('./live-brief.js');
+      return briefRoute(request, query.get('brief'), connect(), actor);
+    }
+
     if (['research', 'pipeline', 'work', 'meeting'].some((key) => url.searchParams.has(key))) {
       // Next's host-matched rewrite can append the captured hostname to the query.
       // It is routing metadata only. The request origin and owner were checked above.

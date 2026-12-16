@@ -63,7 +63,13 @@ export default function CallPreparation({ kind, token, request, sandbox, expande
               <WorkflowPreparation kind={kind} disabled={sending} />
             )}
             <p className="my-6 text-sm leading-6 text-slate-300">
-              {sandbox ? 'Local test only. No answers will be emailed.' : 'Your answers go to William by email for this call. They won’t appear on your calendar invitation.'}
+              {sandbox ? 'Local test only. No answers will be emailed.' : (
+                <>
+                  William receives your answers by email. Selected choices and workload figures may also go into your private call brief.
+                  Your custom text, paths and filenames stay out of the CRM. Answers stay off the invitation.{' '}
+                  <a className="underline" href="/privacy">Privacy policy</a>
+                </>
+              )}
             </p>
             {error && <p role="alert" className="mb-4 text-accent-amber">{error}</p>}
             <div className="flex flex-wrap gap-4">

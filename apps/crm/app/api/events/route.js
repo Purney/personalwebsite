@@ -1,4 +1,7 @@
+import { after } from 'next/server';
 import { receiveEvent } from '../../../../../packages/crm/server/events.js';
+import { notifyBrief } from '../../../../../packages/crm/server/inbox.js';
+import { sendAlert } from '../../../../../packages/crm/server/mail.js';
 import { recordDatabase } from '../../workspace.js';
 
 export async function POST(request) {
@@ -14,5 +17,17 @@ export async function POST(request) {
     return new Response(null, { status: 404 });
   }
 
-  return receiveEvent(request, recordDatabase, process.env.CRM_SYNC_SECRET);
+  const response = await receiveEvent(request, recordDatabase, process.env.CRM_SYNC_SECRET);
+
+  if (response.status === 204 && process.env.CRM_WORKSPACE_ENABLED === 'true' && process.env.CRM_MAILGUN_KEY) {
+    after(async () => {
+      try {
+        await notifyBrief(recordDatabase(), sendAlert);
+      } catch {
+        console.error('Check owner reminder delivery');
+      }
+    });
+  }
+
+  return response;
 }

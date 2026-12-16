@@ -1,5 +1,7 @@
 # CRM delivery tracker
 
+**Phase 6 · 16 December 2026.** [Live brief workflow](06-research.md) covers owner research, structured preparation, offer reviews, indicative pricing and generic reminders. The owner chose local recommendations, manual public-source review and no backups. Confirm the first genuine submission and reminder in production. Earlier synthetic checkpoints below are historical.
+
 ## Current production status · 16 December 2026
 
 **Live intake enabled.** Will approved the temporary recovery gap and interim manual retention review, then explicitly deferred backups. Vercel promoted the production website with `CRM_SYNC_ENABLED` and `CRM_ENQUIRIES_ENABLED` set to true. Only new direct website bookings and new enquiries qualify. Both queues were empty, with no historical imports, failed alerts or new deliveries at verification. Verify the first genuine booking and enquiry against the dashboard and owner inbox. No backup schedule, export identity or recovery target is in place. Client-facing follow-ups still require approval.

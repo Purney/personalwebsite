@@ -1,4 +1,6 @@
 import { nativeBooking } from '@/lib/booking';
+import { after } from 'next/server';
+import { flushOutbox, syncEnabled } from '@/lib/scheduling/crm-outbox';
 import { calendar } from '@/lib/scheduling/google';
 import {
   BookingError, configured, digest, preparationAccess, readGuest, requireBooking, verifyHuman, verifyToken,
@@ -9,6 +11,18 @@ import { processCall } from '@/lib/scheduling/worker';
 import { sendPreparation } from '@/lib/scheduling/preparation';
 
 export const maxDuration = 60;
+
+function scheduleTransfer(db, id) {
+  if (syncEnabled()) {
+    after(async () => {
+      try {
+        await flushOutbox(db, fetch, id);
+      } catch {
+        console.error('Booking transfer deferred to scheduled worker');
+      }
+    });
+  }
+}
 
 function json(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -70,6 +84,7 @@ async function execute(request) {
     const access = verifyToken(body.token, 'prepare');
     await throttle(db, 'prepare:' + access.id, 8);
     await sendPreparation(db, access.id, access.revision, body.answers);
+    scheduleTransfer(db, access.id);
 
     return json({ status: 'sent' });
   }
@@ -112,6 +127,7 @@ async function execute(request) {
   const google = await calendar();
   await reserve(db, { action, id, guest, revision, kind: body.kind, start: body.start });
   const result = await processCall(db, google, id);
+  scheduleTransfer(db, id);
 
   if (result.state === 'failed' || (action === 'move' && result.state === 'confirmed' && Number(result.starts_at) !== body.start)) {
     throw new BookingError(409, 'That time is no longer available. Please choose another.');

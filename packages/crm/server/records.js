@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { validId } from './portal-access.js';
+import { qualification } from '../../../lib/scheduling/qualification.js';
 
 const stages = { confirmed: 1, prepared: 2, cancelled: 3, enquiry: 1 };
 const services = ['detail', 'audit', 'general'];
@@ -32,6 +33,7 @@ export function readEvent(input) {
 
   return {
     source,
+    qualification: input.type === 'prepared' ? qualification(input.kind, input.qualification) : null,
     eventId: [source, input.revision, input.type].join(':'),
     order: input.revision * 10 + stages[input.type],
     kind: input.kind,
@@ -114,11 +116,27 @@ export async function recordEvent(db, event, dryRun = false) {
     const current = !previous || previous.order < event.order;
     const status = event.type === 'prepared' ? 'confirmed' : event.type;
     const change = { type: event.type, source: event.source, order: event.order, start: event.start };
+    const extra = {};
+
+    if (event.qualification && (!previous || (previous.status !== 'cancelled' &&
+        previous.kind === event.kind && (previous.qualificationOrder || 0) < event.order))) {
+      extra.qualification = event.qualification;
+      extra.qualificationOrder = event.order;
+    }
+
+    if (current && event.start && event.type !== 'cancelled' &&
+        (!previous || previous.start?.getTime() !== event.start.getTime())) {
+      extra.briefReminder = { due: new Date(event.start.getTime() - 86400000), state: 'pending' };
+    }
+
+    if (current && event.type === 'cancelled') {
+      extra.briefReminder = null;
+    }
 
     if (!previous) {
       const links = await matchContact(db, event, session);
       await opportunities.insertOne({
-        _id: event.source, ...links, kind: event.kind, status, start: event.start, order: event.order,
+        _id: event.source, ...links, ...extra, kind: event.kind, status, start: event.start, order: event.order,
         prepared: event.type === 'prepared', createdAt: now, updatedAt: now,
       }, { session });
     } else if (current || event.type === 'prepared') {
@@ -132,7 +150,7 @@ export async function recordEvent(db, event, dryRun = false) {
         fields.prepared = true;
       }
 
-      await opportunities.updateOne({ _id: event.source }, { $set: fields }, { session });
+      await opportunities.updateOne({ _id: event.source }, { $set: { ...fields, ...extra } }, { session });
     }
 
     await activities.insertOne({ _id: event.eventId, ...change, receivedAt: now }, { session });

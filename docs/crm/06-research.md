@@ -1,5 +1,17 @@
 # 6 · Lead intelligence
 
+## Production workflow · 16 December 2026
+
+This supersedes the synthetic boundary below for authorised, new website records. Will selected owner-entered evidence, deterministic recommendations, allowlisted questionnaire choices and generic owner reminders. Companies House, automated website fetching, paid models and client delivery remain off. Backups are deferred.
+
+1. Open an opportunity at [the owner dashboard](https://www.william-purnell.com/crm) and choose **Open research and pricing**. Confirm the attendee and organisation. Company, website, profile and turnover references are your evidence. Use HTTPS URLs without tracking parameters. Enter a reporting period and source for turnover. Never infer spending authority from turnover.
+2. Record the recurring problem, need, tools, buyer, budget and conditions. Save before making an offer decision. Blank owner fields fall back to original structured questionnaire values. The website queues only known choices and bounded numbers after a successful preparation email. The receiver filters them again. Custom text, filenames, example paths and links stay outside the structured feed. No historical answers are imported.
+3. Use the questionnaire estimate or enter all five workload figures. Check the service and capacity assumptions. The default service reflects the enquiry when evidence is insufficient. The recommendation is indicative. A change of scope drops unrelated capacity figures. Record each decision with a reason. A changed revision, research correction or new qualification requires fresh review. This never sends a quote or triggers payment.
+4. For confirmed future calls, the notification worker checks for reminders every five minutes. A short-notice appointment gets an immediate attempt after ingestion. Reminders go only to the configured business owner with a private sign-in link. Cancellation suppresses pending reminders. Rescheduling replaces the due date. A claim with uncertain delivery is flagged for manual reconciliation. Check Mailgun before retrying. Pausing owner alerts pauses reminders too.
+5. Research, the structured answers and decision history belong to the opportunity. Include them in the existing manual retention review. No erasure action or extra database permissions have been added.
+
+The implementation uses `packages/crm/server/live-research.js`, `lib/scheduling/qualification.js` and `apps/crm/app/live-brief.js`. Test the complete signed intake and owner route against disposable records with `npm test -- packages/crm/server/phase5.test.js`. Verify the first natural production submission in the owner account. Do not populate the live system with test leads.
+
 Prepare an evidence-backed call brief from 5D–E and an approved processing policy.
 
 ## Synthetic implementation boundary

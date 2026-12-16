@@ -152,7 +152,8 @@ export function qualify(kind, raw) {
     }
   } else {
     const descriptions = selected(raw.descriptions, descriptionSources);
-    const fields = [...selected(raw.folders, drawingFields), ...selected(raw.file, drawingFields)];
+    const fields = raw.folders || raw.file
+      ? [...selected(raw.folders, drawingFields), ...selected(raw.file, drawingFields)] : drawingFields;
 
     if (facts.pain && facts.pain !== 'Little impact') {
       facts.need = 'drawings';

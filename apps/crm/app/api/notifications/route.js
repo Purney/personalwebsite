@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { notifyOwner } from '../../../../../packages/crm/server/inbox.js';
+import { notifyBrief, notifyOwner } from '../../../../../packages/crm/server/inbox.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
 import { recordDatabase } from '../../workspace.js';
 
@@ -21,7 +21,12 @@ export async function GET(request) {
   }
 
   try {
-    await notifyOwner(recordDatabase(), sendAlert);
+    const db = recordDatabase();
+    const results = await Promise.allSettled([notifyOwner(db, sendAlert), notifyBrief(db, sendAlert)]);
+
+    if (results.some((result) => result.status === 'rejected')) {
+      return new Response(null, { status: 503, headers });
+    }
 
     return new Response(null, { status: 204, headers });
   } catch {

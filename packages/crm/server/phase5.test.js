@@ -3,14 +3,15 @@ import { randomBytes } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { afterAll, beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { flushOutbox, queueEnquiry, signedDelivery } from '../../../lib/scheduling/crm-outbox';
+import { flushOutbox, queueChange, queueEnquiry, signedDelivery } from '../../../lib/scheduling/crm-outbox';
+import { qualification } from '../../../lib/scheduling/qualification';
 import { save } from '../../../lib/scheduling/store';
 import { ownerRoutes } from '../../../apps/crm/app/workspace';
 import { GET as notifications } from '../../../apps/crm/app/api/notifications/route';
 import { receiveEvent, syntheticBooking } from './events';
 import { createRecordIndexes } from './records';
 import { encryptedSnapshot, restoreRehearsal } from './recovery';
-import { changeInbox, notifyOwner, workspace } from './inbox';
+import { changeInbox, notifyBrief, notifyOwner, workspace } from './inbox';
 import { classifyProspect, retentionReview } from './prospect-retention';
 
 const secret = 'x'.repeat(40);
@@ -50,6 +51,100 @@ function receive(data, timestamp, key = secret) {
 
   return receiveEvent(request, () => db, secret);
 }
+
+it('rebuilds structured answers on both sides and never sends drawing paths or free text', async () => {
+  const answers = {
+    folders: ['Private', 'Drawing name'], file: ['Drawing description', 'Private'],
+    sources: [
+      { field: 'Drawing name', locations: ['Issue sheet', 'Other'], other: 'Private' },
+      { field: 'Private', locations: ['Issue sheet'] },
+    ],
+    notes: 'Private', descriptions: ['Issue sheet', 'Private'], rate: '45',
+    searches: '24', minutes: '15', target: '7', impact: 'We redraw it',
+  };
+  const call = { ...event, crmEligible: true, starts_at: event.start };
+  const change = queueChange({}, call, 'prepared', answers).$addToSet.crmPending;
+  expect(JSON.stringify(change)).not.toMatch(/Private|folders|file|Other/);
+  expect(change.qualification.sources).toEqual([{ field: 'Drawing name', locations: ['Issue sheet'] }]);
+  expect(queueChange({}, { ...call, crmEligible: false }, 'prepared', answers)).toEqual({});
+
+  const sent = await receive({ ...event, ...change, qualification: { ...change.qualification, notes: 'Private' } });
+  expect(sent.status).toBe(204);
+  expect(JSON.stringify(await db.collection('opportunities').findOne())).not.toContain('Private');
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const response = await handle(new Request(origin + '/crm?brief=booking:' + event.id));
+  const html = await response.text();
+  expect(html).toContain('Issue sheet');
+  expect(html).toContain('£6,624');
+  expect(html).toContain('£2,750');
+  expect(html).not.toContain('Private</textarea>');
+
+  for (const kind of ['general', 'audit']) {
+    const result = qualification(kind, { tools: ['Excel', 'Private'], steps: ['Private'], rate: '10001' });
+    expect(result.tools).toEqual(['Excel']);
+    expect(JSON.stringify(result)).not.toMatch(/Private|10001/);
+  }
+});
+
+it('allows only owner research, keeps a decision history and invalidates stale recommendations', async () => {
+  await receive({ ...event, type: 'enquiry', start: null });
+  const source = 'enquiry:' + event.id;
+  const url = origin + '/crm?brief=' + source + '&host=www.william-purnell.com';
+  const auth = { resolveOwner: vi.fn().mockResolvedValueOnce(null).mockResolvedValue('owner') };
+  const handle = ownerRoutes(auth, () => db);
+  const send = async (data, from = origin) => {
+    const body = new URLSearchParams(data).toString();
+    const headers = { origin: from, 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(body.length) };
+    return (await handle(new Request(url, { method: 'POST', headers, body }))).status;
+  };
+  const data = {
+    version: '11-0-0-0', action: 'save', need: 'drawings', pain: 'Missing technical details',
+    role: 'Partner', notes: '</textarea><script>alert(1)</script>', website: 'https://example.com',
+    people: '10', times: '100', minutes: '10', reduction: '50', rate: '50',
+  };
+
+  expect((await (await handle(new Request(url))).text())).not.toContain(guest.email);
+  expect((await handle(new Request(url + '&brief=' + source))).status).toBe(404);
+  expect(await send(data, 'https://example.com')).toBe(403);
+  expect(await send({ ...data, website: 'javascript:alert(1)' })).toBe(409);
+  expect(await send({ ...data, turnover: '2000000' })).toBe(409);
+  expect(await send({ ...data, minutes: '' })).toBe(409);
+  expect(await send(data)).toBe(303);
+  expect(await send(data)).toBe(409);
+  const html = await (await handle(new Request(url))).text();
+  expect(html).not.toContain('<script>');
+  expect(html).toContain('£5,800');
+  expect(await send({ action: 'decide', version: '11-0-0-1', offer: 'general', reason: 'Different process' })).toBe(303);
+  expect(await send({ ...data, version: '11-0-0-2' })).toBe(303);
+  const updated = await (await handle(new Request(url))).text();
+  expect(updated).toContain('Needs review');
+  expect(updated).toContain('Different process');
+  expect(await db.collection('audit').countDocuments({ action: 'research-decide' })).toBe(1);
+});
+
+it('claims a generic owner brief once per appointment and suppresses cancelled or expired calls', async () => {
+  const now = Date.now();
+  const start = now + 25 * 3600000;
+  const send = vi.fn();
+  await changeInbox(db, 'owner', 'email', 'on');
+  await receive({ ...event, start });
+  const due = new Date(start - 86400000);
+  expect(await notifyBrief(db, send, new Date(+due - 1))).toBe(false);
+  await Promise.all([notifyBrief(db, send, due), notifyBrief(db, send, due)]);
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0][0]).toBe('hello@william-purnell.com');
+  expect(send.mock.calls[0][2]).toContain('/crm?brief=booking:');
+  expect(JSON.stringify(send.mock.calls)).not.toContain(guest.email);
+  await receive({ ...event, type: 'prepared', start });
+  expect(await notifyBrief(db, send, due)).toBe(false);
+  await receive({ ...event, start: start + 1000, revision: 2 });
+  expect(await notifyBrief(db, send, new Date(+due + 1000))).toBe(true);
+  await receive({ ...event, start: now + 10000, revision: 3 });
+  await receive({ ...event, start: now + 10000, revision: 3, type: 'cancelled' });
+  expect(await notifyBrief(db, send, new Date(now))).toBe(false);
+  await receive({ ...event, start: now + 10000, revision: 4 });
+  expect(await notifyBrief(db, send, new Date(now + 10000))).toBe(false);
+});
 
 it('excludes pre-activation bookings and honours the separate enquiry switch', async () => {
   const calls = db.collection('discovery_calls');

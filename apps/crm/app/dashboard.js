@@ -37,6 +37,8 @@ function opportunity(item, activities) {
       <span>${item.start ? ukDate.format(item.start) : 'Awaiting follow-up'}</span>
     </summary>
     <div class="history"><p>${escape(item.email)}</p>
+    <a href="/crm?brief=${escape(item._id)}">Open research and pricing →</a>
+    ${item.briefReminder?.state === 'review' ? '<p>Check reminder delivery before retrying.</p>' : ''}
     <p>${item.prepared ? 'Preparation received. See the private briefing email.' : ''}</p>
     <h3>Activity received</h3><ol>${timeline}</ol></div>
   </details>`;
