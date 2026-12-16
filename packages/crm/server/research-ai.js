@@ -220,3 +220,25 @@ export function validateFacts(result, lines) {
 export function classifyExcerpts(options) {
   return structuredDraft(options, transcriptBody, validateFacts);
 }
+
+export function prioritise(options) {
+  return structuredDraft(options, (flags) => {
+    const allowed = ['reconcile', 'costs', 'retention', 'support', 'review', 'capacity', 'expansion'];
+
+    if (!Array.isArray(flags) || !flags.length || new Set(flags).size !== flags.length ||
+        !flags.every((item) => allowed.includes(item))) {
+      return null;
+    }
+
+    return {
+      model: researchModel, store: false, max_output_tokens: outputLimit, reasoning: { effort: 'none' },
+      instructions: 'Select one outstanding review. Prioritise payments, retention and support before expansion.',
+      input: JSON.stringify(flags),
+      text: { format: {
+        type: 'json_schema', strict: true, name: 'owner_review',
+        schema: { type: 'object', additionalProperties: false, required: ['first'],
+          properties: { first: { type: 'string', enum: flags } } },
+      } },
+    };
+  }, (choice, allowed) => choice && Object.keys(choice).length === 1 && allowed.includes(choice.first) ? choice.first : null);
+}

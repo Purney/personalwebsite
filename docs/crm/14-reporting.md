@@ -1,5 +1,9 @@
 # 14 · Business intelligence
 
+## Implementation checkpoint · fictional workspace
+
+Scoped lint, five tests and full fictional Chrome journeys at 1280 and 360 pixels passed. Reports appear after creating a draft. They use cumulative synthetic data. Paid and failed invoice events, partial costs, cancellation and refund handling are tested. The assistant uses local guidance with a scoped server-only ranking adapter tested behind a fake provider. No live data or automatic messages.
+
 Use reconciled records from 7–13. Keep all reports owner-only.
 
 ## Codex implementation sequence

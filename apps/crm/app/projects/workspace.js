@@ -4,6 +4,7 @@ import { delivery } from './delivery.js';
 import { handoverView } from './handover.js';
 import { service } from './support.js';
 import { access } from '../../../../packages/crm/server/usage.js';
+import { reports } from '../reports/view.js';
 import { examples } from '../../preview/examples.js';
 import { calls } from '../../preview/meetings.js';
 import { priceGuide } from '../../../../packages/crm/server/offers.js';
@@ -118,7 +119,8 @@ function workspace(board, id) {
       .map((render) => render(ctx)).join('') : ''}</div>
     <aside><section><h2>Payments</h2>${deal.hold ? '<mark>Review required · access paused</mark>' : ''}
     ${bills || '<p>Awaiting signed terms.</p>'}</section>
-    <section><h2>Decision history</h2><ol>${history}</ol></section></aside></div></div>`;
+    <section><h2>Decision history</h2><ol>${history}</ol></section>
+    ${row.deal ? reports(ctx) : ''}</aside></div></div>`;
 
   return { html, commands, deal, row };
 }
