@@ -1,10 +1,12 @@
 export const day = 86400000;
 export const stages = {
+  enquiry: 'Enquiry',
   booked: 'Booked', attended: 'Attended', qualified: 'Qualified', proposed: 'Proposed',
   won: 'Won', lost: 'Lost', dormant: 'Dormant',
 };
 
 const nextStages = {
+  enquiry: ['qualified'],
   booked: [], attended: ['qualified'], qualified: ['proposed'], proposed: ['won'],
   dormant: [], won: [], lost: [],
 };
@@ -53,7 +55,8 @@ function draft(lead, now, rebook) {
     'demo-detail': 'finding technical drawings',
     'demo-audit': 'your practice’s automation priorities',
     'demo-general': 'reducing repeated data entry',
-  }[lead.id] ?? 'your project';
+  }[lead.id] ?? { detail: 'finding technical drawings', audit: 'your practice’s automation priorities',
+    general: 'reducing repeated data entry' }[lead.kind] ?? 'your project';
   const copy = rebook
     ? 'We missed each other for our call about ' + subject + '. Would you like to arrange another slot? If you reply with a couple of times that suit you, I’ll work around your diary.'
     : 'Is ' + subject + ' still a priority for your team? I’m happy to pick up where we left off or leave things here for now.';
@@ -78,6 +81,44 @@ export function booked(example, start, now) {
   schedule(lead, now, 'Confirm attendance', start + 30 * 60000, 'attendance');
 
   return lead;
+}
+
+export function initialiseSales(row, now) {
+  const lead = booked({ id: row._id, lead: { attendee: '', name: '' } }, Number(row.start), now);
+  lead.kind = row.kind;
+
+  if (row.status === 'enquiry') {
+    lead.stage = 'enquiry';
+    lead.attendance = 'none';
+    lead.tasks = [];
+    lead.history = [];
+    record(lead, now, 'Enquiry received');
+    schedule(lead, now, 'Review enquiry', now);
+  }
+
+  return lead;
+}
+
+export function pauseSales(lead, now, label, preserveAttendance = false) {
+  withdraw(lead, now, preserveAttendance);
+  record(lead, now, label);
+}
+
+export function moveSales(lead, start, now) {
+  pauseSales(lead, now, 'Appointment changed');
+  lead.start = start;
+  lead.attendance = 'unknown';
+  lead.stage = 'booked';
+
+  if (!lead.optedOut) {
+    schedule(lead, now, 'Confirm attendance', start + 30 * 60000, 'attendance');
+  }
+}
+
+export function manualReply(lead, now) {
+  pauseSales(lead, now, 'Reply recorded by owner', true);
+  lead.lastActivity = now;
+  schedule(lead, now, 'Review reply', now, 'reply');
 }
 
 function closed(lead) {

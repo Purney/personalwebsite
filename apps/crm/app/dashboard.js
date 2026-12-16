@@ -92,6 +92,25 @@ function retentionPanel(groups) {
     ${rows}</section>`;
 }
 
+function reviewList(groups) {
+  if (!groups) {
+    return '';
+  }
+
+  const leads = groups.flatMap((group) => group.links)
+    .sort((a, b) => Number(b.due) - Number(a.due) || (a.next?.due ?? Infinity) - (b.next?.due ?? Infinity));
+  const due = leads.filter((lead) => lead.due).length;
+  const rows = leads.map((row) => {
+    const task = row.next ? escape(row.next.label) + ' · ' + ukDate.format(row.next.due) : 'No scheduled review';
+
+    return `<article><a href="/crm?brief=${escape(row._id)}#pipeline">${escape(row.name)} · ${service[row.kind]}</a>
+      <span>${escape(row.stage)} · ${row.due ? '<mark>Review now</mark>' : ''} ${task}</span></article>`;
+  }).join('');
+
+  return `<section id="reviews"><h2>Sales pipeline · ${due} due</h2>
+    ${rows || '<p>Attendance checks and follow-ups will appear here after your first enquiry or booking.</p>'}</section>`;
+}
+
 export function dashboard(data) {
   const notices = data.unread.map((entry) => {
     const item = data.opportunities.find((op) => op._id === entry.source);
@@ -114,9 +133,9 @@ ${data.rehearsal ? '<p><a href="/crm?pipeline=demo-detail">Open fictional sales 
 ${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>
 <aside><h2>Inbox · ${data.unread.length}</h2>${notices || '<p>No unread activity.</p>'}
 <h2>Notifications</h2>
-${data.failed ? '<p>Check email delivery before retrying. Some alerts need review.</p>' : ''}
+${data.failed || data.reviewFailed ? '<p>Check email delivery before retrying. Some alerts need review.</p>' : ''}
 ${data.mailReady ? `<form method="post" action="/crm"><button name="email" value="${data.email ? 'off' : 'on'}">${alerts}</button></form>` : '<p>Email alerts are not connected.</p>'}
-</aside></div>${retentionPanel(data.retention)}`);
+</aside></div>${reviewList(data.retention)}${retentionPanel(data.retention)}`);
 }
 
 export function ownerPage(content, styles = '') {

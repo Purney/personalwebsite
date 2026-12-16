@@ -19,7 +19,10 @@ export async function workspace(db) {
     { projection: { source: 1, type: 1, order: 1, start: 1, receivedAt: 1 } }
   ).sort({ order: -1 }).toArray();
 
-  return { opportunities, unread, activities, email: preferences?.email === true, pending, failed };
+  return {
+    opportunities, unread, activities, email: preferences?.email === true, pending, failed,
+    reviewFailed: preferences?.reviewMail === 'review',
+  };
 }
 
 export async function changeInbox(db, actor, action, value) {

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { validId } from './portal-access.js';
 import { qualification } from '../../../lib/scheduling/qualification.js';
+import { initialHold, salesChange } from './live-sales.js';
 
 const stages = { confirmed: 1, prepared: 2, cancelled: 3, enquiry: 1 };
 const services = ['detail', 'audit', 'general'];
@@ -135,8 +136,9 @@ export async function recordEvent(db, event, dryRun = false) {
 
     if (!previous) {
       const links = await matchContact(db, event, session);
+      const salesHold = await initialHold(db, event, session);
       await opportunities.insertOne({
-        _id: event.source, ...links, ...extra, kind: event.kind, status, start: event.start, order: event.order,
+        _id: event.source, ...links, ...extra, salesHold, kind: event.kind, status, start: event.start, order: event.order,
         prepared: event.type === 'prepared', createdAt: now, updatedAt: now,
       }, { session });
     } else if (current || event.type === 'prepared') {
@@ -144,6 +146,10 @@ export async function recordEvent(db, event, dryRun = false) {
 
       if (current && previous.outcome === 'unsuccessful') {
         fields.outcome = 'open';
+      }
+
+      if (current) {
+        Object.assign(fields, salesChange(previous, event, +now));
       }
 
       if (event.type === 'prepared') {

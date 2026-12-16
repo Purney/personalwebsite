@@ -4,6 +4,7 @@ import { auditPackages } from '../../../packages/crm/server/offers.js';
 import { offers } from '../../../packages/crm/server/research.js';
 import { escape, impact, money, pricing, time } from './guidance.js';
 import { ownerPage } from './dashboard.js';
+import { salesAction, salesView } from '../../../packages/crm/server/live-sales.js';
 
 const styles = `
 .brief label{display:block;margin:1rem 0;color:#becbe0}
@@ -17,6 +18,10 @@ background:#080f1f;border:1px solid #63799b;color:#fff;font:inherit;border-radiu
 .brief .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 1rem}
 .brief li{overflow-wrap:anywhere}
 .brief p{white-space:pre-line}
+#pipeline .actions{display:flex;gap:.6rem;flex-wrap:wrap}
+#pipeline .actions button{background:#17253b;color:#edf2f9;border:1px solid #63799b}
+#pipeline .actions button:hover{background:#29416a}
+#pipeline .actions button[value="optout"],#pipeline .actions button[value="lost"]{color:#ffcf53}
 @media(max-width:44rem){.brief aside{grid-row:auto}}
 `;
 
@@ -60,6 +65,39 @@ function editor(saved) {
   <button name="action" value="save">Save research and recalculate</button>`;
 }
 
+function salesPanel(row, path) {
+  const { lead, tasks, options, version, label, draft } = salesView(row);
+  const buttons = Object.entries(options).filter(([key]) => key !== 'optout').map(([key, value]) =>
+    `<button name="sales" value="${key}">${escape(value)}</button>`
+  ).join('');
+  const timeline = lead.history.slice().reverse().map((item) =>
+    `<li>${time(item.at)} · ${escape(item.label)}${item.due ? ' · due ' + time(item.due) : ''}</li>`
+  ).join('');
+  const approvals = lead.approvals.slice().reverse().map((item) =>
+    `<li>${time(item.at)} · ${escape(item.subject)}<p>${escape(item.body)}</p></li>`
+  ).join('');
+  const reminders = tasks.map((task) =>
+    `<li>${escape(task.label)} · ${time(task.due)}${task.state === 'snoozed' ? ' · Snoozed' : ''}</li>`
+  ).join('');
+
+  return `<section id="pipeline"><strong>Sales pipeline · William Purnell</strong><h2>${escape(label)}</h2>
+    ${reminders ? '<ol>' + reminders + '</ol><small>Reminder actions apply to the first item.</small>' : ''}
+    ${draft ? `<h3>${draft.approved ? 'Approved for manual use' : 'Draft for review'}</h3>
+      <b>${escape(draft.subject)}</b><p>${escape(draft.body)}</p>
+      <small>Copy an approved draft into your email app. The CRM never sends this message.</small>` : ''}
+    ${row.review ? '<p>Resolve the identity match before using a draft.</p>' : ''}
+    <p>Record a reply here after checking your inbox. Reply tracking is manual.</p>
+    <form method="post" class="actions" action="${path}">
+      <input type="hidden" name="salesVersion" value="${version}">${buttons}
+    </form>
+    ${options.optout ? `<details><summary>Record an opt-out</summary>
+      <p>This stops CRM follow-ups across all opportunities using this email address, including future enquiries.</p>
+      <form method="post" action="${path}"><input type="hidden" name="salesVersion" value="${version}">
+        <button name="sales" value="optout">Confirm opt-out for this address</button></form></details>` : ''}
+    <details><summary>Activity and approvals</summary><ol>${timeline}</ol>
+    ${approvals ? '<h3>Approval history</h3><ol>' + approvals + '</ol>' : ''}</details></section>`;
+}
+
 function render(row, person, path) {
   const saved = row.research || {};
   const { brief, context, version, suggested, selected, choice } = liveBrief(row);
@@ -85,6 +123,7 @@ function render(row, person, path) {
     <p>${suggested === 'discovery' && !choice ? 'Based on the requested service. Confirm the problem before recommending this offer.' : escape(brief.recommendation.rationale)}</p>
     ${choice ? `<p>Owner decision · ${escape(choice.reason)}</p>` : ''}
     <h3>Questions for the call</h3><ol>${questions}</ol></section>
+    ${salesPanel(row, path)}
     ${evidence ? `<section><h2>Questionnaire</h2><dl>${evidence}</dl>
     ${conflict ? `<p>Owner corrections apply to ${escape(conflict)}.</p>` : ''}</section>` : ''}
     <section><h2>Research</h2><p>Reported turnover · ${escape(turnover)}</p>
@@ -118,6 +157,14 @@ export async function briefRoute(request, id, db, actor) {
     }
 
     const fields = new URLSearchParams(await request.text());
+
+    if (fields.has('sales')) {
+      if (fields.size !== 2 || !await salesAction(db, actor, id, fields.get('salesVersion'), fields.get('sales'))) {
+        return new Response('Refresh the call brief and check the current stage.', { status: 409, headers });
+      }
+
+      return new Response(null, { status: 303, headers: { ...headers, Location: path + '#pipeline' } });
+    }
 
     if (!await saveResearch(db, actor, id, fields)) {
       return new Response('Unable to save. Check the latest revision, evidence dates and source URLs. Enter all five workload figures or leave all blank.', { status: 409, headers });

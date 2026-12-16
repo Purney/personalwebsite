@@ -13,6 +13,7 @@ import { createRecordIndexes } from './records';
 import { encryptedSnapshot, restoreRehearsal } from './recovery';
 import { changeInbox, notifyBrief, notifyOwner, workspace } from './inbox';
 import { classifyProspect, retentionReview } from './prospect-retention';
+import { dailyReviews, salesAction, salesView } from './live-sales';
 
 const secret = 'x'.repeat(40);
 const origin = 'https://www.william-purnell.com';
@@ -144,6 +145,85 @@ it('claims a generic owner brief once per appointment and suppresses cancelled o
   expect(await notifyBrief(db, send, new Date(now))).toBe(false);
   await receive({ ...event, start: now + 10000, revision: 4 });
   expect(await notifyBrief(db, send, new Date(now + 10000))).toBe(false);
+});
+
+it('requires attendance confirmation, tracks copy-only approval and withdraws on reply', async () => {
+  const id = 'booking:' + event.id;
+  const start = Date.now() - 3600000;
+  await receive({ ...event, start });
+  const view = async () => salesView(await db.collection('opportunities').findOne({ _id: id }));
+  const act = async (action) => salesAction(db, 'owner', id, (await view()).version, action);
+  const initial = await view();
+  expect(initial.due).toBe(true);
+  expect(initial.draft).toBeNull();
+  expect(await act('missed')).toBe(true);
+  expect(await salesAction(db, 'owner', id, initial.version, 'attended')).toBe(false);
+  expect((await view()).tasks.map((task) => task.label)).toEqual([
+    'Follow-up review · day 2', 'Follow-up review · day 7', 'Follow-up review · day 14', 'Dormant review · day 60',
+  ]);
+  expect(await act('approve')).toBe(true);
+  expect((await view()).draft.approved).toBe(true);
+  expect(await act('reply')).toBe(true);
+  const after = await view();
+  expect(after.draft).toBeNull();
+  expect(after.lead.approvals).toHaveLength(1);
+  expect(after.tasks.map((task) => task.kind)).toEqual(['reply']);
+  expect(await act('snooze')).toBe(true);
+  expect((await view()).due).toBe(false);
+  expect(await act('complete')).toBe(true);
+  expect(await db.collection('audit').countDocuments({ action: 'pipeline-reply' })).toBe(1);
+});
+
+it('holds outdated drafts on rebooking and suppresses linked and future work after an opt-out', async () => {
+  const id = 'booking:' + event.id;
+  await receive({ ...event, start: Date.now() - 3600000 });
+  expect(await salesAction(db, 'owner', id, '11-0-0', 'missed')).toBe(true);
+  await receive({ ...event, id: 'b'.repeat(32), start: Date.now() + 86400000 });
+  const rows = db.collection('opportunities');
+  const previous = salesView(await rows.findOne({ _id: id }));
+  expect(previous.draft).toBeNull();
+  expect(previous.label).toBe('New booking');
+  expect(await salesAction(db, 'owner', id, previous.version, 'optout')).toBe(true);
+  await receive({ ...event, type: 'enquiry', start: null, id: 'c'.repeat(32), name: 'Different name' });
+  expect(await rows.countDocuments({ salesHold: 'Opted out' })).toBe(3);
+  expect((await retentionReview(db)).flatMap((group) => group.links).every((row) => !row.due)).toBe(true);
+});
+
+it('sends at most one generic daily review after 8am London and respects owner preferences', async () => {
+  const send = vi.fn();
+  const day = new Date('2027-06-02T07:00:00Z');
+  await receive({ ...event, type: 'enquiry', start: null });
+  expect(await dailyReviews(db, send, day)).toBe(false);
+  await changeInbox(db, 'owner', 'email', 'on');
+  expect(await dailyReviews(db, send, new Date(+day - 1))).toBe(false);
+  await Promise.all([dailyReviews(db, send, day), dailyReviews(db, send, day)]);
+  expect(send).toHaveBeenCalledOnce();
+  expect(JSON.stringify(send.mock.calls)).not.toContain(guest.email);
+  expect(await dailyReviews(db, send, new Date(+day + 86400000))).toBe(true);
+  const id = 'enquiry:' + event.id;
+  expect(await salesAction(db, 'owner', id, '11-0-0', 'qualified')).toBe(true);
+  expect(await salesAction(db, 'owner', id, '11-0-1', 'proposed')).toBe(true);
+  expect(await salesAction(db, 'owner', id, '11-0-2', 'won')).toBe(true);
+  expect((await retentionReview(db))[0].state).toBe('client');
+  expect(await dailyReviews(db, send, new Date(+day + 10 * 86400000))).toBe(false);
+});
+
+it('serves the real pipeline through owner-only forms and supports reactivation without a fake booking', async () => {
+  await receive({ ...event, type: 'enquiry', start: null });
+  const id = 'enquiry:' + event.id;
+  const url = origin + '/crm?brief=' + id;
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const body = new URLSearchParams({ sales: 'dormant', salesVersion: '11-0-0' }).toString();
+  const headers = { origin, 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(body.length) };
+  const post = () => handle(new Request(url, { method: 'POST', body, headers }));
+
+  expect((await post()).status).toBe(303);
+  expect((await post()).status).toBe(409);
+  const page = await (await handle(new Request(url))).text();
+  expect(page).toContain('Reactivate for review');
+  expect(page).not.toContain('Reschedule call');
+  expect(await salesAction(db, 'owner', id, '11-0-1', 'resume')).toBe(true);
+  expect(await salesAction(db, 'owner', id, '11-0-2', 'rebook')).toBe(false);
 });
 
 it('excludes pre-activation bookings and honours the separate enquiry switch', async () => {

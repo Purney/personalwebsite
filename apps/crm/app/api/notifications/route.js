@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { notifyBrief, notifyOwner } from '../../../../../packages/crm/server/inbox.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
+import { dailyReviews } from '../../../../../packages/crm/server/live-sales.js';
 import { recordDatabase } from '../../workspace.js';
 
 export async function GET(request) {
@@ -22,7 +23,9 @@ export async function GET(request) {
 
   try {
     const db = recordDatabase();
-    const results = await Promise.allSettled([notifyOwner(db, sendAlert), notifyBrief(db, sendAlert)]);
+    const results = await Promise.allSettled([
+      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), dailyReviews(db, sendAlert),
+    ]);
 
     if (results.some((result) => result.status === 'rejected')) {
       return new Response(null, { status: 503, headers });

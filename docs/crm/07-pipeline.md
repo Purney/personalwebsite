@@ -1,5 +1,17 @@
 # 7 · Pipeline and correspondence
 
+## Live scope · 16 December 2026
+
+Will chose manual replies and CRM drafts. Gmail access, automatic thread matching and client-facing email dispatch remain off. The production dashboard uses the existing owner session. Open [Sales pipeline](https://www.william-purnell.com/crm#reviews) and select the contact. The dashboard lists the earliest next task, including opportunities outside the recent 50.
+
+- Attendance becomes available after the 30-minute call. Confirm any no-show before preparing a rebooking message. Confirming a missed call or recording a proposal schedules reviews at 2, 7, 14 and 60 days. Enquiries start with an immediate review. Marking won protects the contact as a client. Marking lost enters the manual retention process.
+- Complete, cancel or snooze the earliest reminder, or add a two-day or seven-day review. Return a dormant opportunity to review manually. Schedule actual calls through the booking system. A reschedule replaces the attendance task. A new booking holds prior active follow-ups for the same address.
+- Verify ambiguous identities before using drafts. Approval records the exact draft and time without sending. Copy the approved wording yourself. Archive it and record replies after checking the mailbox. A reply withdraws pending correspondence. Confirmed opt-outs suppress follow-up work for the address, including future opportunities. Booking service messages are separate.
+- The private worker checks every five minutes. When reviews are due, it claims one generic daily email for the owner after 08:00 Europe/London, including weekends. It sends no prospect details. Check the dashboard if a send is uncertain. Pausing owner alerts also pauses this reminder.
+- Keep the sales history, draft approvals and manual reply metadata in the same manual retention review as the opportunity. Preserve suppression information separately when arranging erasure. No backup change.
+
+The server uses `live-sales.js` and `tasks.js`. The owner form checks the opportunity, retention and workflow revisions inside an Atlas transaction. Separate provider consent and a data policy are still needed before importing correspondence. The synthetic workflow below is local only.
+
 Use 5D–F activity history. Research is optional.
 
 ## Synthetic rehearsal · 15 December 2026

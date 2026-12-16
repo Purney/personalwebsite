@@ -1,5 +1,7 @@
 # CRM delivery tracker
 
+**Phase 7 · 16 December 2026.** [Sales workflow](07-pipeline.md) adds owner-confirmed attendance, follow-up tasks, internal draft approvals, manual replies and a daily due-review notification. No Gmail access or prospect email dispatch. Phase 6 deployed in `5f6bde8` with 203 passing tests. Verified the signed-out boundary, active schedules and public disclosure. Live provider delivery is still awaiting a genuine event.
+
 **Phase 6 · 16 December 2026.** [Live brief workflow](06-research.md) covers owner research, structured preparation, offer reviews, indicative pricing and generic reminders. The owner chose local recommendations, manual public-source review and no backups. Confirm the first genuine submission and reminder in production. Earlier synthetic checkpoints below are historical.
 
 ## Current production status · 16 December 2026
@@ -22,9 +24,9 @@ Both Vercel projects promoted `855e4b6`. Verified the ten-call test survived rel
 
 | Release | Plan | Status | Next dependency |
 | --- | --- | --- | --- |
-| Sales | [5 · Foundations](05-foundations.md) | Owner login and synthetic feed verified | [Verify recovery and logout](05-operations.md) |
-| Sales | [6 · Lead intelligence](06-research.md) | Signed-in demo confirmed, private pricing guidance tested | Confirm key custody and recovery before live use |
-| Sales | [7 · Pipeline](07-pipeline.md) | Synthetic rehearsal | Review the read-only view after MFA and try actions locally |
+| Sales | [5 · Foundations](05-foundations.md) | New bookings and enquiries enabled | Manual retention review, backups deferred |
+| Sales | [6 · Lead intelligence](06-research.md) | Owner-entered research, qualification, pricing and pre-call reminders | Check the first live submission |
+| Sales | [7 · Pipeline](07-pipeline.md) | Owner actions and manual correspondence | Confirm attendance, copy approved drafts and log replies |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Rehearsal a78eea2 | Verified signature and sandbox invoices |
 | Delivery | [10 · Onboarding](10-onboarding.md) | Rehearsal 0bb48bb | Eligibility, managed passkeys and Drive |
