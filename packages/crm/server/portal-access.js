@@ -76,6 +76,7 @@ export function createPortalReader(db, resolvePortalIdentity) {
 
     const milestones = await db.collection('portal_milestones').find(filter, { projection }).toArray();
 
-    return { ...overview, milestones: visibleItems(milestones, membership) };
+    const inputs = await db.collection('portal_inputs').find(filter, { projection }).toArray();
+    return { ...overview, milestones: visibleItems(milestones, membership), inputs: visibleItems(inputs, membership) };
   };
 }

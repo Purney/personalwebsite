@@ -31,3 +31,19 @@ export function journey(paid = true) {
 
   return { board, act, row, id };
 }
+
+export function readyJourney() {
+  const state = journey();
+  const { act, row } = state;
+  act('invite');
+  act('activate');
+  act('folder');
+
+  for (const index of row.deal.inputs.keys()) {
+    act('receive' + index);
+    act('accept' + index);
+  }
+
+  act('ready');
+  return state;
+}

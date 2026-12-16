@@ -1,5 +1,8 @@
 import { databaseFor } from './setup.js';
 import { deploymentAuth } from './deployment.js';
+import { MongoClient } from 'mongodb';
+import { portalOverview } from '../../../apps/portal/app/onboarding/overview.js';
+import { validId } from './portal-access.js';
 
 function screen(app, status, message, action) {
   const title = app === 'crm' ? 'Owner workspace' : 'Client portal';
@@ -34,6 +37,7 @@ button:focus-visible{outline:3px solid white;outline-offset:5px}
 
 export function privateRoutes(app, env = process.env) {
   let auth;
+  let published;
 
   return async function handle(request) {
     const url = new URL(request.url);
@@ -59,6 +63,20 @@ export function privateRoutes(app, env = process.env) {
         const signedIn = app === 'crm' ? await auth.resolveOwner(request) : await auth.signedIn(request);
 
         if (signedIn) {
+          if (app === 'portal' && env.PORTAL_READ_URI?.startsWith('mongodb+srv://') &&
+              env.PORTAL_READ_URI !== env.PORTAL_AUTH_URI && /^portal_published_(preview|production)$/.test(env.PORTAL_READ_DB)) {
+            const id = url.searchParams.get('agreement');
+
+            if (!validId(id) || url.searchParams.size !== 1 || !env.PORTAL_READ_DB.endsWith('_' + env.VERCEL_ENV)) {
+              return screen(app, 403, 'Open your approved agreement link.', 'logout');
+            }
+
+            published ??= new MongoClient(env.PORTAL_READ_URI, { tls: true, tlsAllowInvalidCertificates: false,
+              tlsAllowInvalidHostnames: false, maxPoolSize: 3 }).db(env.PORTAL_READ_DB);
+            const data = await auth.readOverview(request, published, id);
+            return screen(app, data ? 200 : 403, data ? portalOverview(data) : 'Agreement unavailable.', 'logout');
+          }
+
           return screen(app, 200, 'You’re signed in. Your workspace is being prepared.', 'logout');
         }
 

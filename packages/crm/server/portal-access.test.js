@@ -67,6 +67,7 @@ it('returns only published titles and IDs within one company and agreement', asy
     documentsOnly: false,
     documents: [document],
     milestones: [milestone],
+    inputs: [],
   });
   expect(await read(other)).toBeNull();
 });

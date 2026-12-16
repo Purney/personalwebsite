@@ -1,5 +1,9 @@
 # 10 · Client onboarding
 
+## Implementation checkpoint · fictional workspace
+
+Scoped lint and 14 tests passed for the fictional workflow, published portal overview and access gates. Drive folder and download functions require an injected restricted token and trusted file map. No real files or invitations were created. Managed identity, membership provisioning and delivery remain disconnected.
+
 Activate the portal built in 5C after 9D settlement.
 
 ## Codex implementation sequence
