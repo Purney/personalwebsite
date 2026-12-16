@@ -1,5 +1,6 @@
 import { escape } from '../pipeline/view.js';
 import { onboarding } from './onboarding.js';
+import { delivery } from './delivery.js';
 import { examples } from '../../preview/examples.js';
 import { calls } from '../../preview/meetings.js';
 import { priceGuide } from '../../../../packages/crm/server/offers.js';
@@ -57,7 +58,7 @@ function commercial({ deal, row, now, action, guide }) {
     invoice(deal, 'deposit', 'in_deposit_' + deal.id, now)));
 }
 
-const sections = [onboarding];
+const sections = [onboarding, delivery];
 
 function workspace(board, id) {
   const row = board.meetings?.find((item) => item.id === id);

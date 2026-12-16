@@ -1,5 +1,9 @@
 # 11 · Implementation management
 
+## Implementation checkpoint · fictional workspace
+
+Six scoped tests and lint passed. Recorded five days and six additional hours as £2,050. Demo references, version-specific decisions, separate changes, release status and rollback records run on the fictional workspace. Real deployment automation, verified demo ingestion and portal publication still require integration.
+
 Use the signed scope and readiness baseline from 10E.
 
 ## Codex implementation sequence
