@@ -10,7 +10,9 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 2 · Payments
 
-**17 December 2026** — Stripe declined the £1,375 test payment and accepted the retry. The paid delivery and manual replay both returned 204 and Atlas retained one paid receipt. Stripe then confirmed a partial £1 refund and a £1,374 refund of the remainder. These predate the reversal listener. The historical paid receipt is not entitlement evidence. No live charge, receipt email or client invitation. Test disputes, voiding, recurring billing and the remaining balance separately.
+**17 December 2026 · Subscription simulation** — A fictional Stripe test-clock customer with no email paid £350 on 17 December and renewed for £350 on simulated 17 January. The subscription was cancelled immediately on simulated 18 January without refund. Stripe showed two successful payments and a cancelled subscription. The CRM deposit listener does not reconcile subscriptions. Live billing remains off.
+
+**17 December 2026** — Stripe declined the £1,375 test payment and accepted the retry. The paid delivery and manual replay both returned 204 and Atlas retained one paid receipt. Stripe then confirmed a partial £1 refund and a £1,374 refund of the remainder. These predate the reversal listener. The historical paid receipt is not entitlement evidence. No live charge, receipt email or client invitation. The subsequent [sandbox dispute replay](09-commercial.md) stored both events for review. Still test an open dispute before closure, voiding and the remaining balance.
 
 - [x] Authorise only Customers and Invoices write in the dedicated Stripe sandbox. No live access granted.
 - [ ] Review a fictional deposit, balance and monthly collection in the sandbox when available. Confirm how failed payments, refunds and disputes should affect service. No automated suspension is assumed.
