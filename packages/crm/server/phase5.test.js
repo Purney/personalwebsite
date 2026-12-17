@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { createHmac, randomBytes } from 'node:crypto';
+import { digest } from './commercial';
+import { projectVersion } from './live-project';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { afterAll, beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -59,6 +61,31 @@ function receive(data, timestamp, key = secret) {
 
   return receiveEvent(request, () => db, secret);
 }
+
+it('protects real project writes and counts one owner project across simultaneous submissions', async () => {
+  const id = 'booking:' + event.id;
+  await receive({ ...event, start: Date.now() - 3600000 });
+  const records = db.collection('opportunities');
+  const row = await records.findOne({ _id: id });
+  const terms = { offer: 'general', agreement: 'test', version: 1, customer: '<Test>', scope: 'Workflow', acceptance: 'Demo' };
+  const hash = digest(terms);
+  const quote = { contact: row.contactId, versions: [{ terms, hash }], approval: { hash } };
+  await records.updateOne({ _id: id }, { $set: { quote, outcome: 'client', sales: { stage: 'won' } } });
+
+  const url = origin + '/crm?project=' + id;
+  const form = { action: 'start', confirmed: 'yes', version: projectVersion(await records.findOne({ _id: id })) };
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const post = async (from) => (await handle(new Request(url, {
+    method: 'POST', headers: { origin: from }, body: new URLSearchParams(form),
+  }))).status;
+  expect(await post('https://example.org')).toBe(403);
+  expect((await Promise.all([post(origin), post(origin)])).sort()).toEqual([303, 409]);
+  expect(await (await handle(new Request(url))).text()).toContain('Workflow map');
+  expect(await db.collection('audit').countDocuments({ action: 'project-start' })).toBe(1);
+  const report = await handle(new Request(origin + '/crm?report=overview'));
+  expect(await report.text()).toContain('&lt;Test&gt;');
+  expect((await handle(new Request(url + '&report=overview'))).status).toBe(404);
+});
 
 it('checks signed sandbox invoices independently and never grants access or updates leads', async () => {
   const key = 'rk_test_fixture';

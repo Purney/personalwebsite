@@ -53,7 +53,7 @@ export function applyProject(row, form, now) {
   };
 
   const p = action === 'start' ? start(row, now) : structuredClone(row.project);
-  check(p && p.revision < 2000 && digest(p.terms) === p.hash);
+  check(p && digest(p.terms) === p.hash);
 
   if (action === 'start') {
     check(field('confirmed') === 'yes');
@@ -72,7 +72,9 @@ export function applyProject(row, form, now) {
     const value = field('value');
     const date = field('date');
     check(/^\d{1,7}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Date.parse(date) <= now);
-    logCost(p, { kind: field('kind'), value, date, ref: field('ref') });
+    const ledger = { costs: p.costs, terms: { hourly: 5000, daily: 35000 } };
+    logCost(ledger, { kind: field('kind'), value, date, ref: field('ref') });
+    p.costs = ledger.costs;
   } else if (action === 'task') {
     const kind = field('kind');
     check(p.ready && !p.finalAccepted && ['Build', 'Defect', 'Change request'].includes(kind));
@@ -83,8 +85,15 @@ export function applyProject(row, form, now) {
     check(task && !task.done);
     task.done = now;
   } else if (action === 'release') {
-    check(p.ready);
-    release(p, field('build'), field('health'));
+    const build = field('build');
+    check(p.ready && (!p.end || now < p.end));
+
+    if (p.finalAccepted && !p.handover && build !== p.finalAccepted.build) {
+      p.previousAcceptance = p.finalAccepted;
+      p.finalAccepted = null;
+    }
+
+    release(p, build, field('health'));
   } else if (action === 'demo') {
     milestone(p, field('title'), field('build'), field('decision'), now);
   } else if (action === 'final') {

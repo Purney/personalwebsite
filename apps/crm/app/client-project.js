@@ -59,7 +59,7 @@ function delivery(p, form) {
     ${p.finalAccepted ? '' : form('demo', 'Record demo', input('title', 'Milestone') + input('build', 'Build reference') + input('decision', 'Reviewed decision'))}
     <h3>Deployment</h3><p>${escape(p.deployment?.version || 'No build recorded')} · ${escape(p.deployment?.health || 'Unchecked')} · Rollback ${escape(p.deployment?.rollback || 'Unavailable')}</p>
     ${form('release', 'Record build status', input('build', 'Release label only') + select('health', 'Health', ['healthy', 'down']))}</section>
-    <section><h2>Delivery costs</h2><ul>${costs}</ul>
+    <section><h2>Delivery costs</h2><p>Internal labour · £50 per hour or £350 per day. Quote rates are separate.</p><ul>${costs}</ul>
     ${form('cost', 'Log cost', input('ref', 'Unique work reference') + input('date', 'Date', 'date') +
       select('kind', 'Basis', ['hours', 'day', 'hosting', 'provider', 'fees', 'processing']) + input('value', 'Hours, 1 for a day, or GBP for expenses'))}</section>`;
 }
