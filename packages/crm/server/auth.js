@@ -67,7 +67,7 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, probe }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, probe, pilotPin }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
@@ -75,6 +75,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const googleOwner = owner && issuer === 'https://accounts.google.com';
   const requiredAcr = owner ? ownerAcr : portalAcr;
   const auth0Passkey = !owner && requiredAcr === 'auth0-passkey-v1';
+  const pilot = pilotPin !== undefined;
+
+  if (pilot && (!auth0Passkey || probe || redeem || typeof pilotPin !== 'string' || !/^[a-f0-9]{64}$/.test(pilotPin))) {
+    throw new Error('Invalid portal pilot');
+  }
 
   if (probe && (!auth0Passkey || redeem || !/^[a-f0-9]{64}$/.test(probe.pin) ||
       !/^[a-f0-9]{64}$/.test(probe.binding))) {
@@ -95,15 +100,17 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
   oidc.enableNonRepudiationChecks(config);
 
-  const context = { app, issuer, audience, origin };
+  const namespace = pilot ? 'portal-pilot' : app;
+  const context = { app: namespace, issuer, audience, origin };
   const attempts = db.collection('login_attempts');
   const sessions = db.collection('sessions');
   const identities = db.collection('identities');
-  const loginCookie = probe ? '__Host-portal-probe' : '__Host-' + app + '-login';
-  const sessionCookie = '__Host-' + app + '-session';
+  const loginCookie = probe ? '__Host-portal-probe' : '__Host-' + namespace + '-login';
+  const sessionCookie = '__Host-' + namespace + '-session';
   const base = googleOwner ? origin + '/crm' : owner ? origin : origin + '/portal';
   const callback = probe ? origin + '/crm/auth/passkey' : base + '/auth/callback';
-  const challengeContext = { ...context, probe: probe?.binding ?? null };
+  const pilotSubject = pilot ? digest('portal-pilot:' + pilotPin) : null;
+  const challengeContext = { ...context, probe: probe?.binding ?? pilotSubject };
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
@@ -124,7 +131,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     // Bound outstanding challenges even if the edge limiter is unavailable.
     const bucket = Math.floor(Date.now() / minute);
     const limit = await db.collection('login_limits').findOneAndUpdate(
-      { _id: app + ':' + bucket },
+      { _id: namespace + ':' + bucket },
       { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((bucket + 2) * minute) } },
       { upsert: true, returnDocument: 'after' }
     );
@@ -172,6 +179,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   async function identity(subject) {
     if (typeof subject !== 'string' || !subject || (owner && subject !== ownerSubject)) {
       return null;
+    }
+
+    if (pilot) {
+      return subject === pilotSubject ? { _id: subject.slice(0, 32), subject, version: 1 } : null;
     }
 
     const user = await identities.findOne({ issuer, subject, active: true });
@@ -284,6 +295,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         return respond(matches ? 204 : 403, null, [clear]);
       }
 
+      if (pilot && (typeof claims.sub !== 'string' || !claims.sub ||
+          digest([issuer, claims.sub, claims.email].join('\n')) !== pilotPin)) {
+        return respond(403, null, [clear]);
+      }
+
       if (attempt.invite) {
         const accepted = await redeem?.(attempt.invite, {
           issuer, subject: claims.sub, email: claims.email,
@@ -296,10 +312,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     // Match the confirmed fingerprint displayed during the isolated enrolment check.
-    const subject = googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub;
+    const subject = pilotSubject ?? (googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub);
     const user = await identity(subject);
 
-    if (!user || (!owner && user.email !== claims.email)) {
+    if (!user || (!owner && !pilot && user.email !== claims.email)) {
       return respond(403, null, [clear]);
     }
 
@@ -371,6 +387,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
   if (owner) {
     return { start, finish, logout, resolveOwner: resolve };
+  }
+
+  if (pilot) {
+    return { start, finish, logout, signedIn: async (request) => Boolean(await resolve(request)) };
   }
 
   return {

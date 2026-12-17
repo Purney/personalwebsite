@@ -21,13 +21,13 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 3 · Client identity and files
 
-**EU pilot** — Auth0 verified the approved test address. The saved passkey was verified at 20:23:35 UTC on 17 December. Both enrolment switches are off. Remove the temporary callback and PORTAL_TEST_PIN when testing ends. The US development tenant was deleted with owner confirmation. The replacement EU development app uses the exact www callback and logout URLs. The database has public sign-ups disabled. Verify the [login rule](05b-client-access.md), invitation provisioning, recovery and two isolated identities before opening access. The existing private CRM project verified both restricted Atlas roles and built the portal indexes. Public routing and invitations remain off.
+**EU pilot** — Auth0 verified the approved test address. The saved passkey was verified at 20:23:35 UTC on 17 December. Both enrolment switches are off. Remove the temporary callback and PORTAL_TEST_PIN when testing ends. The US development tenant was deleted with owner confirmation. The replacement EU development app uses the exact www callback and logout URLs. The database has public sign-ups disabled. Verify the [login rule](05b-client-access.md), invitation provisioning, recovery and two isolated identities before opening access. The existing private CRM project verified both restricted Atlas roles and built the portal indexes. Only the test sign-in page is approved for public routing. Real invitations remain off.
 
-- [x] Use william-purnell.com/portal. The bare domain redirects to www and the path currently returns 404. No DNS change needed for the address check. Do not invite clients yet.
+- [x] Use william-purnell.com/portal. The bare domain redirects to www for the test-only passkey flow. No DNS change needed for the address check. Do not invite clients yet.
 - [ ] Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.
 - [x] Created **CRM Client Files** in the business Drive. Verified owner-only access. No customer files moved.
 - [ ] Create a separate restricted subfolder for each approved client. Check access before storing signed documents. Never share the parent. Dedicated app consent is only needed for future automation.
-- [ ] Choose two controlled test identities from different organisations. Check the intended milestone and file visibility, recovery and logout experience when the portal is ready. Approve the first invitation separately.
+- [ ] Test the approved Gmail account and the business hello inbox independently. Only the first is currently configured. The second still needs separate enrolment and approval before any email is sent. Check the intended milestone and file visibility, recovery and logout experience when the portal is ready. Approve the first invitation separately.
 - [ ] Select the existing client and prospect to migrate, their exact records and agreed document locations. Confirm legacy prices, IP rights, dates and current payments individually. Do not upload client records into chat.
 
 ## 4 · Service and communication

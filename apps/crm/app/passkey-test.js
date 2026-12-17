@@ -14,7 +14,7 @@ const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-r
 let database;
 let published;
 
-async function preview(env, pin) {
+export async function pilotOverview(env, pin) {
   if (env.PORTAL_READ_DB !== 'portal_published_production' ||
       !env.PORTAL_READ_URI?.startsWith('mongodb+srv://portal_published_reader:')) {
     throw new Error('Pilot reader unavailable');
@@ -28,7 +28,11 @@ async function preview(env, pin) {
     throw new Error('Unexpected pilot connection');
   }
 
-  const overview = await readPilot(published.db(env.PORTAL_READ_DB), pin);
+  return readPilot(published.db(env.PORTAL_READ_DB), pin);
+}
+
+async function preview(env, pin) {
+  const overview = await pilotOverview(env, pin);
 
   return `<p>Private preview · Fictional client · Read only</p><h1>North Quay Studio</h1>
     <p>Technical Document Search</p>${portalOverview(overview)}

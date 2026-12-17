@@ -4,7 +4,7 @@ import { MongoClient } from 'mongodb';
 import { overviewStyles, portalOverview } from '../../../apps/portal/app/onboarding/overview.js';
 import { validId } from './portal-access.js';
 
-function screen(app, status, message, action, workspace = false) {
+export function screen(app, status, message, action, workspace = false) {
   const title = app === 'crm' ? 'Owner workspace' : 'Client portal';
   const button = action === 'logout' ? 'Sign out' : app === 'portal' ? 'Continue with a passkey' : 'Sign in';
   const prefix = app === 'crm' ? '/crm' : '/portal';

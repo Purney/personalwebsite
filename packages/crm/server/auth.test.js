@@ -10,7 +10,8 @@ import { databaseFor, initialiseAuth } from './setup';
 import { privateRoutes } from './http';
 import { googleCheck } from '../../../apps/crm/app/handlers';
 import { ownerRoutes } from '../../../apps/crm/app/workspace';
-import { invitationRedeemer, ownerInvitations, reverseDeposit, suspendForRecovery } from './invitations';
+import { pilotRequest } from '../../../apps/crm/app/portal/test-handler';
+import { invitationRedeemer, ownerInvitations, ownerWithdrawal, reverseDeposit, suspendForRecovery } from './invitations';
 import { createPortalIndexes } from './portal-indexes';
 
 const issuer = 'https://issuer.example';
@@ -61,8 +62,8 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe) {
-  const origin = 'https://' + app + '.example';
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe, pilotPin) {
+  const origin = pilotPin ? 'https://www.william-purnell.com' : 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
     issuer: providerIssuer,
@@ -116,7 +117,7 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
     app, db, config, origin,
     ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
     ownerAcr: google ? 'google-mfa' : ownerAcr,
-    portalAcr, redeem, probe,
+    portalAcr, redeem, probe, pilotPin,
   });
 
   async function begin(invite) {
@@ -179,6 +180,55 @@ it('binds a one-time passkey check to the owner session without creating any por
   expect(await db.collection('sessions').countDocuments()).toBe(0);
   const route = ownerRoutes({ resolveOwner: async () => null }, () => { throw new Error('Unexpected records'); });
   expect((await route(new Request('https://www.william-purnell.com/crm/auth/passkey'))).status).toBe(404);
+});
+
+it('restricts the independent test portal to a pinned passkey and ends access on logout', async () => {
+  const policy = 'auth0-passkey-v1';
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+  const pin = createHash('sha256').update([issuer, 'will', email].join('\n')).digest('hex');
+  const pilot = (changes = {}, key = pin) =>
+    provider('portal', { [claim]: policy, ...changes }, false, false, undefined, policy, undefined, key);
+
+  for (const changes of [{ sub: 'someone' }, { email: 'other@example.com' }, { [claim]: 'password' }]) {
+    const wrong = pilot(changes);
+    expect((await wrong.auth.finish(await wrong.begin())).status).toBe(403);
+  }
+
+  const { auth, login, origin } = pilot();
+  expect(auth.agreements).toBeUndefined();
+  expect(auth.readOverview).toBeUndefined();
+  const session = await login();
+  const cookie = session.headers.get('cookie');
+  expect(cookie).toMatch(/^__Host-portal-pilot-session=/);
+  expect(await pilot({}, 'a'.repeat(64)).auth.signedIn(session)).toBe(false);
+  const upstream = 'https://william-purnell-crm.vercel.app/portal';
+  let reads = 0;
+
+  async function load() {
+    reads++;
+    return { inputs: [], milestones: [], tickets: [], documents: [] };
+  }
+
+  const visit = (path = '', value = cookie) =>
+    pilotRequest(new Request(upstream + path, { headers: { cookie: value } }), auth, load, 'test');
+  expect(await (await visit('', cookie.replace('portal-pilot', 'crm'))).text()).toContain('Continue with a passkey');
+  expect((await visit('?agreement=' + agreementId)).status).toBe(404);
+  expect(reads).toBe(0);
+  const result = await visit();
+  expect(result.headers.get('cache-control')).toContain('no-store');
+  expect(await result.text()).toContain('North Quay Studio');
+  expect(await (await visit()).text()).toContain('North Quay Studio');
+
+  const logout = (source) => pilotRequest(new Request(upstream + '/auth/logout', {
+    method: 'POST', headers: { origin: source, cookie },
+  }), auth, load, 'test');
+  expect((await logout('https://other.example')).status).toBe(403);
+  expect(await auth.signedIn(session)).toBe(true);
+  const response = await logout(origin);
+  expect(new URL(response.headers.get('location')).searchParams.get('returnTo')).toBe(origin + '/portal');
+  expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(await (await visit()).text()).toContain('Continue with a passkey');
+  expect(reads).toBe(2);
 });
 
 it('keeps the hosted check separate and requires signed Google MFA before showing success', async () => {
@@ -502,6 +552,7 @@ async function invitationFixture() {
     headers: { origin: owner.origin, cookie: session.headers.get('cookie') },
   });
   const issue = ownerInvitations(portal, owner.auth, owner.origin);
+  const withdraw = ownerWithdrawal(portal, owner.auth, owner.origin);
   const redeem = invitationRedeemer(db, portal);
   const grants = portal.collection('portal_eligibility');
   await grants.insertOne({
@@ -512,6 +563,7 @@ async function invitationFixture() {
   return {
     grants,
     issue: (req = request) => issue(req, grantId),
+    withdraw: (id, req = request) => withdraw(req, grantId, id),
     visitor: (changes = {}, policy) => provider('portal', { sub: 'client', ...changes }, false, false, redeem, policy),
   };
 }
@@ -525,6 +577,32 @@ it('requires a signed-in owner and payment before issuing a recipient-bound invi
   await grants.updateOne({}, { $set: { depositVerified: false } });
   expect(await issue()).toBeNull();
   expect((await grants.findOne()).invite).toBeUndefined();
+});
+
+it('withdraws only the selected pending invitation, even during passkey login', async () => {
+  const { grants, issue, withdraw, visitor } = await invitationFixture();
+  const end = new Date(Date.now() + 600000);
+  await grants.updateOne({}, { $set: { serviceEndsAt: end } });
+  const old = await issue();
+  const current = await issue();
+  expect(current.expiresAt).toEqual(end);
+  expect(await withdraw(old.invitationId)).toBe(false);
+
+  const guest = visitor();
+  const callback = await guest.begin(current.token);
+  const origin = 'https://crm.example';
+  expect(await withdraw(current.invitationId, new Request(origin, { method: 'POST', headers: { origin } }))).toBe(false);
+  expect(await withdraw(current.invitationId)).toBe(true);
+  expect(await withdraw(current.invitationId)).toBe(false);
+  const { invite } = await grants.findOne();
+  expect(invite.digest).toBeUndefined();
+  expect(invite.withdrawnBy).toBe(identityId);
+  expect((await guest.auth.finish(callback)).status).toBe(403);
+  expect(await portal.collection('portal_memberships').countDocuments()).toBe(0);
+
+  const replacement = await issue();
+  expect((await guest.auth.finish(await guest.begin(replacement.token))).status).toBe(303);
+  expect(await withdraw(replacement.invitationId)).toBe(false);
 });
 
 it('requires the signed portal-specific passkey claim for the Auth0 policy', async () => {

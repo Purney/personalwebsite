@@ -21,18 +21,50 @@ function eligible(record, now) {
       (types.isDate(record.serviceEndsAt) && record.serviceEndsAt.getTime() > now));
 }
 
+async function approvingOwner(request, grantId, ownerAuth, origin) {
+  if (!validId(grantId) || request.method !== 'POST' || !origin.startsWith('https://') ||
+      new URL(request.url).origin !== origin || request.headers.get('origin') !== origin) {
+    return null;
+  }
+
+  const actor = await ownerAuth.resolveOwner(request);
+
+  return validId(actor) ? actor : null;
+}
+
+// A stale approval screen must never withdraw a replacement invitation.
+export function ownerWithdrawal(portalDb, ownerAuth, origin) {
+  return async function withdraw(request, grantId, invitationId) {
+    if (!validId(invitationId)) {
+      return false;
+    }
+
+    const actor = await approvingOwner(request, grantId, ownerAuth, origin);
+
+    if (!actor) {
+      return false;
+    }
+
+    const now = new Date();
+    const result = await portalDb.collection('portal_eligibility').updateOne({
+      _id: grantId, status: 'eligible', 'invite.id': invitationId,
+      'invite.digest': { $type: 'string' }, 'invite.expiresAt': { $gt: now },
+    }, {
+      $unset: { 'invite.digest': '' },
+      $set: { 'invite.withdrawnBy': actor, 'invite.withdrawnAt': now },
+    });
+
+    return result.modifiedCount === 1;
+  };
+}
+
 // Only the owner service can issue invitations. The recipient and agreement
 // come from a trusted payment and contact projection, never the request body.
 export function ownerInvitations(portalDb, ownerAuth, origin) {
   const grants = portalDb.collection('portal_eligibility');
 
   return async function issue(request, grantId) {
-    if (!validId(grantId) || request.method !== 'POST' || !origin.startsWith('https://') ||
-        new URL(request.url).origin !== origin || request.headers.get('origin') !== origin) {
-      return null;
-    }
-
-    const approvedBy = await ownerAuth.resolveOwner(request);
+    const approvedBy = await approvingOwner(request, grantId, ownerAuth, origin);
 
     if (!validId(approvedBy)) {
       return null;
@@ -47,16 +79,18 @@ export function ownerInvitations(portalDb, ownerAuth, origin) {
 
     const token = randomBytes(32).toString('hex');
     const invite = {
+      id: randomBytes(16).toString('hex'),
       digest: invitationDigest(token),
       approvedBy,
       approvedAt: new Date(now),
-      expiresAt: new Date(now + day),
+      expiresAt: new Date(Math.min(now + day, grant.serviceEndsAt?.getTime() ?? Infinity)),
       email: grant.email,
       agreementId: grant.agreementId,
       companyId: grant.companyId,
     };
     const updated = await grants.updateOne({
       _id: grantId,
+      serviceEndsAt: grant.serviceEndsAt,
       email: grant.email,
       agreementId: grant.agreementId,
       companyId: grant.companyId,
@@ -69,7 +103,7 @@ export function ownerInvitations(portalDb, ownerAuth, origin) {
     }
 
     // Pass to the approved mail dispatcher only. Never return the token to a browser.
-    return { token, recipient: grant.email, expiresAt: invite.expiresAt };
+    return { token, invitationId: invite.id, recipient: grant.email, expiresAt: invite.expiresAt };
   };
 }
 
