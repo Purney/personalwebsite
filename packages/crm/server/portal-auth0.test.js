@@ -1,13 +1,12 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
-import { createHash } from 'node:crypto';
 import action from '../../../scripts/portal-auth0.cjs';
 
-async function run(changes, execute = action.onExecutePostLogin) {
+async function run(changes) {
   const deny = vi.fn();
   const setCustomClaim = vi.fn();
 
-  await execute({
+  await action.onExecutePostLogin({
     client: { client_id: 'portal' },
     secrets: { PORTAL_CLIENT_ID: 'portal' },
     user: { email: 'person@example.com', email_verified: true },
@@ -18,37 +17,6 @@ async function run(changes, execute = action.onExecutePostLogin) {
 
   return { deny, setCustomClaim };
 }
-
-it('limits temporary password setup to one verified subject without issuing passkey evidence', async () => {
-  const user = { user_id: 'auth0|test', email: 'pilot@example.com', email_verified: true };
-  const pin = createHash('sha256').update(['https://dev-vuyze785gwn4gtrj.eu.auth0.com/', user.user_id, user.email].join('\n')).digest('hex');
-  const transaction = {
-    protocol: 'oidc-basic-profile', prompt: ['login'], requested_scopes: ['openid', 'email'],
-    redirect_uri: 'https://www.william-purnell.com/crm/auth/passkey',
-  };
-  const setup = {
-    user, transaction, connection: { name: 'william-portal-clients' },
-    authentication: { methods: [{ name: 'pwd', timestamp: new Date().toISOString() }] },
-  };
-  const execute = (event, api) => action.checkLogin(event, api, pin, Date.now() + 60000);
-  const result = await run(setup, execute);
-  expect(result.deny).not.toHaveBeenCalled();
-  expect(result.setCustomClaim).toHaveBeenCalledExactlyOnceWith('https://www.william-purnell.com/portal/setup', 'password-only');
-
-  for (const change of [
-    { user: { ...user, user_id: 'other' } }, { user: { ...user, email_verified: false } },
-    { transaction: { ...transaction, redirect_uri: 'https://www.william-purnell.com/portal/auth/callback' } },
-    { transaction: { ...transaction, requested_scopes: ['openid', 'offline_access'] } },
-    { connection: { name: 'other' } },
-  ]) {
-    const blocked = await run({ ...setup, ...change }, execute);
-    expect(blocked.deny).toHaveBeenCalledOnce();
-    expect(blocked.setCustomClaim).not.toHaveBeenCalled();
-  }
-
-  expect((await run(setup)).deny).toHaveBeenCalledOnce();
-  expect((await run(setup, (event, api) => action.checkLogin(event, api, pin, Date.now() - 1))).deny).toHaveBeenCalledOnce();
-});
 
 it('sets the portal claim only for a fresh interactive passkey login', async () => {
   const { deny, setCustomClaim } = await run({});

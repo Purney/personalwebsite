@@ -234,12 +234,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
     const evidence = auth0Passkey ? claims?.['https://www.william-purnell.com/portal/authentication'] : claims?.acr;
 
-    if (probe && claims?.aud === audience && claims.email_verified === true &&
-        claims['https://www.william-purnell.com/portal/setup'] === 'password-only' &&
-        digest([issuer, claims.sub, claims.email].join('\n')) === probe.pin) {
-      const response = denied('setup');
-      response.headers.set('X-Portal-Setup', 'password-only');
-      return response;
+    if (auth0Passkey && claims?.['https://www.william-purnell.com/portal/setup'] !== undefined) {
+      return respond(403, null, [clear]);
     }
 
     if (!claims || claims.aud !== audience || (!googleOwner && evidence !== requiredAcr)) {

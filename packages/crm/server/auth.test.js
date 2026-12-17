@@ -166,10 +166,10 @@ it('binds a one-time passkey check to the owner session without creating any por
   expect(result.headers.get('set-cookie')).toContain('__Host-portal-probe=;');
   expect((await pilot.auth.finish(callback)).status).toBe(403);
 
-  const setup = make({ [claim]: undefined, 'https://www.william-purnell.com/portal/setup': 'password-only' });
-  const rejected = await setup.auth.finish(await setup.begin());
-  expect(rejected.status).toBe(403);
-  expect(rejected.headers.get('X-Portal-Setup')).toBe('password-only');
+  for (const evidence of [undefined, policy]) {
+    const setup = make({ [claim]: evidence, 'https://www.william-purnell.com/portal/setup': 'password-only' });
+    expect((await setup.auth.finish(await setup.begin())).status).toBe(403);
+  }
 
   for (const overrides of [{ sub: 'other' }, { email: 'other@example.com' }, { [claim]: undefined }]) {
     const wrong = make(overrides);

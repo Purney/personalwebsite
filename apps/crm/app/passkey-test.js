@@ -62,7 +62,7 @@ export async function passkeyTest(request) {
       const receipt = randomBytes(32).toString('hex');
       await attempts.insertOne({
         _id: hash(receipt), binding, passed: checked.status === 204,
-        setup: checked.headers.get('X-Portal-Setup') === 'password-only', expiresAt: new Date(Date.now() + 90000),
+        expiresAt: new Date(Date.now() + 90000),
       });
       response.headers.append('Set-Cookie', resultHeader(receipt));
     }
@@ -75,12 +75,11 @@ export async function passkeyTest(request) {
     _id: hash(receipt), binding, expiresAt: { $gt: new Date() },
   });
   const message = result?.passed ? 'Passkey verified for the approved test identity.'
-    : result?.setup ? 'Password accepted for setup only. If you saved a passkey, start again and choose Continue with a passkey. If you saw no prompt, stop here and report it.'
-      : result ? 'The test did not receive verified passkey evidence. If you have a saved passkey, try again and choose Continue with a passkey.'
-        : 'First visit? Use your test email and password to create a passkey when prompted. Already enrolled? Choose Continue with a passkey on the next screen.';
+    : result ? 'Passkey verification failed. Choose Continue with a passkey on the next screen and select the saved test account.'
+      : 'On the next screen, choose Continue with a passkey. Confirm with your device when prompted. Leave the email field blank.';
   const page = ownerPage(`<h1>Client passkey test</h1><p>${message}</p>
     <p>This check creates no client session and opens no client records.</p>
-    <form method="post" action="${path}"><button>Test with Auth0</button></form>
+    <form method="post" action="${path}"><button>Test saved passkey</button></form>
     <p><a href="/crm">Return to the CRM</a></p>`);
   page.headers.set('Referrer-Policy', 'no-referrer');
   page.headers.set('Content-Security-Policy', page.headers.get('Content-Security-Policy')
