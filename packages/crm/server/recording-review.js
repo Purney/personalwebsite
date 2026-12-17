@@ -17,7 +17,7 @@ const cues = {
   next: /\b(deadline|week|month|send|demo|next|follow up|proposal|quote)\b/i,
 };
 
-export async function boundedText(stream, limit) {
+export async function boundedBytes(stream, limit) {
   const chunks = [];
   let size = 0;
 
@@ -31,7 +31,11 @@ export async function boundedText(stream, limit) {
     chunks.push(chunk);
   }
 
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
+}
+
+export async function boundedText(stream, limit) {
+  return (await boundedBytes(stream, limit)).toString('utf8');
 }
 
 async function read(path, key) {

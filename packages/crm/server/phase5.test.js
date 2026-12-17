@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { afterAll, beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -14,6 +14,10 @@ import { encryptedSnapshot, restoreRehearsal } from './recovery';
 import { changeInbox, notifyBrief, notifyOwner, workspace } from './inbox';
 import { classifyProspect, retentionReview } from './prospect-retention';
 import { dailyReviews, salesAction, salesView } from './live-sales';
+import { saveResearch, liveBrief } from './live-research';
+import { quoteContext } from './live-quotes';
+import { draftEnvelope } from './docusign';
+import { sandboxReceipt } from './stripe-test-receiver';
 
 const secret = 'x'.repeat(40);
 const origin = 'https://www.william-purnell.com';
@@ -55,6 +59,111 @@ function receive(data, timestamp, key = secret) {
 
   return receiveEvent(request, () => db, secret);
 }
+
+it('checks signed sandbox invoices independently and never grants access or updates leads', async () => {
+  const key = 'rk_test_fixture';
+  const webhook = 'whsec_' + 'a'.repeat(32);
+  const env = { VERCEL_ENV: 'production', CRM_STRIPE_SANDBOX_KEY: key, CRM_STRIPE_SANDBOX_WEBHOOK: webhook };
+  const invoice = {
+    object: 'invoice', id: 'in_test', customer: 'cus_test', livemode: false,
+    currency: 'gbp', amount_due: 137500, amount_paid: 100, amount_remaining: 137400, status: 'open',
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const data = { id: 'evt_test', type: 'invoice.paid', livemode: false, created: now, data: { object: invoice } };
+  const transport = vi.fn(async () => Response.json(invoice));
+  const post = async (body, stamp = now, config = env, signingKey = webhook) => {
+    const raw = JSON.stringify(body);
+    const mac = createHmac('sha256', signingKey).update(stamp + '.' + raw).digest('hex');
+    const request = new Request(origin, {
+      method: 'POST', body: raw, headers: { 'stripe-signature': 't=' + stamp + ',v1=' + mac },
+    });
+
+    return (await sandboxReceipt(request, () => db, config, transport)).status;
+  };
+
+  expect(await post(data, now, { ...env, CRM_STRIPE_SANDBOX_KEY: 'rk_live_no' })).toBe(404);
+  expect(await post(data, now, env, 'forged')).toBe(400);
+  expect(await post(data, now - 400)).toBe(400);
+  expect(await post({ ...data, livemode: true })).toBe(400);
+  expect(transport).not.toHaveBeenCalled();
+  transport.mockResolvedValueOnce(Response.json({ ...invoice, customer: 'cus_other' }));
+  expect(await post(data)).toBe(503);
+  expect(await post(data)).toBe(204);
+  expect(await post(data)).toBe(204);
+  expect(transport).toHaveBeenCalledTimes(2);
+  expect(await db.collection('preferences').countDocuments({ paidInFull: false })).toBe(1);
+  expect(await db.collection('opportunities').countDocuments()).toBe(0);
+});
+
+it('binds quote revisions and approvals to attended calls, current decisions and exact fees', async () => {
+  const id = 'booking:' + event.id;
+  const start = Date.now() - 3600000;
+  await receive({ ...event, start });
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const url = origin + '/crm?quote=' + id + '&host=www.william-purnell.com';
+  const read = () => db.collection('opportunities').findOne({ _id: id });
+  const render = async () => (await handle(new Request(url))).text();
+  const post = async (fields, from = origin) => (await handle(new Request(url, {
+    method: 'POST', headers: { origin: from }, body: new URLSearchParams(fields),
+  }))).status;
+  const fields = {
+    action: 'revise', reviewed: 'yes', customer: 'Example', outcome: 'Search', target: 'May',
+    scope: '<script>test</script>', inputs: 'Sheets', exclusions: 'Images', acceptance: 'Demo',
+    response: 'One working day', setup: '2750.01', monthly: '350', hourly: '50', daily: '350',
+  };
+
+  expect(await render()).toContain('attendance confirmed');
+  await salesAction(db, 'owner', id, '11-0-0', 'attended');
+  const choose = async (offer) => saveResearch(db, 'owner', id, new URLSearchParams({
+    version: liveBrief(await read()).version, action: 'decide', offer, reason: 'Confirmed by client',
+  }));
+  expect(await choose('audit')).toBe(true);
+  expect(await render()).toContain('Audit pricing stays separate');
+  expect(await choose('detail')).toBe(true);
+  fields.revision = quoteContext(await read()).revision;
+  expect(await post(fields, 'https://example.com')).toBe(403);
+  expect(await post({ ...fields, monthly: '349.99' })).toBe(409);
+  expect(await post({ ...fields, tax: 'override' })).toBe(409);
+  expect(await post({ ...fields, setup: '2749.99' })).toBe(409);
+  expect(await Promise.all([post(fields), post(fields)]).then((codes) => codes.sort())).toEqual([303, 409]);
+
+  const { latest, revision } = quoteContext(await read());
+  expect(latest.terms).toMatchObject({ deposit: 137500, balance: 137501, monthly: 35000, invoiceDays: 14 });
+  expect(latest.terms.expires - latest.terms.preparedAt).toBe(14 * 86400000);
+  const html = await render();
+  expect(html).toContain('£1,375.01');
+  expect(html).toContain('No VAT charged');
+  expect(html).not.toContain('<script>');
+  const approval = { action: 'approve', hash: latest.hash, revision };
+  expect(await post({ ...approval, hash: 'other' })).toBe(409);
+  expect(await post(approval)).toBe(303);
+  expect(await post(approval)).toBe(409);
+  expect(await render()).toContain('Approved internally');
+
+  const approved = await read();
+  const signer = await db.collection('contacts').findOne({ _id: approved.contactId });
+  const template = '11111111-1234-4567-8901-123456789abc';
+  const envelope = draftEnvelope(approved, signer, template);
+  expect(envelope.status).toBe('created');
+  expect(envelope.templateRoles[0].tabs.textTabs).toContainEqual({
+    tabLabel: 'deposit', value: 'GBP 1375.00', locked: 'true',
+  });
+  expect(() => draftEnvelope(approved, { ...signer, _id: 'other' }, template)).toThrow();
+  expect(() => draftEnvelope(approved, signer, template, latest.terms.expires)).toThrow();
+
+  const edit = { ...fields, revision: quoteContext(await read()).revision, setup: '3100' };
+  expect(await post(edit)).toBe(303);
+  const updated = await read();
+  expect(updated.quote.approval).toBeNull();
+  expect(() => draftEnvelope(updated, signer, template)).toThrow();
+  expect(updated.quote.versions[0]).toEqual(latest);
+  expect(updated.quote.versions[1].terms.setup).toBe(310000);
+  expect(await post(approval)).toBe(409);
+  const current = quoteContext(updated);
+  await receive({ ...event, type: 'cancelled', revision: 2, start });
+  expect(await post({ ...approval, revision: current.revision, hash: current.latest.hash })).toBe(409);
+  expect(await db.collection('audit').countDocuments({ action: 'quote-approve' })).toBe(1);
+});
 
 async function discovery() {
   const start = Date.now() - 3600000;

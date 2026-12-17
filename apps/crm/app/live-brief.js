@@ -121,6 +121,9 @@ function render(row, person, path) {
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
     <div class="grid brief"><div>
     ${discoveryPanel(row)}
+    ${row._id.startsWith('booking:') ? `<section><h2>Implementation quote</h2>
+      <a href="/crm?quote=${escape(row._id)}">${row.quote ? 'Review quote history' : 'Prepare a quote'} →</a>
+      <p>Private drafts only. Nothing is sent to the client.</p></section>` : ''}
     <section><strong>${choice ? 'Reviewed' : 'Needs review'}</strong><h2>${offers[selected]}</h2>
     <p>${suggested === 'discovery' && !choice ? 'Based on the requested service. Confirm the problem before recommending this offer.' : escape(brief.recommendation.rationale)}</p>
     ${choice ? `<p>Owner decision · ${escape(choice.reason)}</p>` : ''}

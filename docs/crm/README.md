@@ -1,5 +1,7 @@
 # CRM delivery tracker
 
+**Phase 9 · 17 December 2026.** [Commercial workflow and provider setup](09-commercial.md) adds private implementation quote revisions and internal approval on real bookings. DocuSign payload preparation and a Stripe sandbox receipt endpoint are separate from real client actions. No contract dispatch, live payment or automatic onboarding. Backups remain deferred.
+
 **Phase 8 · 16 December 2026.** [Individual Fathom approval](08-meetings.md) starts in the brief after confirmed attendance. The dedicated key is a sensitive production variable in the private CRM only. No real recording approved or transcript tested. First live match and reviewed save remain manual. Backups deferred by owner.
 
 **Phase 7 · 16 December 2026.** [Sales workflow](07-pipeline.md) adds owner-confirmed attendance, follow-up tasks, internal draft approvals, manual replies and a daily due-review notification. No Gmail access or prospect email dispatch. Phase 6 deployed in `5f6bde8` with 203 passing tests. Verified the signed-out boundary, active schedules and public disclosure. Live provider delivery is still awaiting a genuine event.
@@ -30,7 +32,7 @@ Both Vercel projects promoted `855e4b6`. Verified the ten-call test survived rel
 | Sales | [6 · Lead intelligence](06-research.md) | Owner-entered research, qualification, pricing and pre-call reminders | Check the first live submission |
 | Sales | [7 · Pipeline](07-pipeline.md) | Owner actions and manual correspondence | Confirm attendance, copy approved drafts and log replies |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
-| Commercial | [9 · Agreements and Stripe](09-commercial.md) | Rehearsal a78eea2 | Verified signature and sandbox invoices |
+| Commercial | [9 · Agreements and Stripe](09-commercial.md) | Owner quote workflow | Verify DocuSign and Stripe before issue |
 | Delivery | [10 · Onboarding](10-onboarding.md) | Rehearsal 0bb48bb | Eligibility, managed passkeys and Drive |
 | Delivery | [11 · Implementation](11-delivery.md) | Rehearsal 358fdd7 | Real approval and deployment records |
 | Delivery | [12 · Handover](12-handover.md) | Rehearsal b1e3f90 | Payment mandates and provider events |

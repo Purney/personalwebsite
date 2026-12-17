@@ -1,0 +1,124 @@
+import { descriptions, amounts, quoteContext, saveQuote } from '../../../packages/crm/server/live-quotes.js';
+import { validSource } from '../../../packages/crm/server/live-research.js';
+import { priceGuide } from '../../../packages/crm/server/offers.js';
+import { offers } from '../../../packages/crm/server/research.js';
+import { boundedText } from '../../../packages/crm/server/recording-review.js';
+import { ownerPage } from './dashboard.js';
+import { escape, time } from './guidance.js';
+
+const styles = `
+.quote{max-width:54rem;overflow-wrap:anywhere}
+.quote section{background:#101829;border:1px solid #344462;border-radius:.7rem;padding:1.25rem;margin:1.25rem 0}
+.quote .fees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+.quote label,.quote dt{display:block;color:#c9d8f2;margin:.8rem 0 .3rem}
+.quote dd{margin:0;white-space:pre-line}
+.quote input:not([type=checkbox]),.quote textarea{width:100%;display:block;font:inherit;background:#050a17;
+border:1px solid #7386a9;color:inherit;padding:.7rem;margin-top:.35rem;border-radius:.4rem}
+.quote button{margin-top:1rem;background:#ffbf00;color:#050a17;font-weight:700;padding:.8rem}
+.quote small{display:block;margin-top:1rem}
+@media print{body,.quote section{background:white;color:black}header,.quote>form,.quote>a,.quote details,.quote button{display:none}
+.quote dt,.quote strong,.quote small{color:black}.quote dd{break-inside:avoid}}
+`;
+
+const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+
+function money(pence) {
+  return gbp.format(pence / 100);
+}
+
+function schedule({ terms: t, hash }) {
+  const items = { ...t, inputs: t.prerequisites };
+
+  return `<section><strong>Private draft · Version ${t.version}</strong>
+    <h2>${escape(offers[t.offer])} · ${escape(t.customer)}</h2>
+    <p>William Purnell Ltd · Prepared ${time(t.preparedAt)} UK · Valid until ${time(t.expires)} UK</p>
+    <div class="fees"><b>${money(t.setup)} build</b><b>${money(t.monthly)} per month</b></div>
+    <dl>${Object.entries(descriptions).map(([name, label]) =>
+      `<dt>${label}</dt><dd>${escape(items[name])}</dd>`).join('')}</dl>
+    <h3>Payment schedule</h3>
+    <p>${money(t.deposit)} after signature · ${money(t.balance)} before handover.
+    Payment due within ${t.invoiceDays} days of invoicing. ${escape(t.tax)}</p>
+    <p>${escape(t.serviceStart)} Build plus 12 months of service totals ${money(t.setup + 12 * t.monthly)}.</p>
+    <h3>Service and ownership</h3><p>${escape(t.support)} ${escape(t.overage)}
+    Extra work at ${money(t.hourly)} per hour or ${money(t.daily)} per day. One month’s notice to end service.</p>
+    <p>${escape(t.ownership)}</p><small>Version fingerprint · ${escape(hash)}</small></section>`;
+}
+
+function editor(row, person, { choice, latest, revision }) {
+  const detail = choice.offer === 'detail';
+  const guide = priceGuide(choice.offer, null, null);
+  const previous = latest?.terms.offer === choice.offer ? latest.terms : null;
+  const initial = {
+    customer: person.suppliedCompany || person.name,
+    outcome: detail ? 'Help authorised staff find relevant historic drawings using plain English.' : '',
+    scope: detail ? 'Index descriptions and drawing references from agreed issue sheets. Filter by client, project and date. Show the source PDF path and flag unverified locations. Test representative searches and hand over to staff.' : '',
+    inputs: detail ? 'Representative issue sheets, agreed archive range, PDF locations, access permissions and an IT contact.' : '',
+    exclusions: detail ? 'Drawing image analysis, other libraries and decisions about technical suitability.' : '',
+    setup: choice.pricing.fee, monthly: choice.pricing.monthly, hourly: 5000, daily: 35000,
+  };
+  const values = previous ? { ...previous, inputs: previous.prerequisites } : initial;
+  const notes = row.discovery?.notes;
+
+  return `<form method="post" autocomplete="off">
+    <input type="hidden" name="revision" value="${revision}">
+    <section><strong>${latest ? 'New revision' : 'New draft'}</strong><h2>${escape(guide.name)}</h2>
+    ${notes ? `<details><summary>Private discovery notes · excluded from quote</summary>
+      ${Object.values(notes).filter(Boolean).map((note) => `<p>${escape(note)}</p>`).join('')}</details>` : ''}
+    <p>Confirm each deliverable, archive limit, licence and dependency. Include only wording suitable for the client.</p>
+    ${Object.entries(descriptions).map(([name, label]) => `<label>${label}
+      <textarea name="${name}" required rows="${name === 'scope' ? 5 : 2}" maxlength="${name === 'customer' ? 160 : 1200}">${escape(values[name] || '')}</textarea></label>`).join('')}
+    </section><section><h2>Fees in GBP</h2><p>Suggested setup ${money(initial.setup)} · Minimum ${money(guide.minimum)} plus ${money(guide.monthly)} monthly.</p>
+    <div class="fees">${Object.entries(amounts).map(([name, label]) => `<label>${label}
+      <input name="${name}" required type="number" step="0.01" min="${({ setup: guide.minimum, monthly: guide.monthly }[name] || 1) / 100}"
+      max="9999999.99" value="${(values[name] / 100).toFixed(2)}"></label>`).join('')}</div>
+    <p>50% deposit · Balance before handover · No VAT · 14 days to accept and 14 days to pay.</p>
+    <label><input type="checkbox" name="reviewed" value="yes" required> I reviewed the discovery requirements and checked this scope and pricing.</label>
+    <button name="action" value="revise">${latest ? 'Save new version and reset approval' : 'Save private draft'}</button>
+    </section></form>`;
+}
+
+export async function quoteRoute(request, id, db, actor) {
+  const headers = { 'Cache-Control': 'private, no-store' };
+  const missing = () => new Response(null, { status: 404, headers });
+
+  if (!actor || !validSource(id) || !id.startsWith('booking:')) {
+    return missing();
+  }
+
+  if (request.method === 'POST') {
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+      return missing();
+    }
+
+    try {
+      await saveQuote(db, actor, id, new URLSearchParams(await boundedText(request.body, 96000)));
+    } catch {
+      return new Response('Quote unavailable or changed. Reopen the brief and check the latest version, required fields and minimum prices.', { status: 409, headers });
+    }
+
+    return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?quote=' + id } });
+  }
+
+  const row = await db.collection('opportunities').findOne({ _id: id });
+  const person = row && await db.collection('contacts').findOne({ _id: row.contactId });
+
+  if (!person) {
+    return missing();
+  }
+
+  const context = quoteContext(row);
+  const { latest, binding, revision, reason } = context;
+  const stale = latest && (latest.terms.binding !== binding || latest.terms.expires <= Date.now());
+  const approved = latest && row.quote.approval?.hash === latest.hash;
+  const history = row.quote?.versions.slice(0, -1).reverse() || [];
+
+  return ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← Call brief</a><h1>Implementation quote</h1>
+    <p>${escape(person.name)} · Internal review only. DocuSign and payment requests are disabled.</p>
+    ${latest ? schedule(latest) : ''}
+    ${reason ? `<p>${reason}</p>` : stale ? '<p>Expired or changed. Review and save a new version.</p>'
+      : approved ? `<p>Approved internally · ${time(row.quote.approval.at)} UK. Nothing has been sent.</p>`
+        : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
+          <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
+    ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
+    ${reason ? '' : editor(row, person, context)}</div>`, styles);
+}
