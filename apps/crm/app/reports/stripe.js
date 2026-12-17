@@ -5,7 +5,7 @@ import { ownerPage } from '../dashboard.js';
 import { escape } from '../guidance.js';
 
 const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
-const money = (pence) => currency.format(pence / 100);
+const money = (pence) => Number.isSafeInteger(pence) ? currency.format(pence / 100) : 'Amount unavailable';
 
 function stage(row) {
   if (!row.stage) {

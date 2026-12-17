@@ -66,3 +66,20 @@ it('handles reversals before settlement and cumulative refunds without double co
 
   expect(reconcileSandbox([plan], [dispute, paid]).rows[0].state).toBe('Dispute review');
 });
+
+it('keeps failed renewals in review even after a successful retry', () => {
+  const { deal, paid } = fixture();
+  const plan = { ...paymentPlan(deal, 'monthly'), providerHash: digest('sub_example') };
+  const renewal = {
+    ...paid, subscriptionHash: plan.providerHash, reference: plan.reference,
+    billingReason: 'subscription_cycle', amountPence: plan.amountPence,
+  };
+  const failure = { ...renewal, type: 'invoice.payment_failed', paidInFull: false };
+  expect(reconcileSandbox([plan], [renewal]).matchedPence).toBe(41000);
+
+  for (const events of [[failure], [renewal, failure], [failure, renewal]]) {
+    const result = reconcileSandbox([plan], events);
+    expect(result.rows[0].state).toBe('Renewal review');
+    expect(result.matchedPence).toBe(0);
+  }
+});

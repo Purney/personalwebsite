@@ -92,6 +92,8 @@ export function reconcileSandbox(bindings, receipts) {
       state = disputed ? 'Dispute review' : refunded ? 'Refund review' : 'Payment review';
     } else if (voided) {
       state = 'Void';
+    } else if (failure && evidence.subscriptionHash) {
+      state = 'Renewal review';
     } else if (paid.length) {
       state = matched ? 'Matched' : 'Unmatched payment';
     } else if (failure) {

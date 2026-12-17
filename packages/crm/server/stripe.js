@@ -36,9 +36,10 @@ export function sandboxStripe(key, request = fetch, db) {
       (bill.kind === 'deposit' || (settled(deal, 'deposit') && deal.finalAccepted)));
     const plan = paymentPlan(deal, bill.kind);
     const draft = await call('invoices', {
-      customer: deal.customer, collection_method: 'send_invoice', days_until_due: '14',
+      // Email-free sandbox customer. Keep collection disabled through finalisation.
+      customer: deal.customer, collection_method: 'charge_automatically',
       auto_advance: 'false', pending_invoice_items_behavior: 'exclude', 'metadata[crm_reference]': plan.reference,
-    }, bill.key + '-invoice');
+    }, bill.key + '-invoice-v2');
     check(/^in_\w+$/.test(draft.id) && draft.customer === deal.customer &&
       draft.metadata?.crm_reference === plan.reference);
 

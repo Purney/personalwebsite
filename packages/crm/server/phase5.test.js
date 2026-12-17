@@ -109,7 +109,13 @@ it('allows only approved sandbox invoices and gates the balance on the matched t
       return Response.json({ id: customer, livemode: false });
     }
 
+    if (url.endsWith('/invoices') || url.endsWith('/finalize')) {
+      expect(init.body.get('auto_advance')).toBe('false');
+    }
+
     if (url.endsWith('/invoices')) {
+      expect(init.body.get('collection_method')).toBe('charge_automatically');
+      expect(init.body.has('days_until_due')).toBe(false);
       reference = init.body.get('metadata[crm_reference]');
     }
 
@@ -141,6 +147,14 @@ it('allows only approved sandbox invoices and gates the balance on the matched t
     type: 'invoice.paid', paidInFull: true, paymentHash: digest('pi_one'), customerHash: digest(customer),
     reference, created: Math.ceil(Date.now() / 1000), received: new Date(),
   });
+  await db.collection('preferences').insertOne({
+    _id: 'sandbox-receipt:' + digest('legacy'), objectHash: digest('legacy'),
+    type: 'invoice.paid', received: new Date(),
+  });
+  const html = await (await handle(new Request(url))).text();
+  expect(html).toContain('Amount unavailable');
+  expect(html).not.toContain('NaN');
+
   await issueExample(db, 'owner', 'balance', env, transport);
   expect((await exerciseRecord(db)).balance).toBe(digest('in_balance'));
   expect(transport).toHaveBeenCalledTimes(7);
