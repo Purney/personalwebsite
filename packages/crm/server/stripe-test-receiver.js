@@ -3,6 +3,20 @@ import { boundedBytes } from './recording-review.js';
 
 const types = ['invoice.created', 'invoice.finalized', 'invoice.payment_failed', 'invoice.paid', 'invoice.voided'];
 const reversals = ['charge.refunded', 'charge.dispute.created', 'charge.dispute.closed'];
+const implementationPence = 137500;
+const servicePence = 35000;
+
+function subscriptionId(invoice) {
+  const id = invoice.parent?.subscription_details?.subscription ?? invoice.subscription;
+
+  if (typeof id !== 'string' || !/^sub_[a-zA-Z0-9]+$/.test(id) ||
+      (invoice.parent && invoice.parent.type !== 'subscription_details') ||
+      !['subscription_create', 'subscription_cycle'].includes(invoice.billing_reason)) {
+    return null;
+  }
+
+  return id;
+}
 
 async function readStripe(path, key, transport) {
   const response = await transport('https://api.stripe.com/v1/' + path, {
@@ -37,7 +51,7 @@ async function reversalReceipt(event, key, transport) {
   check(charge.object === 'charge' && charge.currency === 'gbp' && charge.paid === true &&
     charge.id === (refund ? item.id : item.charge) && current.amount <= charge.amount);
 
-  if (charge.amount !== 137500 || !/^pi_[a-zA-Z0-9]+$/.test(charge.payment_intent)) {
+  if (![implementationPence, servicePence].includes(charge.amount) || !/^pi_[a-zA-Z0-9]+$/.test(charge.payment_intent)) {
     return null;
   }
 
@@ -72,7 +86,7 @@ function verifiedPayment(invoice) {
   const payment = paid[0];
 
   return paid.length === 1 && payment.object === 'invoice_payment' && payment.livemode === false &&
-    payment.invoice === invoice.id && payment.currency === 'gbp' && payment.amount_paid === 137500 &&
+    payment.invoice === invoice.id && payment.currency === 'gbp' && payment.amount_paid === invoice.amount_due &&
     payment.payment?.type === 'payment_intent' && /^pi_[a-zA-Z0-9]+$/.test(payment.payment.payment_intent);
 }
 
@@ -101,7 +115,8 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
   const invoice = event.data?.object;
 
   if (types.includes(event.type) && (invoice?.object !== 'invoice' || invoice.livemode !== false ||
-      !/^in_[a-zA-Z0-9]+$/.test(invoice.id) || invoice.currency !== 'gbp' || invoice.amount_due !== 137500 ||
+      !/^in_[a-zA-Z0-9]+$/.test(invoice.id) || invoice.currency !== 'gbp' ||
+      (invoice.amount_due !== implementationPence && (invoice.amount_due !== servicePence || !subscriptionId(invoice))) ||
       !/^cus_[a-zA-Z0-9]+$/.test(invoice.customer))) {
     return reply(204);
   }
@@ -130,14 +145,22 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
     check(current.livemode === false && current.id === invoice.id && current.customer === invoice.customer &&
       current.amount_due === invoice.amount_due && current.currency === 'gbp');
 
-    const verified = event.type === 'invoice.paid' && invoice.status === 'paid' && invoice.amount_paid === 137500 &&
+    const subscription = invoice.amount_due === servicePence ? subscriptionId(invoice) : null;
+
+    if (subscription) {
+      check(subscriptionId(current) === subscription && current.billing_reason === invoice.billing_reason);
+    }
+
+    const verified = event.type === 'invoice.paid' && invoice.status === 'paid' && invoice.amount_paid === invoice.amount_due &&
       invoice.amount_remaining === 0 && !invoice.paid_out_of_band && current.status === 'paid' &&
-      current.amount_paid === 137500 && current.amount_remaining === 0 && !current.paid_out_of_band &&
+      current.amount_paid === current.amount_due && current.amount_remaining === 0 && !current.paid_out_of_band &&
       verifiedPayment(current);
     const payment = verified && current.payments.data.find((item) => item.status === 'paid');
 
     await receipts.updateOne(identity, { $setOnInsert: {
       received: new Date(), type: event.type, objectHash: digest(invoice.id),
+      amountPence: invoice.amount_due,
+      ...(subscription ? { subscriptionHash: digest(subscription), billingReason: invoice.billing_reason } : {}),
       ...(verified ? { paymentHash: digest(payment.payment.payment_intent) } : {}),
       paidInFull: verified,
     } }, { upsert: true });

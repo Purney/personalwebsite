@@ -186,6 +186,22 @@ it('checks signed sandbox invoices independently and never grants access or upda
   }
 
   expect(await db.collection('preferences').countDocuments({ paidInFull: true })).toBe(1);
+  const service = {
+    ...paid, amount_paid: 35000, amount_due: 35000, billing_reason: 'subscription_cycle',
+    parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_example' } },
+    payments: { has_more: false, data: [{ ...payment, amount_paid: 35000 }] },
+  };
+  const renewal = { ...data, id: 'evt_renewal', data: { object: service } };
+
+  expect(await post({ ...renewal, data: { object: { ...service, parent: null } } })).toBe(204);
+  transport.mockResolvedValueOnce(Response.json({ ...service, billing_reason: 'subscription_create' }));
+  expect(await post(renewal)).toBe(503);
+  transport.mockResolvedValueOnce(Response.json(service));
+  expect(await post(renewal)).toBe(204);
+  expect(await post(renewal)).toBe(204);
+  const renewals = await receipts.find({ subscriptionHash: digest('sub_example') }).toArray();
+  expect(renewals).toHaveLength(1);
+  expect(renewals[0]).toMatchObject({ billingReason: 'subscription_cycle', paidInFull: true, amountPence: 35000 });
   expect(await db.collection('opportunities').countDocuments()).toBe(0);
 });
 
