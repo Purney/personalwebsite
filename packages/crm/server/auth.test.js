@@ -268,6 +268,21 @@ it('maps two passkeys to distinct projects and revokes a removed test identity',
   const unverified = make({ ...second, email_verified: false }, cedar);
   expect((await unverified.auth.finish(await unverified.begin())).status).toBe(403);
 
+  for (const account of [{}, second]) {
+    for (const proof of [undefined, policy]) {
+      const setup = make({
+        ...account,
+        'https://www.william-purnell.com/portal/setup': 'password-only',
+        'https://www.william-purnell.com/portal/authentication': proof,
+      }, cedar);
+      const result = await setup.auth.finish(await setup.begin());
+      expect(result.status).toBe(403);
+      expect(result.headers.get('set-cookie')).not.toContain('__Host-portal-pilot-session=');
+    }
+  }
+
+  expect(await db.collection('sessions').countDocuments({ app: 'portal-pilot' })).toBe(2);
+
   await first.auth.logout(new Request(first.origin + '/portal/auth/logout', {
     method: 'POST', headers: { origin: first.origin, cookie: south.headers.get('cookie') },
   }));

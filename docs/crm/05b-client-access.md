@@ -4,6 +4,8 @@
 
 ### Protected hosted device test · 17 December 2026
 
+**Cedar Works preflight** — Auth0 recorded successful email verification and password change on the second test identity. No device credential was present at preflight. Tests confirmed both accounts reject setup-only evidence, including an ambiguous token containing both setup and passkey claims. Require a fresh passkey sign-in after device registration. Check Cedar Works remains visible after refresh, then sign out and verify Back and reload require authentication.
+
 **Independent portal** — Will confirmed North Quay Studio survived refresh. Sign out returned to the passkey page in Chrome. Back and refresh both kept the project closed. The EU directory now contains the approved second test identity. Verification and password setup messages reached the business inbox. The separate Cedar Works binding requires verified email and passkey proof. Removing `PORTAL_CEDAR_PIN` and redeploying disables that identity. Confirm Cedar Works appears without North Quay items and repeat logout before completing the two-account test.
 
 **Device test passed** — Will confirmed North Quay Studio appeared after the fresh passkey login on deployment 6250f60. The temporary fixture writer was revoked early in Atlas. This proves the private preview flow only. A separate client login, logout and a second controlled identity remain to be tested.
