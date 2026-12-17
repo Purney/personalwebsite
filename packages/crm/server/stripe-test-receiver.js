@@ -2,6 +2,63 @@ import { stripeEvent, check, digest } from './commercial.js';
 import { boundedBytes } from './recording-review.js';
 
 const types = ['invoice.created', 'invoice.finalized', 'invoice.payment_failed', 'invoice.paid', 'invoice.voided'];
+const reversals = ['charge.refunded', 'charge.dispute.created', 'charge.dispute.closed'];
+
+async function readStripe(path, key, transport) {
+  const response = await transport('https://api.stripe.com/v1/' + path, {
+    headers: { Authorization: 'Bearer ' + key }, redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+  });
+  check(response.ok);
+  const value = await response.json();
+  check(value.livemode === false);
+  return value;
+}
+
+async function reversalReceipt(event, key, transport) {
+  const item = event.data?.object;
+  const refund = event.type === 'charge.refunded';
+
+  if (item?.livemode !== false || item.currency !== 'gbp' ||
+      (refund ? item.object !== 'charge' || !/^ch_[a-zA-Z0-9]+$/.test(item.id)
+        : item.object !== 'dispute' || !/^dp_[a-zA-Z0-9]+$/.test(item.id))) {
+    return null;
+  }
+
+  const current = await readStripe((refund ? 'charges/' : 'disputes/') + item.id, key, transport);
+  check(current.id === item.id && current.object === item.object && current.currency === 'gbp' &&
+    current.amount === item.amount && Number.isSafeInteger(current.amount) && current.amount > 0);
+
+  if (!refund) {
+    check(current.charge === item.charge && /^ch_[a-zA-Z0-9]+$/.test(current.charge));
+  }
+
+  const charge = refund ? current : await readStripe('charges/' + current.charge, key, transport);
+  check(charge.object === 'charge' && charge.currency === 'gbp' && charge.paid === true &&
+    charge.id === (refund ? item.id : item.charge) && current.amount <= charge.amount);
+
+  if (charge.amount !== 137500 || !/^pi_[a-zA-Z0-9]+$/.test(charge.payment_intent)) {
+    return null;
+  }
+
+  check(!item.payment_intent || item.payment_intent === charge.payment_intent);
+  check(!current.payment_intent || current.payment_intent === charge.payment_intent);
+
+  if (refund) {
+    check(Number.isSafeInteger(item.amount_refunded) && item.amount_refunded > 0 &&
+      Number.isSafeInteger(current.amount_refunded) && current.amount_refunded >= item.amount_refunded &&
+      current.amount_refunded <= charge.amount);
+  } else {
+    check(typeof current.status === 'string' && /^[a-z_]{1,48}$/.test(current.status));
+  }
+
+  return {
+    received: new Date(), type: event.type, objectHash: digest(item.id), paymentHash: digest(charge.payment_intent),
+    reviewRequired: true, paidInFull: false,
+    ...(refund ? { refundedPence: current.amount_refunded, eventRefundedPence: item.amount_refunded }
+      : { disputedPence: current.amount, disputeStatus: current.status }),
+  };
+}
 
 // Only the single-payment sandbox scenario is supported. A manually marked invoice is insufficient.
 function verifiedPayment(invoice) {
@@ -35,15 +92,17 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
   try {
     const raw = await boundedBytes(request.body, 1000000);
     event = stripeEvent(raw, request.headers.get('stripe-signature'), secret, Date.now());
-    check(!event.account && !event.context && types.includes(event.type) && Number.isSafeInteger(event.created));
+    check(!event.account && !event.context && (types.includes(event.type) || reversals.includes(event.type)) &&
+      Number.isSafeInteger(event.created));
   } catch {
     return reply(400);
   }
 
   const invoice = event.data?.object;
 
-  if (invoice?.object !== 'invoice' || invoice.livemode !== false || !/^in_[a-zA-Z0-9]+$/.test(invoice.id) ||
-      invoice.currency !== 'gbp' || invoice.amount_due !== 137500 || !/^cus_[a-zA-Z0-9]+$/.test(invoice.customer)) {
+  if (types.includes(event.type) && (invoice?.object !== 'invoice' || invoice.livemode !== false ||
+      !/^in_[a-zA-Z0-9]+$/.test(invoice.id) || invoice.currency !== 'gbp' || invoice.amount_due !== 137500 ||
+      !/^cus_[a-zA-Z0-9]+$/.test(invoice.customer))) {
     return reply(204);
   }
 
@@ -56,22 +115,31 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
       return reply(204);
     }
 
+    if (reversals.includes(event.type)) {
+      const receipt = await reversalReceipt(event, key, transport);
+
+      if (receipt) {
+        await receipts.updateOne(identity, { $setOnInsert: receipt }, { upsert: true });
+      }
+
+      return reply(204);
+    }
+
     const expand = event.type === 'invoice.paid' ? '?expand%5B%5D=payments' : '';
-    const result = await transport('https://api.stripe.com/v1/invoices/' + invoice.id + expand, {
-      headers: { Authorization: 'Bearer ' + key }, redirect: 'error', cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-    });
-    check(result.ok);
-    const current = await result.json();
+    const current = await readStripe('invoices/' + invoice.id + expand, key, transport);
     check(current.livemode === false && current.id === invoice.id && current.customer === invoice.customer &&
       current.amount_due === invoice.amount_due && current.currency === 'gbp');
 
+    const verified = event.type === 'invoice.paid' && invoice.status === 'paid' && invoice.amount_paid === 137500 &&
+      invoice.amount_remaining === 0 && !invoice.paid_out_of_band && current.status === 'paid' &&
+      current.amount_paid === 137500 && current.amount_remaining === 0 && !current.paid_out_of_band &&
+      verifiedPayment(current);
+    const payment = verified && current.payments.data.find((item) => item.status === 'paid');
+
     await receipts.updateOne(identity, { $setOnInsert: {
       received: new Date(), type: event.type, objectHash: digest(invoice.id),
-      paidInFull: event.type === 'invoice.paid' && invoice.status === 'paid' && invoice.amount_paid === 137500 &&
-        invoice.amount_remaining === 0 && !invoice.paid_out_of_band && current.status === 'paid' &&
-        current.amount_paid === 137500 && current.amount_remaining === 0 && !current.paid_out_of_band &&
-        verifiedPayment(current),
+      ...(verified ? { paymentHash: digest(payment.payment.payment_intent) } : {}),
+      paidInFull: verified,
     } }, { upsert: true });
 
     return reply(204);

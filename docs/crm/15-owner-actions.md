@@ -10,7 +10,7 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 2 · Payments
 
-**17 December 2026** — The newer fictional £1,375 deposit was finalised without sending email in William Purnell CRM sandbox. Atlas recorded one creation and one finalisation, both unpaid. The older draft remains separate. Resume the [remaining dashboard checks](09-commercial.md#phase-15--sandbox-verification) from the open invoice. Confirm its latest state before attempting payment.
+**17 December 2026** — Stripe declined the £1,375 test payment and accepted the retry. The paid delivery and manual replay both returned 204 and Atlas retained one paid receipt. Stripe then confirmed a partial £1 refund and a £1,374 refund of the remainder. These predate the reversal listener. The historical paid receipt is not entitlement evidence. No live charge, receipt email or client invitation. Test disputes, voiding, recurring billing and the remaining balance separately.
 
 - [x] Authorise only Customers and Invoices write in the dedicated Stripe sandbox. No live access granted.
 - [ ] Review a fictional deposit, balance and monthly collection in the sandbox when available. Confirm how failed payments, refunds and disputes should affect service. No automated suspension is assumed.
@@ -19,7 +19,7 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 3 · Client identity and files
 
-**Recommendation** — Review the [Auth0 pilot](05b-client-access.md#phase-15--proposed-auth0-pilot) before creating an account. The signed claim and portal routes are prepared locally. No provider has been authorised.
+**EU pilot** — The US development tenant was deleted with owner confirmation. The replacement EU development app uses the exact www callback and logout URLs. The database has public sign-ups disabled. Verify the [login rule](05b-client-access.md), invitation provisioning, recovery and two isolated identities before opening access. Keep the existing hosting setup.
 
 - [x] Use william-purnell.com/portal. The bare domain redirects to www and the path currently returns 404. No DNS change needed for the address check. Do not invite clients yet.
 - [ ] Choose a managed identity provider supporting work email, passkeys and verified recovery. Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.

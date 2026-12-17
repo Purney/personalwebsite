@@ -134,6 +134,41 @@ it('checks signed sandbox invoices independently and never grants access or upda
   expect(await db.collection('preferences').countDocuments({ paidInFull: true })).toBe(1);
   expect(transport.mock.calls.at(-1)[0]).toContain('expand%5B%5D=payments');
 
+  const charge = {
+    object: 'charge', id: 'ch_example', payment_intent: 'pi_test', paid: true,
+    amount: 137500, amount_refunded: 100, currency: 'gbp', livemode: false,
+  };
+  const refund = { ...data, type: 'charge.refunded', id: 'evt_refund', data: { object: charge } };
+  const receipts = db.collection('preferences');
+
+  for (const invalid of [{ livemode: true }, { amount_refunded: 0 }, { payment_intent: 'pi_other' }]) {
+    transport.mockResolvedValueOnce(Response.json({ ...charge, ...invalid }));
+    expect(await post(refund)).toBe(503);
+  }
+
+  transport.mockResolvedValueOnce(Response.json({ ...charge, amount_refunded: 137500 }));
+  expect(await post(refund)).toBe(204);
+  expect(await post(refund)).toBe(204);
+  expect(await receipts.countDocuments({ type: 'charge.refunded' })).toBe(1);
+  expect(await receipts.findOne({ type: 'charge.refunded' })).toMatchObject({
+    eventRefundedPence: 100, refundedPence: 137500, reviewRequired: true, paidInFull: false,
+    paymentHash: digest('pi_test'),
+  });
+
+  for (const [phase, status] of [['created', 'needs_response'], ['closed', 'won']]) {
+    const object = {
+      id: 'dp_example', charge: charge.id, amount: 5000, currency: 'gbp', object: 'dispute', status, livemode: false,
+    };
+    const message = { ...data, id: 'evt_' + phase + '_dispute', type: 'charge.dispute.' + phase, data: { object } };
+    transport.mockResolvedValueOnce(Response.json(object)).mockResolvedValueOnce(Response.json(charge));
+    expect(await post(message)).toBe(204);
+    expect(await receipts.findOne({ type: message.type })).toMatchObject({
+      paymentHash: digest('pi_test'), disputeStatus: status, disputedPence: 5000, reviewRequired: true, paidInFull: false,
+    });
+  }
+
+  expect(await receipts.countDocuments({ paymentHash: digest('pi_test') })).toBe(4);
+
   for (const [i, override] of [
     { paid_out_of_band: true }, { payments: undefined }, { payments: { ...paid.payments, has_more: true } },
     ...[{ invoice: 'in_other' }, { livemode: true }, { amount_paid: 1 }, { payment: { type: 'payment_record' } }]
