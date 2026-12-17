@@ -155,9 +155,9 @@ it('checks signed sandbox invoices independently and never grants access or upda
     paymentHash: digest('pi_test'),
   });
 
-  for (const [phase, status] of [['created', 'needs_response'], ['closed', 'won']]) {
+  for (const [phase, status, id] of [['created', 'needs_response', 'du_example'], ['closed', 'lost', 'dp_example']]) {
     const object = {
-      id: 'dp_example', charge: charge.id, amount: 5000, currency: 'gbp', object: 'dispute', status, livemode: false,
+      id, charge: charge.id, amount: 5000, currency: 'gbp', object: 'dispute', status, livemode: false,
     };
     const message = { ...data, id: 'evt_' + phase + '_dispute', type: 'charge.dispute.' + phase, data: { object } };
     transport.mockResolvedValueOnce(Response.json(object)).mockResolvedValueOnce(Response.json(charge));

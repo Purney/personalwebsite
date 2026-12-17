@@ -21,7 +21,7 @@ async function reversalReceipt(event, key, transport) {
 
   if (item?.livemode !== false || item.currency !== 'gbp' ||
       (refund ? item.object !== 'charge' || !/^ch_[a-zA-Z0-9]+$/.test(item.id)
-        : item.object !== 'dispute' || !/^dp_[a-zA-Z0-9]+$/.test(item.id))) {
+        : item.object !== 'dispute' || !/^d[up]_[a-zA-Z0-9]+$/.test(item.id))) {
     return null;
   }
 
