@@ -7,7 +7,7 @@ import { validId } from './portal-access.js';
 function screen(app, status, message, action) {
   const title = app === 'crm' ? 'Owner workspace' : 'Client portal';
   const button = action === 'logout' ? 'Sign out' : app === 'portal' ? 'Continue with a passkey' : 'Sign in';
-  const prefix = app === 'crm' ? '/crm' : '';
+  const prefix = app === 'crm' ? '/crm' : '/portal';
   const form = action ? `<form method="post" action="${prefix}/auth/${action}"><button>${button}</button></form>` : '';
 
   return new Response(`<!doctype html>
@@ -42,10 +42,15 @@ export function privateRoutes(app, env = process.env) {
   return async function handle(request) {
     const url = new URL(request.url);
     const origin = url.origin;
-    const pathname = app === 'crm' ? url.pathname.replace(/^\/crm(?=\/|$)/, '') || '/' : url.pathname;
+    const pathname = app === 'crm' ? url.pathname.replace(/^\/crm(?=\/|$)/, '') || '/'
+      : url.pathname.replace(/^\/portal(?=\/|$)/, '') || '/';
     const expected = env[app.toUpperCase() + '_OIDC_ORIGIN'];
 
     try {
+      if (app === 'portal' && !/^\/portal(?:\/|$)/.test(url.pathname)) {
+        return screen(app, 404, 'This page is unavailable.');
+      }
+
       if (!expected) {
         return screen(app, 503, 'Sign-in is not configured yet.');
       }
@@ -76,7 +81,7 @@ export function privateRoutes(app, env = process.env) {
               tlsAllowInvalidHostnames: false, maxPoolSize: 3 }).db(env.PORTAL_READ_DB);
             if (!id) {
               const agreements = await auth.agreements(request, published);
-              const links = agreements.map((value, i) => `<p><a style="color:#ffbf00" href="/?agreement=${value}">Open agreement ${i + 1}</a></p>`);
+              const links = agreements.map((value, i) => `<p><a style="color:#ffbf00" href="/portal?agreement=${value}">Open agreement ${i + 1}</a></p>`);
               return screen(app, 200, links.join('') || 'No active agreements.', 'logout');
             }
 
@@ -105,7 +110,7 @@ export function privateRoutes(app, env = process.env) {
 
         if (response.ok) {
           const headers = new Headers(response.headers);
-          headers.set('Location', app === 'crm' ? origin + '/crm' : origin + '/');
+          headers.set('Location', app === 'crm' ? origin + '/crm' : origin + '/portal');
 
           return new Response(null, { status: 303, headers });
         }

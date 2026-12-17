@@ -74,6 +74,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const audience = config.clientMetadata().client_id;
   const googleOwner = owner && issuer === 'https://accounts.google.com';
   const requiredAcr = owner ? ownerAcr : portalAcr;
+  const auth0Passkey = !owner && requiredAcr === 'auth0-passkey-v1';
 
   if (
     (!owner && app !== 'portal') ||
@@ -95,7 +96,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const identities = db.collection('identities');
   const loginCookie = '__Host-' + app + '-login';
   const sessionCookie = '__Host-' + app + '-session';
-  const base = googleOwner ? origin + '/crm' : origin;
+  const base = googleOwner ? origin + '/crm' : owner ? origin : origin + '/portal';
   const callback = base + '/auth/callback';
 
   function sameOriginPost(request) {
@@ -138,8 +139,9 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       state,
       nonce,
-      ...(owner ? { max_age: '300' } : {}),
-      ...(!googleOwner ? { acr_values: requiredAcr } : {}),
+      max_age: '300',
+      ...(!googleOwner && !auth0Passkey ? { acr_values: requiredAcr } : {}),
+      ...(auth0Passkey ? { prompt: 'login' } : {}),
       ...(googleOwner ? {
         hd: 'william-purnell.com',
         prompt: 'select_account',
@@ -215,7 +217,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         expectedState: attempt.state,
         expectedNonce: attempt.nonce,
         pkceCodeVerifier: attempt.verifier,
-        ...(owner ? { maxAge: 300 } : {}),
+        maxAge: 300,
       });
 
       claims = tokens.claims();
@@ -227,7 +229,9 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       return denied('exchange');
     }
 
-    if (!claims || claims.aud !== audience || (!googleOwner && claims.acr !== requiredAcr)) {
+    const evidence = auth0Passkey ? claims?.['https://www.william-purnell.com/portal/authentication'] : claims?.acr;
+
+    if (!claims || claims.aud !== audience || (!googleOwner && evidence !== requiredAcr)) {
       return respond(403, null, [clear]);
     }
 
@@ -254,7 +258,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     if (!owner) {
-      if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.email) {
+      const now = Math.floor(Date.now() / 1000);
+
+      if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.email ||
+          !Number.isSafeInteger(claims.auth_time) || claims.auth_time < now - 300 || claims.auth_time > now + 30) {
         return respond(403, null, [clear]);
       }
 
@@ -297,7 +304,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       expiresAt: new Date(now + sessionLifetime),
     });
 
-    return respond(303, googleOwner ? base : origin + '/', [clear, cookie(sessionCookie, token, sessionLifetime / 1000)]);
+    return respond(303, base === origin ? origin + '/' : base, [clear, cookie(sessionCookie, token, sessionLifetime / 1000)]);
   }
 
   async function resolve(request) {

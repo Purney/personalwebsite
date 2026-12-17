@@ -10,12 +10,16 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 2 · Payments
 
+**Next** — Sign in to Stripe in Chrome and select the William Purnell CRM sandbox. Leave credentials and codes in Stripe. The [remaining dashboard checks](09-commercial.md#phase-15--sandbox-verification) use fictional invoices only.
+
 - [x] Authorise only Customers and Invoices write in the dedicated Stripe sandbox. No live access granted.
 - [ ] Review a fictional deposit, balance and monthly collection in the sandbox when available. Confirm how failed payments, refunds and disputes should affect service. No automated suspension is assumed.
 - [ ] Before switching on real payments, complete any Stripe business verification, confirm the payout account privately and review the no-VAT wording. Decide whether to authorise a separate live connection and its precise permissions. Never paste keys here.
 - [ ] For each client, approve the invoice recipient and request separately. Verify the signed version and deposit before inviting anyone. Confirm final payment and the client’s recurring payment authorisation before handover.
 
 ## 3 · Client identity and files
+
+**Recommendation** — Review the [Auth0 pilot](05b-client-access.md#phase-15--proposed-auth0-pilot) before creating an account. The signed claim and portal routes are prepared locally. No provider has been authorised.
 
 - [x] Use william-purnell.com/portal. The bare domain redirects to www and the path currently returns 404. No DNS change needed for the address check. Do not invite clients yet.
 - [ ] Choose a managed identity provider supporting work email, passkeys and verified recovery. Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.

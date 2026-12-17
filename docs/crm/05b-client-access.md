@@ -1,5 +1,13 @@
 # Client access · Phase 5B
 
+## Phase 15 · Proposed Auth0 pilot
+
+No account has been created. Use a dedicated test tenant and a regular web application with invitation-only enrolment. Keep owner Google sign-in separate. Use a controlled HTTPS test origin and two fictional companies. For the eventual www deployment, the exact callback is https://www.william-purnell.com/portal/auth/callback and the return page is https://www.william-purnell.com/portal. Never allow wildcard callbacks. Keep the website rewrite off pending the pilot.
+
+Set the portal-only OIDC issuer, endpoints, origin, client ID and secret in private deployment settings. Select PORTAL_OIDC_PASSKEY_ACR = auth0-passkey-v1 only for this policy. Require fresh interactive login, a verified email and a signed auth_time within five minutes. Use an [Auth0 Post Login Action](https://support.auth0.com/center/s/article/detecting-passkey-usage-in-auth0-post-login-actions) scoped to the pilot client. Only after a new passkey authentication in the current transaction, [set the ID token claim](https://support.auth0.com/center/s/article/Set-ID-token-claims-using-actions) https://www.william-purnell.com/portal/authentication to auth0-passkey-v1. Never derive it from editable profile data, a previous session or a generic MFA result.
+
+Test password fallback, email reset followed by new passkey registration, lost devices and stale SSO. If an email reset can replace a passkey without independent approval, keep access closed. Verify the trusted invitation worker, revocation, two-company isolation and logout before publishing. Current automated checks sign simulated tokens locally. No real tenant or device enrolment has been tested.
+
 Will chose a work email, passkey and verified recovery. No Google account is required. The planned client address is https://william-purnell.com/portal. The bare domain redirects to www. The path returned 404 on 17 December 2026. Keep it closed until the private portal service, passkey origin, recovery and shared-origin isolation have been tested. The owner site at /crm remains restricted to Will.
 
 ## Client experience

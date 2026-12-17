@@ -61,7 +61,7 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem) {
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr) {
   const origin = 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
@@ -116,7 +116,7 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
     app, db, config, origin,
     ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
     ownerAcr: google ? 'google-mfa' : ownerAcr,
-    portalAcr: ownerAcr, redeem,
+    portalAcr, redeem,
   });
 
   async function begin(invite) {
@@ -389,7 +389,7 @@ it('requires a configured passkey policy before offering portal sign-in', async 
     PORTAL_OIDC_CLIENT_ID: 'portal',
     PORTAL_OIDC_CLIENT_SECRET: 'synthetic',
   };
-  const request = new Request(origin);
+  const request = new Request(origin + '/portal');
 
   expect((await privateRoutes('portal', env)(request)).status).toBe(503);
 
@@ -397,7 +397,12 @@ it('requires a configured passkey policy before offering portal sign-in', async 
   const page = await ready(request);
 
   expect(page.status).toBe(200);
-  expect(await page.text()).toContain('Continue with a passkey');
+  const html = await page.text();
+  expect(html).toContain('Continue with a passkey');
+  expect(html).toContain('action="/portal/auth/start"');
+  expect((await ready(new Request(origin + '/auth/start'))).status).toBe(404);
+  expect((await ready(new Request(origin + '/portal-other'))).status).toBe(404);
+  expect((await ready(new Request('https://other.example/portal'))).status).toBe(403);
 });
 
 it('refuses environment mixups and duplicate migration credentials', () => {
@@ -469,7 +474,7 @@ async function invitationFixture() {
   return {
     grants,
     issue: (req = request) => issue(req, grantId),
-    visitor: (changes = {}) => provider('portal', { sub: 'client', ...changes }, false, false, redeem),
+    visitor: (changes = {}, policy) => provider('portal', { sub: 'client', ...changes }, false, false, redeem, policy),
   };
 }
 
@@ -484,6 +489,25 @@ it('requires a signed-in owner and payment before issuing a recipient-bound invi
   expect((await grants.findOne()).invite).toBeUndefined();
 });
 
+it('requires the signed portal-specific passkey claim for the Auth0 policy', async () => {
+  const { issue, visitor } = await invitationFixture();
+  const { token } = await issue();
+  const policy = 'auth0-passkey-v1';
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+
+  for (const value of [undefined, 'recovery', true]) {
+    const guest = visitor({ acr: policy, [claim]: value }, policy);
+    expect((await guest.auth.finish(await guest.begin(token))).status).toBe(403);
+  }
+
+  const guest = visitor({ [claim]: policy }, policy);
+  const callback = await guest.begin(token);
+  expect(new URL(callback.url).pathname).toBe('/portal/auth/callback');
+  const response = await guest.auth.finish(callback);
+  expect(response.status).toBe(303);
+  expect(response.headers.get('location')).toBe(guest.origin + '/portal');
+});
+
 it('requires verified work email and passkey evidence before activating or resuming access', async () => {
   const { issue, visitor, grants } = await invitationFixture();
   const { token, recipient } = await issue();
@@ -491,7 +515,8 @@ it('requires verified work email and passkey evidence before activating or resum
   expect(recipient).toBe(email);
   expect(JSON.stringify(await grants.findOne())).not.toContain(token);
 
-  for (const change of [{ email: 'wrong@example.com' }, { email_verified: false }, { acr: 'password' }]) {
+  for (const change of [{ email: 'wrong@example.com' }, { email_verified: false }, { acr: 'password' },
+    { auth_time: undefined }, { auth_time: 1 }, { auth_time: 9999999999 }]) {
     const guest = visitor(change);
 
     expect((await guest.auth.finish(await guest.begin(token))).status).toBe(403);
