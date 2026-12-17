@@ -27,7 +27,7 @@ export function quoteContext(row) {
 
   if (row.status !== 'confirmed' || row.review || row.salesHold || row.sales?.optedOut || row.sales?.attendance !== 'attended' ||
       !['attended', 'qualified', 'proposed'].includes(row.sales.stage) ||
-      ['client', 'unsuccessful'].includes(row.outcome) || deal?.signature) {
+      ['client', 'unsuccessful'].includes(row.outcome) || deal?.signature || row.project) {
     reason = 'Quotes require an open, verified booking with attendance confirmed.';
   } else if (!choice || choice.pricing?.version !== pricingVersion || !['detail', 'general'].includes(choice.offer)) {
     reason = 'Record a current implementation offer decision in the brief. Audit pricing stays separate.';

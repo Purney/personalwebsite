@@ -1,5 +1,7 @@
 # 10 · Client onboarding
 
+**Owner workflow** — In the call brief for a won client with an approved quote, open Client project. Check the signed version and deposit externally before starting. Review, reject or waive each input, then confirm access and acceptance criteria. The checklist never grants account or Drive access. Portal activation and automatic settlement remain separate work.
+
 ## Implementation checkpoint · fictional workspace
 
 Scoped lint and 14 tests passed for the fictional workflow, published portal overview and access gates. Drive folder and download functions require an injected restricted token and trusted file map. No real files or invitations were created. Managed identity, membership provisioning and delivery remain disconnected.

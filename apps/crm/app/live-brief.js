@@ -121,6 +121,8 @@ function render(row, person, path) {
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
     <div class="grid brief"><div>
     ${discoveryPanel(row)}
+    ${row.quote?.approval && row.outcome === 'client' ? `<section><h2>Client project</h2>
+      <a href="/crm?project=${escape(row._id)}">Open project →</a></section>` : ''}
     ${row._id.startsWith('booking:') ? `<section><h2>Implementation quote</h2>
       <a href="/crm?quote=${escape(row._id)}">${row.quote ? 'Review quote history' : 'Prepare a quote'} →</a>
       <p>Private drafts only. Nothing is sent to the client.</p></section>` : ''}
