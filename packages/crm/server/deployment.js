@@ -3,7 +3,7 @@ import { createAuth } from './auth.js';
 
 // Call once per private deployment with an isolated auth database.
 // Never derive the relying party, issuer or endpoints from a browser request.
-export function deploymentAuth(app, db, env = process.env) {
+export function deploymentAuth(app, db, env = process.env, probe) {
   if (app !== 'crm' && app !== 'portal') {
     throw new Error('Unknown private application');
   }
@@ -31,6 +31,7 @@ export function deploymentAuth(app, db, env = process.env) {
     app,
     db,
     config,
+    probe,
     origin: required('ORIGIN'),
     ownerSubject: app === 'crm' ? required('OWNER_SUBJECT') : undefined,
     ownerAcr: app === 'crm' ? required('OWNER_ACR') : undefined,

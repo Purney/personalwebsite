@@ -61,7 +61,7 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr) {
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe) {
   const origin = 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
@@ -116,7 +116,7 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
     app, db, config, origin,
     ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
     ownerAcr: google ? 'google-mfa' : ownerAcr,
-    portalAcr, redeem,
+    portalAcr, redeem, probe,
   });
 
   async function begin(invite) {
@@ -149,6 +149,32 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
 
   return { auth, begin, login, origin, config, capture: (query) => { params = query; } };
 }
+
+it('binds a one-time passkey check to the owner session without creating any portal session', async () => {
+  const policy = 'auth0-passkey-v1';
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+  const pin = createHash('sha256').update([issuer, 'will', email].join('\n')).digest('hex');
+  const make = (overrides = {}, binding = '1'.repeat(64)) =>
+    provider('portal', { [claim]: policy, ...overrides }, false, false, undefined, policy, { pin, binding });
+  const pilot = make();
+  const callback = await pilot.begin();
+
+  expect(new URL(callback.url).pathname).toBe('/crm/auth/passkey');
+  expect((await make({}, '2'.repeat(64)).auth.finish(callback)).status).toBe(403);
+  const result = await pilot.auth.finish(callback);
+  expect(result.status).toBe(204);
+  expect(result.headers.get('set-cookie')).toContain('__Host-portal-probe=;');
+  expect((await pilot.auth.finish(callback)).status).toBe(403);
+
+  for (const overrides of [{ sub: 'other' }, { email: 'other@example.com' }, { [claim]: undefined }]) {
+    const wrong = make(overrides);
+    expect((await wrong.auth.finish(await wrong.begin())).status).toBe(403);
+  }
+
+  expect(await db.collection('sessions').countDocuments()).toBe(0);
+  const route = ownerRoutes({ resolveOwner: async () => null }, () => { throw new Error('Unexpected records'); });
+  expect((await route(new Request('https://www.william-purnell.com/crm/auth/passkey'))).status).toBe(404);
+});
 
 it('keeps the hosted check separate and requires signed Google MFA before showing success', async () => {
   const origin = 'https://www.william-purnell.com';

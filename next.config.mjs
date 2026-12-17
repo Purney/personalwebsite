@@ -6,7 +6,7 @@ const nextConfig = {
 
     return [
       { source: '/crm', has: host, destination: crm + '/' },
-      ...['start', 'callback', 'logout'].map((action) => ({
+      ...['start', 'callback', 'logout', 'passkey'].map((action) => ({
         source: '/crm/auth/' + action,
         has: host,
         destination: crm + '/auth/' + action,

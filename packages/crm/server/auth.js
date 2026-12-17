@@ -67,7 +67,7 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, probe }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
@@ -75,6 +75,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const googleOwner = owner && issuer === 'https://accounts.google.com';
   const requiredAcr = owner ? ownerAcr : portalAcr;
   const auth0Passkey = !owner && requiredAcr === 'auth0-passkey-v1';
+
+  if (probe && (!auth0Passkey || redeem || !/^[a-f0-9]{64}$/.test(probe.pin) ||
+      !/^[a-f0-9]{64}$/.test(probe.binding))) {
+    throw new Error('Invalid passkey test');
+  }
 
   if (
     (!owner && app !== 'portal') ||
@@ -94,10 +99,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const attempts = db.collection('login_attempts');
   const sessions = db.collection('sessions');
   const identities = db.collection('identities');
-  const loginCookie = '__Host-' + app + '-login';
+  const loginCookie = probe ? '__Host-portal-probe' : '__Host-' + app + '-login';
   const sessionCookie = '__Host-' + app + '-session';
   const base = googleOwner ? origin + '/crm' : owner ? origin : origin + '/portal';
-  const callback = base + '/auth/callback';
+  const callback = probe ? origin + '/crm/auth/passkey' : base + '/auth/callback';
+  const challengeContext = { ...context, probe: probe?.binding ?? null };
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
@@ -150,7 +156,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     });
 
     await attempts.insertOne({
-      ...context,
+      ...challengeContext,
       _id: digest(token),
       invite,
       verifier,
@@ -200,7 +206,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     const attempt = await attempts.findOneAndDelete({
-      ...context,
+      ...challengeContext,
       _id: id,
       state: url.searchParams.get('state'),
       expiresAt: { $gt: new Date() },
@@ -263,6 +269,14 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.email ||
           !Number.isSafeInteger(claims.auth_time) || claims.auth_time < now - 300 || claims.auth_time > now + 30) {
         return respond(403, null, [clear]);
+      }
+
+      // A probe can attest to one identity only. Never enter the session or invitation paths.
+      if (probe) {
+        const matches = typeof claims.sub === 'string' &&
+          digest([issuer, claims.sub, claims.email].join('\n')) === probe.pin;
+
+        return respond(matches ? 204 : 403, null, [clear]);
       }
 
       if (attempt.invite) {
@@ -344,6 +358,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     return respond(204, null, [cookie(sessionCookie, '', 0)]);
+  }
+
+  if (probe) {
+    return { start, finish };
   }
 
   if (owner) {

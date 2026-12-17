@@ -80,11 +80,22 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return result.ok ? back(new Headers(result.headers)) : result;
     }
 
-    if (path !== '/' || (!post && request.method !== 'GET')) {
+    const passkey = path === '/auth/passkey';
+
+    if ((!passkey && path !== '/') || (!post && request.method !== 'GET')) {
       return new Response(null, { status: 404, headers: privateHeaders });
     }
 
     const actor = await auth.resolveOwner(canonical);
+
+    if (passkey) {
+      if (!actor || rehearsal) {
+        return new Response(null, { status: 404, headers: privateHeaders });
+      }
+
+      const { passkeyTest } = await import('./passkey-test.js');
+      return passkeyTest(canonical);
+    }
 
     if (!actor) {
       const hint = url.searchParams.get('signin');
