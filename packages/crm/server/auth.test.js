@@ -227,12 +227,15 @@ it('keeps the hosted check separate and requires signed Google MFA before showin
   }
 });
 
-it('requests the Google chooser and rejects stale or missing MFA with safe retry hints', async () => {
+it('requests the Google chooser and rejects stale tokens or missing MFA with safe retry hints', async () => {
   const claims = { hd: 'william-purnell.com', email: 'hello@william-purnell.com', amr: ['mfa'] };
   const now = Math.floor(Date.now() / 1000);
 
   for (const [change, reason] of [
-    [{ auth_time: now - 700 }, 'age'],
+    [{ auth_time: now - 700, iat: now - 600 }, 'age'],
+    [{ auth_time: now - 700, iat: now - 120 }, 'age'],
+    [{ auth_time: 0 }, 'signals'],
+    [{ auth_time: now - 700, amr: ['pwd'] }, 'mfa'],
     [{ auth_time: now + 60 }, 'age'],
     [{ amr: ['pwd'] }, 'mfa'],
     [{ amr: undefined }, 'signals'],
@@ -243,7 +246,7 @@ it('requests the Google chooser and rejects stale or missing MFA with safe retry
     const params = new URL(start.headers.get('location')).searchParams;
 
     expect(params.get('prompt')).toBe('select_account');
-    expect(params.get('max_age')).toBe('300');
+    expect(params.has('max_age')).toBe(false);
 
     const result = await auth.finish(await begin());
     expect(result.status).toBe(403);
@@ -269,7 +272,7 @@ it('removes callback parameters from the address bar on rejection without reflec
   expect(result.headers.get('location')).toBe(home + '?signin=age');
   expect(result.headers.get('referrer-policy')).toBe('no-referrer');
   expect(result.headers.get('set-cookie')).toContain('Max-Age=0');
-  expect(await (await handle(new Request(home + '?signin=age'))).text()).toContain('five-minute window');
+  expect(await (await handle(new Request(home + '?signin=age'))).text()).toContain('Start again in this tab');
   expect(await (await handle(new Request(home + '?signin=untrusted'))).text()).not.toContain('untrusted');
 });
 
@@ -293,9 +296,13 @@ it('requires the pinned Workspace account, domain and signed MFA evidence', asyn
     expect((await auth.finish(await begin())).status).toBe(403);
   }
 
-  const { auth, login } = provider('crm', claims, false, true);
+  for (const age of [0, 700, 7 * 86400]) {
+    const { auth, login } = provider('crm', {
+      ...claims, auth_time: Math.floor(Date.now() / 1000) - age,
+    }, false, true);
 
-  expect(await auth.resolveOwner(await login())).toBe(identityId);
+    expect(await auth.resolveOwner(await login())).toBe(identityId);
+  }
 });
 
 it('verifies the owner, stores only a token digest and revokes access on logout', async () => {

@@ -1,10 +1,12 @@
 # Phase 5B · Private sign-in runbook
 
-## Live owner access · 15 December 2026
+## Live owner access · 17 December 2026
 
-Will reached the owner dashboard in Incognito. The hosted flow requests Google's [account chooser](https://developers.google.com/identity/openid-connect/openid-connect). Selecting a saved account may reuse an older session. The CRM still requires [signed MFA evidence and an authentication time](https://developers.google.com/identity/siwg/security-bundle) within five minutes. For a fresh sign-in, open a new Chrome Guest profile, go directly to [the CRM](https://www.william-purnell.com/crm) and complete two-step verification. Never share callback addresses, codes, cookies or tokens. A rejected callback redirects to a fixed retry hint on the CRM home page. Only the visible message is needed for troubleshooting.
+Use [the owner workspace](https://www.william-purnell.com/crm) in a normal browser. Select the pinned Workspace account. Google must attest to MFA in the signed token and provide a valid authentication time. A password-only result, missing MFA, unverified email, wrong domain or different subject fails closed. If MFA evidence is missing, sign out of that Google account and complete a two-step login.
 
-Owner enrolment succeeded in Incognito and the fingerprint was pinned. The isolated check described below is historical. The production dashboard now uses database-backed sessions and the approved owner identity. A previous enrolment cookie cannot start a dashboard session. Sign in again with fresh Google MFA and confirm the empty dashboard, then sign out and verify that reloading requires login. See [release evidence](05-operations.md).
+Google's [security bundle](https://developers.google.com/identity/siwg/security-bundle) reports the last Google sign-in and does not support forced reauthentication. Accept a previously authenticated Google session regardless of age only when a newly issued token proves MFA for the pinned owner. The challenge expires after five minutes. The token must match the state-bound nonce and audience, be at most five minutes old and be issued within the challenge window allowing 30 seconds of clock skew. The login still uses PKCE and one-time state. A person using an unlocked browser with that Google session could re-enter the CRM without a second prompt. Lock the device and sign out of Google on shared devices.
+
+The hosted owner workspace uses database sessions with 20 minutes idle and eight hours absolute. The historical enrolment check and the separate client passkey flow retain their original five-minute authentication checks.
 
 ## Historical owner sign-in check
 
@@ -39,6 +41,6 @@ Will chose [the existing website hostname](https://www.william-purnell.com/crm) 
 
 ## Current policy and tests
 
-The [OpenID client](https://github.com/panva/openid-client) validates the code exchange and signed ID token. The application requests only openid and requires a single matching audience. Login transactions expire in five minutes. Owner sign-in requests authentication within five minutes and requires the configured context. Opaque host-only cookies carry random tokens. MongoDB stores their digests. Sessions have a proposed 20-minute idle and eight-hour absolute limit, enforced during use independently of database cleanup. See [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+The [OpenID client](https://github.com/panva/openid-client) validates the code exchange and signed ID token. The application requests only openid and requires a single matching audience. Login transactions expire in five minutes. The live Workspace policy above applies to Google owner sessions. Other providers require recent authentication. Opaque host-only cookies carry random tokens. MongoDB stores their digests. Sessions have a proposed 20-minute idle and eight-hour absolute limit, enforced during use independently of database cleanup. See [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
 Run `npm test -- packages/crm` for local checks. Test keys, provider responses and identities are synthetic. No identity provider account or Vercel secret is needed.

@@ -13,8 +13,8 @@ const signInHelp = {
   exchange: 'Google could not complete the sign-in exchange. Start a new sign-in here. Do not reload an old callback.',
   account: 'Choose the registered Google Workspace owner account.',
   signals: 'Google did not provide the required verification details. Check the Google client’s session age and authentication method settings.',
-  age: 'The Google sign-in was outside the five-minute window. Open a new Guest profile, visit this page and sign in with two steps.',
-  mfa: 'Google did not confirm two-step verification for this sign-in. In a new Guest profile, choose your password and complete a separate Google prompt.',
+  age: 'The Google sign-in response expired or its timing could not be verified. Start again in this tab.',
+  mfa: 'Google did not confirm two-step verification. Sign out of the owner account at Google, then sign back in with two steps.',
 };
 
 let records;
@@ -101,7 +101,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       const hint = url.searchParams.get('signin');
       const message = Object.hasOwn(signInHelp, hint)
         ? signInHelp[hint]
-        : 'Sign in with the owner account. Google must confirm two-step verification within the last five minutes.';
+        : 'Choose your Google Workspace owner account. Google must confirm two-step verification.';
 
       return screen('crm', post ? 403 : 200, message, 'start');
     }

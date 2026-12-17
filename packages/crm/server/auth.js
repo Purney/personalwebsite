@@ -145,7 +145,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       state,
       nonce,
-      max_age: '300',
+      ...(!googleOwner ? { max_age: '300' } : {}),
       ...(!googleOwner && !auth0Passkey ? { acr_values: requiredAcr } : {}),
       ...(auth0Passkey ? { prompt: 'login' } : {}),
       ...(googleOwner ? {
@@ -162,6 +162,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       verifier,
       state,
       nonce,
+      startedAt: new Date(),
       expiresAt: new Date(Date.now() + 5 * minute),
     });
 
@@ -223,15 +224,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         expectedState: attempt.state,
         expectedNonce: attempt.nonce,
         pkceCodeVerifier: attempt.verifier,
-        maxAge: 300,
+        ...(googleOwner ? { idTokenExpected: true } : { maxAge: 300 }),
       });
 
       claims = tokens.claims();
-    } catch (error) {
-      if (googleOwner && error?.cause?.cause?.claim === 'auth_time') {
-        return denied(error.code === 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED' ? 'age' : 'signals');
-      }
-
+    } catch {
       return denied('exchange');
     }
 
@@ -248,13 +245,17 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         return denied('account');
       }
 
-      if (!Array.isArray(claims.amr) || !Number.isSafeInteger(claims.auth_time)) {
+      if (!Array.isArray(claims.amr) || !Number.isSafeInteger(claims.auth_time) ||
+          claims.auth_time <= 0 || !Number.isSafeInteger(claims.iat)) {
         return denied('signals');
       }
 
+      // Google can reuse an MFA session. Require a fresh token for this specific challenge.
       const now = Math.floor(Date.now() / 1000);
+      const started = Math.floor(attempt.startedAt?.getTime() / 1000);
 
-      if (claims.auth_time < now - 300 || claims.auth_time > now + 30) {
+      if (!Number.isFinite(started) || claims.iat < Math.max(started - 30, now - 300) ||
+          claims.iat > now + 30 || claims.auth_time > Math.min(now, claims.iat) + 30) {
         return denied('age');
       }
 
