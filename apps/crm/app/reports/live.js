@@ -104,7 +104,8 @@ export async function businessReport(db, now = Date.now()) {
     <aside><h2>Service forecast</h2><p>${money(recurring)} per month from recorded handovers · ${ended} ended</p>
     <p>${minutes} included minutes remaining across active cycles.</p>
     <p>${money(costs)} recorded project costs to date.</p>
-    <p>Cash, outstanding invoices and paid conversion are unavailable until live Stripe reconciliation.</p></aside></div>
+    <p>Cash, outstanding invoices and paid conversion are unavailable until live Stripe reconciliation.</p>
+    <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></aside></div>
     <h2>Bookings by CRM intake month</h2><p>Includes cancellations. Each recorded stage counts once per booking.
     ${enquiries} separate enquiries excluded.</p>${breakdown.join('') || '<p>No synced bookings yet.</p>'}`);
 }

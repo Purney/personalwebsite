@@ -6,6 +6,14 @@ const reversals = ['charge.refunded', 'charge.dispute.created', 'charge.dispute.
 const implementationPence = 137500;
 const servicePence = 35000;
 
+function referenceFor(invoice) {
+  const value = subscriptionId(invoice)
+    ? invoice.parent?.subscription_details?.metadata?.crm_reference
+    : invoice.metadata?.crm_reference;
+
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : null;
+}
+
 function subscriptionId(invoice) {
   const id = invoice.parent?.subscription_details?.subscription ?? invoice.subscription;
 
@@ -51,7 +59,7 @@ async function reversalReceipt(event, key, transport) {
   check(charge.object === 'charge' && charge.currency === 'gbp' && charge.paid === true &&
     charge.id === (refund ? item.id : item.charge) && current.amount <= charge.amount);
 
-  if (![implementationPence, servicePence].includes(charge.amount) || !/^pi_[a-zA-Z0-9]+$/.test(charge.payment_intent)) {
+  if (!Number.isSafeInteger(charge.amount) || charge.amount <= 0 || !/^pi_[a-zA-Z0-9]+$/.test(charge.payment_intent)) {
     return null;
   }
 
@@ -116,7 +124,9 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
 
   if (types.includes(event.type) && (invoice?.object !== 'invoice' || invoice.livemode !== false ||
       !/^in_[a-zA-Z0-9]+$/.test(invoice.id) || invoice.currency !== 'gbp' ||
-      (invoice.amount_due !== implementationPence && (invoice.amount_due !== servicePence || !subscriptionId(invoice))) ||
+      !Number.isSafeInteger(invoice.amount_due) || invoice.amount_due <= 0 ||
+      (!referenceFor(invoice) && invoice.amount_due !== implementationPence &&
+        (invoice.amount_due !== servicePence || !subscriptionId(invoice))) ||
       !/^cus_[a-zA-Z0-9]+$/.test(invoice.customer))) {
     return reply(204);
   }
@@ -145,7 +155,9 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
     check(current.livemode === false && current.id === invoice.id && current.customer === invoice.customer &&
       current.amount_due === invoice.amount_due && current.currency === 'gbp');
 
-    const subscription = invoice.amount_due === servicePence ? subscriptionId(invoice) : null;
+    const subscription = subscriptionId(invoice);
+    const reference = referenceFor(invoice);
+    check(subscriptionId(current) === subscription && referenceFor(current) === reference);
 
     if (subscription) {
       check(subscriptionId(current) === subscription && current.billing_reason === invoice.billing_reason);
@@ -159,7 +171,7 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
 
     await receipts.updateOne(identity, { $setOnInsert: {
       received: new Date(), type: event.type, objectHash: digest(invoice.id),
-      amountPence: invoice.amount_due,
+      amountPence: invoice.amount_due, customerHash: digest(invoice.customer), created: event.created, reference,
       ...(subscription ? { subscriptionHash: digest(subscription), billingReason: invoice.billing_reason } : {}),
       ...(verified ? { paymentHash: digest(payment.payment.payment_intent) } : {}),
       paidInFull: verified,

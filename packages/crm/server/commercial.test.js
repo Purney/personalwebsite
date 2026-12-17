@@ -50,9 +50,12 @@ it('finalises only an isolated draft invoice with stable request keys', async ()
   bill.status = 'open';
   bill.paid = 0;
   const keys = [];
+  let reference;
   const api = sandboxStripe('sk_test_fixture', async (_, init) => {
+    reference ??= init.body.get('metadata[crm_reference]');
     keys.push(init.headers['Idempotency-Key']);
-    return Response.json({ id: 'in_test', livemode: false, amount_due: bill.amount, customer: deal.customer,
+    return Response.json({ id: 'in_test', livemode: false, metadata: { crm_reference: reference },
+      amount_due: bill.amount, customer: deal.customer,
       currency: 'gbp', hosted_invoice_url: 'https://invoice.stripe.com/example' });
   });
   await api.hostedInvoice(deal, bill);

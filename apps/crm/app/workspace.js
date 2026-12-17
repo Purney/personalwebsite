@@ -118,6 +118,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       }
 
       if (query.has('report')) {
+        if (query.get('report') === 'stripe-sandbox') {
+          const { stripeReview } = await import('./reports/stripe.js');
+          return stripeReview(request, connect(), actor);
+        }
+
         if (post || query.get('report') !== 'overview') {
           return new Response(null, { status: 404, headers: privateHeaders });
         }

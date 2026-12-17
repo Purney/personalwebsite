@@ -1,5 +1,20 @@
 # 9 · Agreements and Stripe
 
+## Sandbox reconciliation · 17 December 2026
+
+Open **Business overview → Review Stripe sandbox payments** after deploying the CRM changes. The report uses signed sandbox receipts only. It never counts test money as revenue, changes a live project or grants portal access.
+
+1. An authenticated owner can approve one fictional £1,375 deposit invoice. This creates a test customer without an email, excludes pending items and disables automatic advancement. No real quote, payment method or customer is submitted. The customer is named **CRM reconciliation test**.
+2. In the dedicated sandbox, pay that invoice with a Stripe test method. A manual paid marker is insufficient. Refresh the report after delivery. Confirm the matching deposit unlocks the balance action.
+3. Separately confirm fictional acceptance and approve the £1,375 balance. Verify another invoice reference with the same agreement. Pay with a test method and confirm a total of £2,750. Replay delivery and confirm the total stays unchanged.
+4. Refund the test balance and verify it moves to review. The remaining matched total should be £1,375. Any partial refund or dispute also excludes the whole affected payment pending review. This is a test matching total, not a cash ledger.
+
+The exercise has a single database record and fixed stages. Refresh before retrying an interrupted request. Retries reuse operation keys for up to 23 hours after stage approval. After that, inspect the existing Stripe objects before any manual recovery. Do not delete approval records to retry. The report refuses to calculate a partial total above 5,000 evidence records.
+
+The trusted adapter records hashed customer, agreement, signed version, stage, provider object and exact pence. A new invoice must carry the same opaque reference as the server binding. Subscription invoices must carry the matching subscription metadata snapshot. Delivery order does not matter. Unlinked historical receipts cannot be promoted to matched by amount. No existing test payments were migrated.
+
+**Remaining before real billing** — Verify the hosted exercise and a bound renewal. Implement dedicated live-mode credentials, provider and recipient checks, payment-request approvals on genuine signed quotes, production receipt processing, subscription changes, cancellations and an audited review outcome. Confirm the owner’s reversals policy before automating any service decision. Keep the test receiver separate.
+
 ## Phase 15 · Sandbox verification
 
 Signed local fixtures exercise all five event types, retries, partial amounts, wrong customer, stale and forged signatures, wrong mode and duplicate receipts. A £1,375 paid event must also match one paid, test-mode GBP [Invoice Payment](https://docs.stripe.com/api/invoice-payment/object) backed by a PaymentIntent on the retrieved invoice. Missing, incomplete or off-platform evidence cannot set the full-payment flag. This is a historical sandbox observation only. It never authorises portal access.

@@ -19,6 +19,10 @@ import { dailyReviews, salesAction, salesView } from './live-sales';
 import { saveResearch, liveBrief } from './live-research';
 import { quoteContext } from './live-quotes';
 import { sandboxReceipt } from './stripe-test-receiver';
+import { sandboxStripe } from './stripe';
+import { bindPayment, paymentPlan, sandboxReport } from './stripe-reconciliation';
+import { activeJourney } from './journey-fixture';
+import { exerciseRecord, issueExample } from './stripe-exercise';
 
 const secret = 'x'.repeat(40);
 const origin = 'https://www.william-purnell.com';
@@ -84,6 +88,155 @@ it('protects real project writes and counts one owner project across simultaneou
   const report = await handle(new Request(origin + '/crm?report=overview'));
   expect(await report.text()).toContain('&lt;Test&gt;');
   expect((await handle(new Request(url + '&report=overview'))).status).toBe(404);
+});
+
+it('allows only approved sandbox invoices and gates the balance on the matched test deposit', async () => {
+  const url = origin + '/crm?report=stripe-sandbox';
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const post = (body, from = origin) => handle(new Request(url, {
+    method: 'POST', headers: { origin: from }, body: new URLSearchParams(body),
+  }));
+  const env = { VERCEL_ENV: 'production', CRM_STRIPE_SANDBOX_KEY: 'rk_test_fixture',
+    CRM_STRIPE_SANDBOX_WEBHOOK: 'whsec_' + 'x'.repeat(32) };
+  const form = { stage: 'deposit', approve: 'yes' };
+  const customer = 'cus_one';
+  let reference;
+  const transport = vi.fn(async (url, init) => {
+    expect(init.body.has('email')).toBe(false);
+    expect(init.headers['Idempotency-Key']).toBeTruthy();
+
+    if (url.endsWith('/customers')) {
+      return Response.json({ id: customer, livemode: false });
+    }
+
+    if (url.endsWith('/invoices')) {
+      reference = init.body.get('metadata[crm_reference]');
+    }
+
+    return Response.json({
+      livemode: false, metadata: { crm_reference: reference }, amount_due: 137500, customer,
+      id: 'in_' + init.headers['Idempotency-Key'].split('-')[1], currency: 'gbp',
+      hosted_invoice_url: 'https://invoice.stripe.com/example',
+    });
+  });
+  vi.stubGlobal('fetch', transport);
+  vi.stubEnv('CRM_STRIPE_SANDBOX_KEY', 'rk_live_invalid');
+  vi.stubEnv('CRM_STRIPE_SANDBOX_WEBHOOK', env.CRM_STRIPE_SANDBOX_WEBHOOK);
+  expect((await post(form)).status).toBe(409);
+  vi.stubEnv('CRM_STRIPE_SANDBOX_KEY', env.CRM_STRIPE_SANDBOX_KEY);
+  expect((await post(form, 'https://other.example')).status).toBe(403);
+  expect((await post({ ...form, email: 'guest@example.com' })).status).toBe(400);
+  expect((await post({ stage: 'deposit' })).status).toBe(400);
+  expect((await post({ ...form, stage: 'balance' })).status).toBe(409);
+  expect(transport).not.toHaveBeenCalled();
+  expect((await post(form)).status).toBe(303);
+  expect((await post(form)).status).toBe(409);
+  expect((await post({ ...form, stage: 'balance' })).status).toBe(409);
+  expect(transport).toHaveBeenCalledTimes(4);
+  const run = await exerciseRecord(db);
+  expect(run.depositApproval.actor).toBe('owner');
+  expect(run.deposit).toBe(digest('in_deposit'));
+  await db.collection('preferences').insertOne({
+    _id: 'sandbox-receipt:' + digest('evt_one'), objectHash: run.deposit, amountPence: 137500,
+    type: 'invoice.paid', paidInFull: true, paymentHash: digest('pi_one'), customerHash: digest(customer),
+    reference, created: Math.ceil(Date.now() / 1000), received: new Date(),
+  });
+  await issueExample(db, 'owner', 'balance', env, transport);
+  expect((await exerciseRecord(db)).balance).toBe(digest('in_balance'));
+  expect(transport).toHaveBeenCalledTimes(7);
+});
+
+it('matches equal sandbox payments to signed stages and keeps evidence out of real revenue', async () => {
+  const { row: { deal } } = activeJourney();
+  deal.customer = 'cus_fixture';
+  const key = 'rk_test_fixture';
+  const webhook = 'whsec_' + 'x'.repeat(32);
+  const env = { VERCEL_ENV: 'production', CRM_STRIPE_SANDBOX_KEY: key, CRM_STRIPE_SANDBOX_WEBHOOK: webhook };
+  const stamp = Math.floor(Date.now() / 1000);
+  let serial = 0;
+
+  async function deliver(type, object, current = object) {
+    const raw = JSON.stringify({
+      id: 'evt_' + ++serial, type, livemode: false, created: Math.ceil(deal.signature.at / 1000), data: { object },
+    });
+    const mac = createHmac('sha256', webhook).update(stamp + '.' + raw).digest('hex');
+    const request = new Request(origin, {
+      method: 'POST', body: raw, headers: { 'stripe-signature': 't=' + stamp + ',v1=' + mac },
+    });
+    const response = await sandboxReceipt(request, () => db, env, async () => Response.json(current));
+    return response.status;
+  }
+
+  function paid(id, amount, reference) {
+    return {
+      id, object: 'invoice', livemode: false, currency: 'gbp', customer: deal.customer,
+      status: 'paid', amount_due: amount, amount_paid: amount, amount_remaining: 0, metadata: { crm_reference: reference },
+      payments: { has_more: false, data: [{
+        invoice: id, status: 'paid', object: 'invoice_payment', amount_paid: amount, currency: 'gbp',
+        livemode: false, payment: { type: 'payment_intent', payment_intent: 'pi_' + id.slice(3) },
+      }] },
+    };
+  }
+
+  for (const bill of deal.invoices.slice(0, 2)) {
+    bill.status = 'open';
+    bill.paid = 0;
+    const id = 'in_' + bill.kind;
+    const plan = paymentPlan(deal, bill.kind);
+    const item = paid(id, bill.amount, plan.reference);
+    const api = sandboxStripe(key, async (url, options) => {
+      if (url.endsWith('/invoices')) {
+        expect(options.body.get('metadata[crm_reference]')).toBe(plan.reference);
+      }
+
+      return Response.json({ ...item, hosted_invoice_url: 'https://invoice.stripe.com/example' });
+    }, db);
+
+    await api.hostedInvoice(deal, bill);
+    await bindPayment(db, plan, id);
+    await expect(bindPayment(db, plan, 'in_replacement')).rejects.toThrow();
+    expect(await deliver('invoice.paid', item, { ...item, metadata: {} })).toBe(503);
+    expect(await deliver('invoice.paid', item)).toBe(204);
+    expect(await deliver('invoice.paid', item)).toBe(204);
+    bill.status = 'paid';
+    bill.paid = bill.amount;
+  }
+
+  const summary = await sandboxReport(db);
+  expect(summary.rows.map((row) => row.stage).sort()).toEqual(['balance', 'deposit']);
+  expect(summary.matchedPence).toBe(275000);
+  const refund = {
+    id: 'ch_deposit', object: 'charge', currency: 'gbp', amount: 137500, amount_refunded: 100,
+    payment_intent: 'pi_deposit', paid: true, livemode: false,
+  };
+  expect(await deliver('charge.refunded', refund)).toBe(204);
+  expect((await sandboxReport(db)).matchedPence).toBe(137500);
+
+  const monthly = paymentPlan(deal, 'monthly');
+  const subscription = 'sub_fixture';
+  const details = { subscription, metadata: { crm_reference: monthly.reference } };
+
+  for (const [id, reason] of [['in_start', 'subscription_create'], ['in_next', 'subscription_cycle']]) {
+    const item = { ...paid(id, 35000), billing_reason: reason,
+      parent: { type: 'subscription_details', subscription_details: details } };
+    expect(await deliver('invoice.paid', item)).toBe(204);
+  }
+
+  expect((await sandboxReport(db)).matchedPence).toBe(137500);
+  await bindPayment(db, monthly, subscription);
+  expect((await sandboxReport(db)).matchedPence).toBe(207500);
+  const path = origin + '/crm?report=stripe-sandbox';
+  const owner = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const report = await owner(new Request(path));
+  expect(report.headers.get('cache-control')).toContain('no-store');
+  const html = await report.text();
+  expect(html).toContain('£2,075.00 matched');
+  expect(html).toContain('Refund review');
+  expect(html).toContain('Monthly renewal');
+  expect(html).not.toContain(deal.customer);
+  const guest = ownerRoutes({ resolveOwner: async () => null }, () => db);
+  expect(await (await guest(new Request(path))).text()).not.toContain('Refund review');
+  expect(await db.collection('opportunities').countDocuments()).toBe(0);
 });
 
 it('checks signed sandbox invoices independently and never grants access or updates leads', async () => {
