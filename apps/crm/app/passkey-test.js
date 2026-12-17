@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { MongoClient } from 'mongodb';
+import { readPilot } from '../preview/portal-pilot.mjs';
+import { overviewStyles, portalOverview } from '../../portal/app/onboarding/overview.js';
 import { deploymentAuth } from '../../../packages/crm/server/deployment.js';
 import { databaseFor } from '../../../packages/crm/server/setup.js';
 import { ownerPage } from './dashboard.js';
@@ -9,6 +12,28 @@ const issuer = 'https://dev-vuyze785gwn4gtrj.eu.auth0.com/';
 const resultCookie = '__Host-portal-result';
 const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 let database;
+let published;
+
+async function preview(env, pin) {
+  if (env.PORTAL_READ_DB !== 'portal_published_production' ||
+      !env.PORTAL_READ_URI?.startsWith('mongodb+srv://portal_published_reader:')) {
+    throw new Error('Pilot reader unavailable');
+  }
+
+  published ??= new MongoClient(env.PORTAL_READ_URI, { tls: true, maxPoolSize: 2, serverSelectionTimeoutMS: 5000 });
+  const options = published.options;
+
+  if (options.srvHost !== 'bookings.ndxbjqn.mongodb.net' || options.tls !== true ||
+      options.tlsInsecure || options.tlsAllowInvalidCertificates || options.tlsAllowInvalidHostnames) {
+    throw new Error('Unexpected pilot connection');
+  }
+
+  const overview = await readPilot(published.db(env.PORTAL_READ_DB), pin);
+
+  return `<p>Private preview · Fictional client · Read only</p><h1>North Quay Studio</h1>
+    <p>Technical Document Search</p>${portalOverview(overview)}
+    <p>Passkey verified. Refreshing this page will close the preview.</p>`;
+}
 
 function hash(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -74,13 +99,23 @@ export async function passkeyTest(request) {
   const result = receipt && await attempts.findOneAndDelete({
     _id: hash(receipt), binding, expiresAt: { $gt: new Date() },
   });
-  const message = result?.passed ? 'Passkey verified for the approved test identity.'
-    : result ? 'Passkey verification failed. Choose Continue with a passkey on the next screen and select the saved test account.'
-      : 'On the next screen, choose Continue with a passkey. Confirm with your device when prompted. Leave the email field blank.';
-  const page = ownerPage(`<h1>Client passkey test</h1><p>${message}</p>
-    <p>This check creates no client session and opens no client records.</p>
-    <form method="post" action="${path}"><button>Test saved passkey</button></form>
-    <p><a href="/crm">Return to the CRM</a></p>`);
+  let content;
+
+  if (result?.passed === true) {
+    try {
+      content = await preview(env, pin);
+    } catch {
+      content = '<h1>Preview unavailable</h1><p>Passkey verified. The fictional workspace could not be loaded.</p>';
+    }
+  } else {
+    const message = result ? 'Passkey verification failed. Select the saved test account and try again.'
+      : 'On the next screen, choose Continue with a passkey. Leave the email field blank.';
+    content = `<h1>Client workspace preview</h1><p>${message}</p>
+      <p>This one-time preview uses fictional data and creates no client session.</p>
+      <form method="post" action="${path}"><button>Test saved passkey</button></form>`;
+  }
+
+  const page = ownerPage(content + '<p><a href="/crm">Return to the CRM</a></p>', overviewStyles);
   page.headers.set('Referrer-Policy', 'no-referrer');
   page.headers.set('Content-Security-Policy', page.headers.get('Content-Security-Policy')
     .replace("form-action 'self'", "form-action 'self' " + new URL(issuer).origin));

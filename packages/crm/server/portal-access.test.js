@@ -4,6 +4,8 @@ import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createPortalReader } from './portal-access';
 import { createPortalIndexes } from './portal-indexes';
+import { portalOverview } from '../../../apps/portal/app/onboarding/overview';
+import { readPilot, seedPilot, verifyPilot } from '../../../apps/crm/preview/portal-pilot.mjs';
 
 const identityId = '1'.repeat(32);
 const companyId = '2'.repeat(32);
@@ -21,6 +23,29 @@ let client;
 let db;
 let memberships;
 let read;
+
+it('isolates two fictional projects and refuses an altered or revoked preview', async () => {
+  const pin = 'a'.repeat(64);
+  const pilot = client.db('pilot_test');
+  await seedPilot(pilot, pin);
+  await seedPilot(pilot, pin);
+  await verifyPilot(pilot, pin);
+  expect(await pilot.collection('portal_memberships').countDocuments()).toBe(0);
+  expect(await pilot.collection('pilot_portal_memberships').countDocuments()).toBe(2);
+  await expect(readPilot(pilot, 'b'.repeat(64))).rejects.toThrow();
+
+  const result = await readPilot(pilot, pin);
+  const docs = pilot.collection('pilot_portal_documents');
+  const original = await docs.findOne({ _id: result.documents[0].id });
+  await docs.updateOne({ _id: original._id }, { $set: { title: 'Unexpected' } });
+  await expect(readPilot(pilot, pin)).rejects.toThrow();
+  await docs.replaceOne({ _id: original._id }, original);
+  await pilot.collection('pilot_portal_memberships').updateOne(
+    { companyId: original.companyId }, { $set: { status: 'revoked' } }
+  );
+  await seedPilot(pilot, pin);
+  await expect(readPilot(pilot, pin)).rejects.toThrow();
+});
 
 beforeAll(async () => {
   server = await MongoMemoryServer.create();
@@ -84,6 +109,21 @@ it('rejects missing, unrelated and malformed identities and agreement IDs', asyn
     expect(await untrusted(agreementId)).toBeNull();
     expect(await read(value)).toBeNull();
   }
+});
+
+it('renders only published titles and omits all other panels during archive access', async () => {
+  const data = await read(agreementId);
+  const page = portalOverview(data);
+
+  for (const title of [document.title, ticket.title, input.title, milestone.title]) {
+    expect(page).toContain(title);
+  }
+
+  expect(page).not.toMatch(/Different client|Different project|Private|Internal|secret/);
+  const archive = portalOverview({ ...data, documentsOnly: true, documents: [{ title: '<img src=x> & notes' }] });
+  expect(archive).toContain('&lt;img src=x&gt; &amp; notes');
+  expect(archive).not.toMatch(/<img|Support history|Project milestones|Onboarding checklist/);
+  expect(portalOverview({ documentsOnly: true, documents: [] })).toContain('No documents have been shared yet.');
 });
 
 it.each([

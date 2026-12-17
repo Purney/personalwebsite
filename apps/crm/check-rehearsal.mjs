@@ -36,7 +36,7 @@ async function check() {
   }
 }
 
-if (process.env.PORTAL_INDEX_URI) {
+if (process.env.PORTAL_INDEX_URI || process.env.PORTAL_FIXTURE_URI) {
   try {
     const { provisionPortal } = await import('./check-portal.mjs');
     await provisionPortal(process.env);

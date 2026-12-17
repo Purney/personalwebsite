@@ -1,10 +1,10 @@
 import { databaseFor } from './setup.js';
 import { deploymentAuth } from './deployment.js';
 import { MongoClient } from 'mongodb';
-import { portalOverview } from '../../../apps/portal/app/onboarding/overview.js';
+import { overviewStyles, portalOverview } from '../../../apps/portal/app/onboarding/overview.js';
 import { validId } from './portal-access.js';
 
-function screen(app, status, message, action) {
+function screen(app, status, message, action, workspace = false) {
   const title = app === 'crm' ? 'Owner workspace' : 'Client portal';
   const button = action === 'logout' ? 'Sign out' : app === 'portal' ? 'Continue with a passkey' : 'Sign in';
   const prefix = app === 'crm' ? '/crm' : '/portal';
@@ -21,8 +21,9 @@ strong{color:#ffbf00;text-transform:uppercase;letter-spacing:.16em;font-size:.8r
 h1{font-size:clamp(2rem,7vw,2.8rem);line-height:1.15;letter-spacing:-.04em;margin:1rem 0}
 button{font:inherit;font-weight:700;color:#050a17;background:#ffbf00;border:none;border-radius:.35rem;padding:.75rem 2rem;margin-top:1rem;cursor:pointer}
 button:focus-visible{outline:3px solid white;outline-offset:5px}
+${workspace ? 'main{width:min(66rem,88vw)}' + overviewStyles : ''}
 </style></head><body><main><strong>William Purnell</strong>
-<h1>${title}</h1><p>${message}</p>${form}</main></body></html>`, {
+<h1>${title}</h1><div>${message}</div>${form}</main></body></html>`, {
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -86,7 +87,7 @@ export function privateRoutes(app, env = process.env) {
             }
 
             const data = await auth.readOverview(request, published, id);
-            return screen(app, data ? 200 : 403, data ? portalOverview(data) : 'Agreement unavailable.', 'logout');
+            return screen(app, data ? 200 : 403, data ? portalOverview(data) : 'Agreement unavailable.', 'logout', Boolean(data));
           }
 
           return screen(app, 200, 'You’re signed in. Your workspace is being prepared.', 'logout');
