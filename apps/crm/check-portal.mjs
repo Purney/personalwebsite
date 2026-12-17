@@ -1,5 +1,4 @@
 import { MongoClient } from 'mongodb';
-import { seedPilot, verifyPilot } from './preview/portal-pilot.mjs';
 import { createAuthIndexes } from '../../packages/crm/server/auth.js';
 import { createPortalIndexes } from '../../packages/crm/server/portal-indexes.js';
 import { deploymentAuth } from '../../packages/crm/server/deployment.js';
@@ -17,7 +16,7 @@ async function verifiedClient(uri, user, role, databases, action) {
   }
 
   try {
-    const { authInfo } = await client.db(databases[0]).command({ connectionStatus: 1 });
+    const { authInfo } = await client.db(auth).command({ connectionStatus: 1 });
     const users = authInfo.authenticatedUsers;
     const roles = authInfo.authenticatedUserRoles;
 
@@ -50,21 +49,9 @@ export async function provisionPortal(env) {
   });
   console.log('Portal runtime roles verified.');
 
-  if (env.PORTAL_INDEX_URI) {
-    await verifiedClient(env.PORTAL_INDEX_URI, 'portal_index_setup', 'readWrite', [auth, published], async (client) => {
-      await createAuthIndexes(client.db(auth));
-      await createPortalIndexes(client.db(published));
-    });
-    console.log('Portal indexes ready.');
-  }
-
-  if (env.PORTAL_FIXTURE_URI) {
-    await verifiedClient(env.PORTAL_FIXTURE_URI, 'portal_fixture_setup', 'readWrite', [published], async (client) => {
-      await seedPilot(client.db(published), env.PORTAL_TEST_PIN);
-    });
-    await verifiedClient(env.PORTAL_READ_URI, 'portal_published_reader', 'read', [published], async (client) => {
-      await verifyPilot(client.db(published), env.PORTAL_TEST_PIN);
-    });
-    console.log('Portal fictional workspace isolation verified.');
-  }
+  await verifiedClient(env.PORTAL_INDEX_URI, 'portal_index_setup', 'readWrite', [auth, published], async (client) => {
+    await createAuthIndexes(client.db(auth));
+    await createPortalIndexes(client.db(published));
+  });
+  console.log('Portal indexes ready.');
 }
