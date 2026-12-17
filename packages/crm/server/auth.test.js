@@ -213,8 +213,10 @@ it('restricts the independent test portal to a pinned passkey and ends access on
     pilotRequest(new Request(upstream + path, { headers: { cookie: value } }), auth, load, 'test');
   expect(await (await visit('', cookie.replace('portal-pilot', 'crm'))).text()).toContain('Continue with a passkey');
   expect((await visit('?agreement=' + agreementId)).status).toBe(404);
+  expect((await visit('?host=other.example')).status).toBe(404);
+  expect((await visit('?host=www.william-purnell.com&agreement=' + agreementId)).status).toBe(404);
   expect(reads).toBe(0);
-  const result = await visit();
+  const result = await visit('?host=www.william-purnell.com');
   expect(result.headers.get('cache-control')).toContain('no-store');
   expect(await result.text()).toContain('North Quay Studio');
   expect(await (await visit()).text()).toContain('North Quay Studio');

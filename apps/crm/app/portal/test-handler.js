@@ -27,6 +27,12 @@ export async function pilotRequest(request, client, load, clientId) {
     return page(403, 'Open the portal on the William Purnell website.');
   }
 
+  // Next forwards the matched host as a query parameter on the external rewrite.
+  // Discard only that exact marker. Never derive the origin from it.
+  if (url.searchParams.getAll('host').length === 1 && url.searchParams.get('host') === new URL(origin).host) {
+    url.searchParams.delete('host');
+  }
+
   const canonical = new Request(origin + url.pathname + url.search, {
     headers: request.headers, method: request.method,
   });
