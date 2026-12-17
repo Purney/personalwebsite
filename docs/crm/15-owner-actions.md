@@ -27,7 +27,8 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 - [ ] Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.
 - [x] Created **CRM Client Files** in the business Drive. Verified owner-only access. No customer files moved.
 - [ ] Create a separate restricted subfolder for each approved client. Check access before storing signed documents. Never share the parent. Dedicated app consent is only needed for future automation.
-- [ ] Test the approved Gmail account and the business hello inbox independently. Only the first is currently configured. The second still needs separate enrolment and approval before any email is sent. Check the intended milestone and file visibility, recovery and logout experience when the portal is ready. Approve the first invitation separately.
+- [x] Verify the first test passkey, refresh and logout. Back and refresh both showed the sign-in page.
+- [ ] Complete email verification and password setup for the business test account, then enrol its passkey. Verify Cedar Works isolation and logout. Check recovery before approving any real invitation.
 - [ ] Select the existing client and prospect to migrate, their exact records and agreed document locations. Confirm legacy prices, IP rights, dates and current payments individually. Do not upload client records into chat.
 
 ## 4 · Service and communication

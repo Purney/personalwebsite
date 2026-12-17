@@ -38,15 +38,18 @@ export async function pilotRequest(request, client, load, clientId) {
   });
 
   if (url.pathname === '/portal' && request.method === 'GET' && !url.search) {
-    if (!await client.signedIn(canonical)) {
+    const company = await client.projectFor(canonical);
+
+    if (company !== 'north' && company !== 'cedar') {
       return page(200, '<p>Test access only. Choose your saved passkey on the next screen and confirm on your device.</p>', 'start');
     }
 
     try {
-      const overview = await load();
+      const overview = await load(company);
+      const title = company === 'cedar' ? '<h2>Cedar Works</h2><p>Workflow Automation</p>'
+        : '<h2>North Quay Studio</h2><p>Technical Document Search</p>';
 
-      return page(200, '<p>Fictional project · Read only</p><h2>North Quay Studio</h2>' +
-        '<p>Technical Document Search</p>' + portalOverview(overview), 'logout', true);
+      return page(200, '<p>Fictional project · Read only</p>' + title + portalOverview(overview), 'logout', true);
     } catch {
       return page(403, 'This test project is unavailable.', 'logout');
     }
@@ -108,7 +111,7 @@ export async function portalPilot(request) {
   try {
     auth ??= deploymentAuth('portal', databaseFor('portal', env).db, env, undefined, pin);
 
-    return await pilotRequest(request, auth, () => pilotOverview(env, pin), env.PORTAL_OIDC_CLIENT_ID);
+    return await pilotRequest(request, auth, (company) => pilotOverview(env, pin, company), env.PORTAL_OIDC_CLIENT_ID);
   } catch {
     return page(503, 'Sign-in is temporarily unavailable. Please try again later.');
   }

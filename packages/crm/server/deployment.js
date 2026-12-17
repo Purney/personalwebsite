@@ -33,6 +33,7 @@ export function deploymentAuth(app, db, env = process.env, probe, pilotPin) {
     config,
     probe,
     pilotPin,
+    cedarPin: pilotPin === undefined ? undefined : env.PORTAL_CEDAR_PIN,
     origin: required('ORIGIN'),
     ownerSubject: app === 'crm' ? required('OWNER_SUBJECT') : undefined,
     ownerAcr: app === 'crm' ? required('OWNER_ACR') : undefined,

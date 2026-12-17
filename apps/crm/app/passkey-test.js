@@ -14,7 +14,7 @@ const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-r
 let database;
 let published;
 
-export async function pilotOverview(env, pin) {
+export async function pilotOverview(env, pin, company = 'north') {
   if (env.PORTAL_READ_DB !== 'portal_published_production' ||
       !env.PORTAL_READ_URI?.startsWith('mongodb+srv://portal_published_reader:')) {
     throw new Error('Pilot reader unavailable');
@@ -28,7 +28,7 @@ export async function pilotOverview(env, pin) {
     throw new Error('Unexpected pilot connection');
   }
 
-  return readPilot(published.db(env.PORTAL_READ_DB), pin);
+  return readPilot(published.db(env.PORTAL_READ_DB), pin, company);
 }
 
 async function preview(env, pin) {

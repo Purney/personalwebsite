@@ -67,7 +67,7 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, probe, pilotPin }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, probe, pilotPin, cedarPin }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
@@ -76,6 +76,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const requiredAcr = owner ? ownerAcr : portalAcr;
   const auth0Passkey = !owner && requiredAcr === 'auth0-passkey-v1';
   const pilot = pilotPin !== undefined;
+
+  if (cedarPin !== undefined && (!pilot || typeof cedarPin !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(cedarPin) || cedarPin === pilotPin)) {
+    throw new Error('Invalid second test identity');
+  }
 
   if (pilot && (!auth0Passkey || probe || redeem || typeof pilotPin !== 'string' || !/^[a-f0-9]{64}$/.test(pilotPin))) {
     throw new Error('Invalid portal pilot');
@@ -110,7 +115,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const base = googleOwner ? origin + '/crm' : owner ? origin : origin + '/portal';
   const callback = probe ? origin + '/crm/auth/passkey' : base + '/auth/callback';
   const pilotSubject = pilot ? digest('portal-pilot:' + pilotPin) : null;
-  const challengeContext = { ...context, probe: probe?.binding ?? pilotSubject };
+  const cedarSubject = cedarPin ? digest('portal-cedar:' + pilotPin + ':' + cedarPin) : null;
+  const challengeContext = { ...context, probe: probe?.binding ?? cedarSubject ?? pilotSubject };
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
@@ -182,7 +188,9 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     if (pilot) {
-      return subject === pilotSubject ? { _id: subject.slice(0, 32), subject, version: 1 } : null;
+      const allowed = subject === pilotSubject || subject === cedarSubject;
+
+      return allowed ? { _id: subject.slice(0, 32), subject, version: 1 } : null;
     }
 
     const user = await identities.findOne({ issuer, subject, active: true });
@@ -279,6 +287,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       }
     }
 
+    let testSubject;
+
     if (!owner) {
       const now = Math.floor(Date.now() / 1000);
 
@@ -295,9 +305,17 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         return respond(matches ? 204 : 403, null, [clear]);
       }
 
-      if (pilot && (typeof claims.sub !== 'string' || !claims.sub ||
-          digest([issuer, claims.sub, claims.email].join('\n')) !== pilotPin)) {
-        return respond(403, null, [clear]);
+      if (pilot) {
+        if (typeof claims.sub !== 'string' || !claims.sub) {
+          return respond(403, null, [clear]);
+        }
+
+        const pin = digest([issuer, claims.sub, claims.email].join('\n'));
+        testSubject = pin === pilotPin ? pilotSubject : pin === cedarPin ? cedarSubject : null;
+
+        if (!testSubject) {
+          return respond(403, null, [clear]);
+        }
       }
 
       if (attempt.invite) {
@@ -312,7 +330,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     // Match the confirmed fingerprint displayed during the isolated enrolment check.
-    const subject = pilotSubject ?? (googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub);
+    const subject = testSubject ?? (googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub);
     const user = await identity(subject);
 
     if (!user || (!owner && !pilot && user.email !== claims.email)) {
@@ -390,7 +408,17 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   }
 
   if (pilot) {
-    return { start, finish, logout, signedIn: async (request) => Boolean(await resolve(request)) };
+    async function projectFor(request) {
+      const id = await resolve(request);
+
+      if (id === pilotSubject.slice(0, 32)) {
+        return 'north';
+      }
+
+      return cedarSubject && id === cedarSubject.slice(0, 32) ? 'cedar' : null;
+    }
+
+    return { start, finish, logout, projectFor, signedIn: async (request) => Boolean(await projectFor(request)) };
   }
 
   return {

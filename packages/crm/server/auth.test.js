@@ -62,7 +62,7 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe, pilotPin) {
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe, pilotPin, cedarPin) {
   const origin = pilotPin ? 'https://www.william-purnell.com' : 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
@@ -117,7 +117,7 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
     app, db, config, origin,
     ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
     ownerAcr: google ? 'google-mfa' : ownerAcr,
-    portalAcr, redeem, probe, pilotPin,
+    portalAcr, redeem, probe, pilotPin, cedarPin,
   });
 
   async function begin(invite) {
@@ -231,6 +231,48 @@ it('restricts the independent test portal to a pinned passkey and ends access on
   expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
   expect(await (await visit()).text()).toContain('Continue with a passkey');
   expect(reads).toBe(2);
+});
+
+it('maps two passkeys to distinct projects and revokes a removed test identity', async () => {
+  const policy = 'auth0-passkey-v1';
+  const fingerprint = (sub, address) => createHash('sha256').update([issuer, sub, address].join('\n')).digest('hex');
+  const pin = fingerprint('will', email);
+  const second = { sub: 'other', email: 'other@example.com' };
+  const cedar = fingerprint(second.sub, second.email);
+  const make = (changes, secondPin) => provider('portal', {
+    'https://www.william-purnell.com/portal/authentication': policy, ...changes,
+  }, false, false, undefined, policy, undefined, pin, secondPin);
+
+  expect(() => make({}, pin)).toThrow();
+  const first = make({}, cedar);
+  const other = make(second, cedar);
+  const north = await first.login();
+  const south = await other.login();
+  expect(await first.auth.projectFor(north)).toBe('north');
+  expect(await first.auth.projectFor(south)).toBe('cedar');
+  expect(await make({}).auth.projectFor(south)).toBeNull();
+
+  const load = async (company) => ({
+    documentsOnly: true, documents: [{ title: company + ' document' }],
+  });
+  const view = async (session) => {
+    const request = new Request(first.origin + '/portal', { headers: session.headers });
+    return (await pilotRequest(request, first.auth, load, 'test')).text();
+  };
+
+  expect(await view(north)).not.toContain('cedar document');
+  const html = await view(south);
+  expect(html).toContain('Cedar Works');
+  expect(html).toContain('cedar document');
+  expect(html).not.toContain('North Quay');
+  const unverified = make({ ...second, email_verified: false }, cedar);
+  expect((await unverified.auth.finish(await unverified.begin())).status).toBe(403);
+
+  await first.auth.logout(new Request(first.origin + '/portal/auth/logout', {
+    method: 'POST', headers: { origin: first.origin, cookie: south.headers.get('cookie') },
+  }));
+  expect(await first.auth.projectFor(south)).toBeNull();
+  expect(await first.auth.projectFor(north)).toBe('north');
 });
 
 it('keeps the hosted check separate and requires signed Google MFA before showing success', async () => {

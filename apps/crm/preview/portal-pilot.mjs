@@ -61,8 +61,12 @@ async function checkedOverview(db, { membership, items }) {
   return result;
 }
 
-export function readPilot(db, pin) {
-  return checkedOverview(db, project(pin));
+export function readPilot(db, pin, company = 'north') {
+  if (company !== 'north' && company !== 'cedar') {
+    throw new Error('Unknown fictional company');
+  }
+
+  return checkedOverview(db, project(pin, company === 'cedar'));
 }
 
 export async function verifyPilot(db, pin) {

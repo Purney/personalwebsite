@@ -30,6 +30,9 @@ it('isolates two fictional projects and refuses an altered or revoked preview', 
   await seedPilot(pilot, pin);
   await seedPilot(pilot, pin);
   await verifyPilot(pilot, pin);
+  const cedar = await readPilot(pilot, pin, 'cedar');
+  expect(cedar.documents[0].title).toBe('Cedar Works · documents');
+  expect(() => readPilot(pilot, pin, 'other')).toThrow();
   expect(await pilot.collection('portal_memberships').countDocuments()).toBe(0);
   expect(await pilot.collection('pilot_portal_memberships').countDocuments()).toBe(2);
   await expect(readPilot(pilot, 'b'.repeat(64))).rejects.toThrow();

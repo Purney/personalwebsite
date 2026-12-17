@@ -4,6 +4,8 @@
 
 ### Protected hosted device test · 17 December 2026
 
+**Independent portal** — Will confirmed North Quay Studio survived refresh. Sign out returned to the passkey page in Chrome. Back and refresh both kept the project closed. The EU directory now contains the approved second test identity. Verification and password setup messages reached the business inbox. The separate Cedar Works binding requires verified email and passkey proof. Removing `PORTAL_CEDAR_PIN` and redeploying disables that identity. Confirm Cedar Works appears without North Quay items and repeat logout before completing the two-account test.
+
 **Device test passed** — Will confirmed North Quay Studio appeared after the fresh passkey login on deployment 6250f60. The temporary fixture writer was revoked early in Atlas. This proves the private preview flow only. A separate client login, logout and a second controlled identity remain to be tested.
 
 **Invitation lifecycle** — The server can now withdraw a pending invitation by its individual ID. A withdrawn link cannot finish an in-progress sign-in. A replacement gets its own ID and expires within 24 hours or at service end, whichever comes first. This server operation is separate from revoking an existing membership. Owner controls and delivery are still disconnected.
