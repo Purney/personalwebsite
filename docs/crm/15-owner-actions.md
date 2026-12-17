@@ -10,7 +10,7 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 2 · Payments
 
-**Next** — Sign in to Stripe in Chrome and select the William Purnell CRM sandbox. Leave credentials and codes in Stripe. The [remaining dashboard checks](09-commercial.md#phase-15--sandbox-verification) use fictional invoices only.
+**17 December 2026** — The newer fictional £1,375 deposit was finalised without sending email in William Purnell CRM sandbox. Atlas recorded one creation and one finalisation, both unpaid. The older draft remains separate. Resume the [remaining dashboard checks](09-commercial.md#phase-15--sandbox-verification) from the open invoice. Confirm its latest state before attempting payment.
 
 - [x] Authorise only Customers and Invoices write in the dedicated Stripe sandbox. No live access granted.
 - [ ] Review a fictional deposit, balance and monthly collection in the sandbox when available. Confirm how failed payments, refunds and disputes should affect service. No automated suspension is assumed.

@@ -2,6 +2,10 @@
 
 ## Phase 15 · Proposed Auth0 pilot
 
+The [Post Login Action](../../scripts/portal-auth0.cjs) is ready for a controlled tenant trial. Create a dedicated development tenant, register a regular web application and put its client ID in the Action secret `PORTAL_CLIENT_ID`. Keep the application secret in the private portal service only. Deploy the Action and bind it to Login. Test with fictional accounts before configuring any public routing.
+
+The Action expects a fresh interactive authorisation code login and a single timestamped passkey method. Confirm the actual [event format](https://auth0.com/docs/actions/reference/post-login/post-login-event-object) during the pilot. Missing or mixed method evidence blocks the claim. Inspect field names and results only. Never log tokens or identity details. This rule does not replace invitation checks or secure account recovery.
+
 No account has been created. Use a dedicated test tenant and a regular web application with invitation-only enrolment. Keep owner Google sign-in separate. Use a controlled HTTPS test origin and two fictional companies. For the eventual www deployment, the exact callback is https://www.william-purnell.com/portal/auth/callback and the return page is https://www.william-purnell.com/portal. Never allow wildcard callbacks. Keep the website rewrite off pending the pilot.
 
 Set the portal-only OIDC issuer, endpoints, origin, client ID and secret in private deployment settings. Select PORTAL_OIDC_PASSKEY_ACR = auth0-passkey-v1 only for this policy. Require fresh interactive login, a verified email and a signed auth_time within five minutes. Use an [Auth0 Post Login Action](https://support.auth0.com/center/s/article/detecting-passkey-usage-in-auth0-post-login-actions) scoped to the pilot client. Only after a new passkey authentication in the current transaction, [set the ID token claim](https://support.auth0.com/center/s/article/Set-ID-token-claims-using-actions) https://www.william-purnell.com/portal/authentication to auth0-passkey-v1. Never derive it from editable profile data, a previous session or a generic MFA result.
