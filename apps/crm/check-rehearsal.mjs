@@ -36,6 +36,16 @@ async function check() {
   }
 }
 
+if (process.env.PORTAL_INDEX_URI) {
+  try {
+    const { provisionPortal } = await import('./check-portal.mjs');
+    await provisionPortal(process.env);
+  } catch {
+    console.error('Portal provisioning failed. Check pilot settings and dedicated Atlas roles.');
+    process.exitCode = 1;
+  }
+}
+
 if (process.env.CRM_REHEARSAL_EDIT === 'true') {
   try {
     await check();
