@@ -1,5 +1,7 @@
 # CRM delivery tracker
 
+**Release verification · 17 December 2026** — Both Vercel projects promoted `854664b`. All 218 tests in 30 files, scoped ESLint and both production builds passed. The signed-out report showed owner login with private no-store and noindex. Both Stripe variables were sensitive and restricted to private CRM production. A signed test invoice creation reached Atlas as unpaid. Unauthenticated webhook traffic returned 400. See [the commercial checkpoint](09-commercial.md). End-to-end client onboarding, signed agreements and live collection remain unverified.
+
 **17 December 2026 · Owner workflow** — [Phase 15](15-owner-actions.md) consolidates manual steps. Private owner tracking is separate from external authorisation. Sandbox credentials were configured for the private CRM and the five invoice events. No automatic client invitations, contract sends, billing, Gmail imports, client file sharing or backup changes. Earlier rehearsal checkpoints below are historical.
 
 **Phase 9 · 17 December 2026.** [Commercial workflow and provider setup](09-commercial.md) adds private implementation quote revisions and internal approval on real bookings. DocuSign payload preparation and a Stripe sandbox receipt endpoint are separate from real client actions. No contract dispatch, live payment or automatic onboarding. Backups remain deferred.

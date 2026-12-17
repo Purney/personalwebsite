@@ -4,7 +4,7 @@ The Phase 8–14 workspace is a fictional rehearsal. Owner actions labelled “S
 
 ## Current hosted workspace
 
-**17 December update** — See [current status](README.md) and [Will’s actions](15-owner-actions.md) first. Earlier setup checklists below are historical. Sandbox credential configuration is complete. Signed delivery testing and live reconciliation are separate. Backups remain deferred.
+**17 December update** — See [current status](README.md) and [Will’s actions](15-owner-actions.md) first. Earlier setup checklists below are historical. Sandbox credential configuration and signed invoice creation delivery passed. Live reconciliation remains separate. Backups remain deferred.
 
 New website bookings and contact enquiries are enabled. Owner alerts are active. Backups are deferred by owner decision. Do not enable outbound client follow-ups, real payment collection or portal access on the strength of this release.
 

@@ -2,7 +2,7 @@
 
 ## Owner workflow · 17 December 2026
 
-**Sandbox configuration · 17 December** — William Purnell CRM sandbox has a dedicated two-permission key (Customers and Invoices write) and an active five-event destination. The private Vercel project holds both sensitive variables. Check an actual signed delivery before relying on this test connection. It cannot grant real access.
+**Sandbox configuration · 17 December** — William Purnell CRM sandbox has a dedicated two-permission key (Customers and Invoices write) and an active five-event destination. The private Vercel project holds both sensitive variables. A duplicate fictional £1,375 draft generated a signed invoice.created event. The deployed receiver retrieved the invoice and stored one matching hashed receipt with paidInFull false. An unsigned request returned 400. No invoice sent. Finalisation, failure, settlement, refunds, disputes and recurring billing still need provider tests. The sandbox cannot grant real access.
 
 1. Open a new synced booking in [the CRM](https://www.william-purnell.com/crm). Verify the attendee, confirm attendance and review discovery. If no Fathom recording was approved, check the original call notes yourself.
 2. Review workload and pricing in the brief. Record the implementation offer decision after confirming attendance. A separate audit needs its existing payment schedule.
