@@ -2,6 +2,8 @@
 
 ## Owner workflow · 17 December 2026
 
+**Sandbox configuration · 17 December** — William Purnell CRM sandbox has a dedicated two-permission key (Customers and Invoices write) and an active five-event destination. The private Vercel project holds both sensitive variables. Check an actual signed delivery before relying on this test connection. It cannot grant real access.
+
 1. Open a new synced booking in [the CRM](https://www.william-purnell.com/crm). Verify the attendee, confirm attendance and review discovery. If no Fathom recording was approved, check the original call notes yourself.
 2. Review workload and pricing in the brief. Record the implementation offer decision after confirming attendance. A separate audit needs its existing payment schedule.
 3. Open **Prepare a quote**. Agree the legal customer, outcome, delivery dependencies, scope, client inputs, exclusions, acceptance tests and support response target. Check the editable prices. Review the discovery requirements and save.

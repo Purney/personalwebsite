@@ -51,7 +51,8 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
 
     await receipts.updateOne(identity, { $setOnInsert: {
       received: new Date(), type: event.type, objectHash: digest(invoice.id),
-      paidInFull: event.type === 'invoice.paid' && current.status === 'paid' &&
+      paidInFull: event.type === 'invoice.paid' && invoice.status === 'paid' && invoice.amount_paid === 137500 &&
+        invoice.amount_remaining === 0 && !invoice.paid_out_of_band && current.status === 'paid' &&
         current.amount_paid === 137500 && current.amount_remaining === 0 && !current.paid_out_of_band,
     } }, { upsert: true });
 

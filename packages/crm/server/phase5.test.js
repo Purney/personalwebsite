@@ -92,6 +92,13 @@ it('checks signed sandbox invoices independently and never grants access or upda
   expect(await post(data)).toBe(204);
   expect(transport).toHaveBeenCalledTimes(2);
   expect(await db.collection('preferences').countDocuments({ paidInFull: false })).toBe(1);
+  const paid = { ...invoice, status: 'paid', amount_paid: 137500, amount_remaining: 0 };
+  transport.mockResolvedValueOnce(Response.json(paid));
+  expect(await post({ ...data, id: 'evt_partial' })).toBe(204);
+  expect(await db.collection('preferences').countDocuments({ paidInFull: false })).toBe(2);
+  transport.mockResolvedValueOnce(Response.json(paid));
+  expect(await post({ ...data, id: 'evt_paid', data: { object: paid } })).toBe(204);
+  expect(await db.collection('preferences').countDocuments({ paidInFull: true })).toBe(1);
   expect(await db.collection('opportunities').countDocuments()).toBe(0);
 });
 
