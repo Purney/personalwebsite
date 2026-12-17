@@ -1,5 +1,11 @@
 # 9 · Agreements and Stripe
 
+## Phase 15 · Sandbox verification
+
+Signed local fixtures exercise all five event types, retries, partial amounts, wrong customer, stale and forged signatures, wrong mode and duplicate receipts. A £1,375 paid event must also match one paid, test-mode GBP [Invoice Payment](https://docs.stripe.com/api/invoice-payment/object) backed by a PaymentIntent on the retrieved invoice. Missing, incomplete or off-platform evidence cannot set the full-payment flag. This is a historical sandbox observation only. It never authorises portal access.
+
+**Next dashboard check** — Sign in and select William Purnell CRM sandbox. Verify the fictional recipient has no real email. Finalise the £1,375 draft without sending, exercise a decline followed by success using [Stripe test methods](https://docs.stripe.com/testing), and resend the paid event. Check that each distinct event has one hashed receipt, only verified payment counts and no client eligibility changes. Use separate fictional invoices for void, refund and dispute checks. Test balance and £350 renewals separately. The current webhook does not process reversals or subscriptions. Do not expand API permissions or enable live keys for this check.
+
 ## Owner workflow · 17 December 2026
 
 **Sandbox configuration · 17 December** — William Purnell CRM sandbox has a dedicated two-permission key (Customers and Invoices write) and an active five-event destination. The private Vercel project holds both sensitive variables. A duplicate fictional £1,375 draft generated a signed invoice.created event. The deployed receiver retrieved the invoice and stored one matching hashed receipt with paidInFull false. An unsigned request returned 400. No invoice sent. Finalisation, failure, settlement, refunds, disputes and recurring billing still need provider tests. The sandbox cannot grant real access.

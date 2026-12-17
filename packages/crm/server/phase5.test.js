@@ -118,12 +118,38 @@ it('checks signed sandbox invoices independently and never grants access or upda
   expect(await post(data)).toBe(204);
   expect(transport).toHaveBeenCalledTimes(2);
   expect(await db.collection('preferences').countDocuments({ paidInFull: false })).toBe(1);
-  const paid = { ...invoice, status: 'paid', amount_paid: 137500, amount_remaining: 0 };
+  const payment = {
+    object: 'invoice_payment', invoice: invoice.id, currency: 'gbp', livemode: false,
+    status: 'paid', amount_paid: 137500, payment: { type: 'payment_intent', payment_intent: 'pi_test' },
+  };
+  const paid = {
+    ...invoice, status: 'paid', amount_paid: 137500, amount_remaining: 0,
+    payments: { has_more: false, data: [payment] },
+  };
   transport.mockResolvedValueOnce(Response.json(paid));
   expect(await post({ ...data, id: 'evt_partial' })).toBe(204);
   expect(await db.collection('preferences').countDocuments({ paidInFull: false })).toBe(2);
   transport.mockResolvedValueOnce(Response.json(paid));
   expect(await post({ ...data, id: 'evt_paid', data: { object: paid } })).toBe(204);
+  expect(await db.collection('preferences').countDocuments({ paidInFull: true })).toBe(1);
+  expect(transport.mock.calls.at(-1)[0]).toContain('expand%5B%5D=payments');
+
+  for (const [i, override] of [
+    { paid_out_of_band: true }, { payments: undefined }, { payments: { ...paid.payments, has_more: true } },
+    ...[{ invoice: 'in_other' }, { livemode: true }, { amount_paid: 1 }, { payment: { type: 'payment_record' } }]
+      .map((change) => ({ payments: { has_more: false, data: [{ ...payment, ...change }] } })),
+  ].entries()) {
+    transport.mockResolvedValueOnce(Response.json({ ...paid, ...override }));
+    expect(await post({ ...data, id: 'evt_unverified' + i, data: { object: paid } })).toBe(204);
+  }
+
+  for (const type of ['invoice.created', 'invoice.finalized', 'invoice.payment_failed', 'invoice.voided']) {
+    const message = { ...data, id: 'evt_' + type.split('.')[1], type };
+    expect(await post(message)).toBe(204);
+    expect(await post(message)).toBe(204);
+    expect(await db.collection('preferences').countDocuments({ type, paidInFull: false })).toBe(1);
+  }
+
   expect(await db.collection('preferences').countDocuments({ paidInFull: true })).toBe(1);
   expect(await db.collection('opportunities').countDocuments()).toBe(0);
 });
