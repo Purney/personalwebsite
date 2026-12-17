@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { applyProject, projectVersion } from './live-project.js';
+import { businessReport } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
 
 export function projectCase() {
@@ -49,6 +50,23 @@ function handoverCase() {
   expect(() => act('handover', { ...fields, confirmed: 'yes' })).toThrow();
   return state;
 }
+
+it('separates recurring forecasts from payments and counts each conversion once', async () => {
+  const { row, now } = handoverCase();
+  row.kind = 'detail';
+  row.createdAt = new Date(now);
+  row.sales.history = ['Confirm attendance', 'Mark qualified', 'Mark proposed', 'Mark won', 'Mark won']
+    .map((label) => ({ label }));
+  const db = { collection: () => ({ find: () => ({ sort: () => [row] }) }) };
+  const html = await (await businessReport(db, now)).text();
+  expect(html).toContain('1 booked · 1 attended · 1 qualified · 1 proposed · 1 won');
+  expect(html).toContain('£350.00 per month');
+  expect(html).toContain('Costs missing');
+  expect(html).toContain('&lt;Company&gt;');
+  expect(html).toContain('paid conversion are unavailable');
+  row.project.end = now;
+  expect(await (await businessReport(db, now)).text()).toContain('£0.00 per month');
+});
 
 it('reviews support tags, blocks overages and respects the month-end notice boundary', () => {
   const { row, act, now } = handoverCase();

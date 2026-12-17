@@ -1,5 +1,7 @@
 # 14 · Business intelligence
 
+**Live owner report** — [Business overview](https://www.william-purnell.com/crm?report=overview) groups bookings by intake month and route, separates manual handover forecasts and project costs from provider cash, and flags overdue work. No model calls or customer messages. Cash reconciliation and capacity planning still need verified sources.
+
 ## Implementation checkpoint · fictional workspace
 
 Scoped lint, five tests and full fictional Chrome journeys at 1280 and 360 pixels passed. Reports appear after creating a draft. They use cumulative synthetic data. Paid and failed invoice events, partial costs, cancellation and refund handling are tested. The assistant uses local guidance with a scoped server-only ranking adapter tested behind a fake provider. No live data or automatic messages.

@@ -126,6 +126,7 @@ export function dashboard(data) {
   const alerts = data.email ? 'Pause email alerts' : 'Enable email alerts';
 
   return ownerPage(`<h1>Owner workspace</h1><p>All times in the UK. Showing up to 50 recent items per list.</p>
+${data.rehearsal ? '' : '<p><a href="/crm?report=overview">Business overview and project reviews →</a></p>'}
 ${data.rehearsal ? '<p><a href="/crm?meeting=demo-call-1">View a fictional client from discovery to support →</a></p>' : ''}
 ${data.editable ? '<p><a href="/crm?work=demo-call-1">Open editable fictional workspace →</a></p>' : ''}
 ${data.rehearsal ? '<p><a href="/crm?pipeline=demo-detail">Open fictional sales pipeline →</a></p><p><a href="/crm?research=demo-detail">Explore fictional discovery calls →</a></p>' : ''}
