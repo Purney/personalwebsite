@@ -1,5 +1,7 @@
 # 13 · Support and offboarding
 
+**Owner workflow** — Log a ticket with a unique reference and explicit response deadline. Review its suggested category and close with evidence. Record included minutes within the handover cycle. Excess work needs a separate quote. Record notice, external export and cancellation, then access removal after the documents window. No automated mailbox, payment or file actions.
+
 ## Implementation checkpoint · fictional workspace
 
 Fifteen tests and scoped lint passed. The owner rehearsal has tagged test mail, deadline tracking, usage and approval under the board revision check, failure alerts and staged offboarding. The portal reader filters published ticket summaries. The service end and 60-day cut-off use UTC. No mailbox, cancellation, remote export or permission changes run against live services.

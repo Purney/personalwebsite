@@ -1,4 +1,4 @@
-import { projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
+import { allowance, projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { ownerPage } from './dashboard.js';
@@ -86,6 +86,35 @@ function handover(p, form) {
   return `<section><h2>Handover</h2>${body}</section>`;
 }
 
+function support(p, form) {
+  const now = Date.now();
+  const active = !p.end || now < p.end;
+  const tags = ['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'];
+  const tickets = (p.tickets || []).map((t, i) => {
+    const key = `<input type="hidden" name="index" value="${i}">`;
+    const controls = t.status === 'draft' && active
+      ? form('open', 'Confirm classification', key + select('tag', 'Category', [t.tag, ...tags.filter((tag) => tag !== t.tag)]))
+      : t.status === 'open' ? form('resolve', 'Close ticket', key + input('notes', 'Resolution or separate quote reference')) : '';
+
+    return `<li>${escape(t.ref)} · ${escape(t.title)} · ${t.tag} · ${t.status}
+      ${t.status === 'closed' ? escape(t.resolution) : ` · ${t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
+      ${controls}</li>`;
+  }).join('');
+  const service = active ? `<p>Response terms · ${escape(p.terms.response)}. Quote new work separately.</p>
+    ${form('ticket', 'Draft ticket', input('ref', 'Ticket reference') + input('title', 'Short summary') +
+      input('due', 'Respond by (UTC)', 'datetime-local'))}
+    <h3>Issue sheets</h3><p>${allowance(p, now).remaining} minutes left. Quote excess first. Unused minutes expire.</p>
+    ${form('minutes', 'Record included time', input('ref', 'Unique update reference') + input('minutes', 'Minutes', 'number'))}` : '';
+  const exit = !p.end ? form('notice', 'Record notice today',
+    '<label><input type="checkbox" required name="confirmed" value="yes"> One calendar month’s notice received today</label>')
+    : `<p>Service ends ${time(p.end)} UK. Revoke document access by ${time(p.revokeDue)} UK.</p>
+      ${!active && !p.exit ? form('exit', 'Record export and cancellation', input('evidence', 'External reference')) : ''}
+      ${p.exit && !p.revocation && now >= p.revokeDue ? form('revoke', 'Record revocation', input('evidence', 'Access removal reference')) : ''}`;
+
+  return `<section><h2>Support</h2><ol>${tickets}</ol>${service}<h3>Offboarding</h3>
+    <p>Manage Stripe, export and access externally. These actions record progress only.</p>${exit}</section>`;
+}
+
 export async function projectRoute(request, id, db, actor) {
   const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -124,5 +153,6 @@ export async function projectRoute(request, id, db, actor) {
     ${onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}
     ${p?.ready ? handover(p, form) : ''}
+    ${p?.handover ? support(p, form) : ''}
     </div>`, styles);
 }

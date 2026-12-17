@@ -1,6 +1,12 @@
 import { check, day, digest } from './commercial.js';
 import { validSource } from './live-research.js';
 import { logCost, milestone, release } from './costs.js';
+import { nextMonth } from './billing.js';
+import { cycle, supportTag } from './usage.js';
+
+export function allowance(p, now) {
+  return cycle({ subscription: { started: p.handover.at }, usage: p.usage }, now);
+}
 
 export function projectTerms(row) {
   const deal = row?.quote;
@@ -94,6 +100,43 @@ export function applyProject(row, form, now) {
   } else if (action === 'review') {
     check(p.handover && !p.review);
     p.review = { at: now, notes: field('notes') };
+  } else if (action === 'notice') {
+    check(p.handover && !p.end && field('confirmed') === 'yes');
+    p.end = nextMonth(now);
+    p.revokeDue = p.end + 60 * day;
+  } else if (action === 'exit') {
+    check(p.end && now >= p.end && !p.exit);
+    p.exit = { at: now, evidence: field('evidence') };
+  } else if (action === 'revoke') {
+    check(p.exit && now >= p.revokeDue && !p.revocation);
+    p.revocation = { at: now, evidence: field('evidence') };
+  } else if (p.handover && (!p.end || now < p.end) && action === 'ticket') {
+    const title = field('title');
+    const ref = field('ref');
+    const due = Date.parse(field('due') + 'Z');
+    p.tickets ??= [];
+    check(Number.isFinite(due) && !p.tickets.some((ticket) => ticket.ref === ref));
+    p.tickets.push({ title, ref, due, tag: supportTag(title), at: now, status: 'draft' });
+  } else if (action === 'open' || action === 'resolve') {
+    const ticket = p.tickets?.[Number(field('index'))];
+    check(ticket && ticket.status === (action === 'open' ? 'draft' : 'open'));
+
+    if (action === 'open') {
+      check(!p.end || now < p.end);
+      const tag = field('tag');
+      check(['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'].includes(tag));
+      Object.assign(ticket, { tag, status: 'open', reviewed: now });
+    } else {
+      Object.assign(ticket, { status: 'closed', resolved: now, resolution: field('notes') });
+    }
+  } else if (action === 'minutes') {
+    check(p.handover && (!p.end || now < p.end));
+    const { from, remaining } = allowance(p, now);
+    const minutes = Number(field('minutes'));
+    const ref = field('ref');
+    p.usage ??= [];
+    check(Number.isSafeInteger(minutes) && minutes > 0 && minutes <= remaining && !p.usage.some((item) => item.ref === ref));
+    p.usage.push({ from, included: minutes, ref, at: now });
   } else {
     throw new Error('Unknown project action');
   }

@@ -51,14 +51,18 @@ export function reserve(deal, now, minutes, ref, approval = null) {
   deal.overage = null;
 }
 
+export function supportTag(title) {
+  return /new feature|add |enhance/i.test(title) ? 'New work'
+    : /error|broken|bug|failure/i.test(title) ? 'Defect'
+      : /issue sheet/i.test(title) ? 'Issue sheet' : /hosting|offline|down/i.test(title) ? 'Hosting' : 'Question';
+}
+
 export function inbound(deal, message, now) {
   check(access(deal, now) === 'active' && deal.subscription && message.id &&
     !deal.tickets?.some((item) => item.id === message.id));
   const ambiguous = message.contacts.length !== 1 || message.contacts[0] !== deal.contact || !message.verified;
   const title = ambiguous ? 'Manual match required' : message.subject.slice(0, 160);
-  const tag = /new feature|add |enhance/i.test(title) ? 'New work'
-    : /error|broken|bug|failure/i.test(title) ? 'Defect'
-      : /issue sheet/i.test(title) ? 'Issue sheet' : /hosting|offline|down/i.test(title) ? 'Hosting' : 'Question';
+  const tag = supportTag(title);
   deal.tickets = [...(deal.tickets ?? []), {
     id: message.id, title, tag: ambiguous ? 'Unmatched' : tag, status: 'draft', history: [{ at: now, state: 'draft' }],
   }];

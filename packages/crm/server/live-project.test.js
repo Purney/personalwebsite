@@ -50,6 +50,24 @@ function handoverCase() {
   return state;
 }
 
+it('reviews support tags, blocks overages and respects the month-end notice boundary', () => {
+  const { row, act, now } = handoverCase();
+  const ticket = { ref: 'one', title: 'Bug with search', due: '2027-02-01T13:00' };
+  act('ticket', ticket);
+  expect(row.project.tickets[0].tag).toBe('Defect');
+  expect(() => act('ticket', ticket)).toThrow();
+  act('open', { index: 0, tag: 'Defect' });
+  act('resolve', { index: 0, notes: 'Tested' });
+  act('minutes', { ref: 'A', minutes: 120 });
+  expect(() => act('minutes', { ref: 'B', minutes: 1 })).toThrow();
+  act('notice', { confirmed: 'yes' });
+  expect(row.project.end).toBe(now + 28 * day);
+  expect(() => act('minutes', { ref: 'C', minutes: 1 }, row.project.end)).toThrow();
+  act('exit', { evidence: 'Checked' }, row.project.end);
+  expect(() => act('revoke', { evidence: 'Checked' }, row.project.end)).toThrow();
+  act('revoke', { evidence: 'Checked' }, row.project.end + 60 * day);
+});
+
 it('records a checked handover without fabricating a provider subscription', () => {
   const { row, now } = handoverCase();
   expect(row.project.reviewDue).toBe(now + 30 * day);
