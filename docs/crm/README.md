@@ -1,5 +1,7 @@
 # CRM delivery tracker
 
+**17 December 2026 · Owner workflow** — [Phase 15](15-owner-actions.md) consolidates manual steps. Private owner tracking is separate from external authorisation. Sandbox credentials were configured for the private CRM and the five invoice events. No automatic client invitations, contract sends, billing, Gmail imports, client file sharing or backup changes. Earlier rehearsal checkpoints below are historical.
+
 **Phase 9 · 17 December 2026.** [Commercial workflow and provider setup](09-commercial.md) adds private implementation quote revisions and internal approval on real bookings. DocuSign payload preparation and a Stripe sandbox receipt endpoint are separate from real client actions. No contract dispatch, live payment or automatic onboarding. Backups remain deferred.
 
 **Phase 8 · 16 December 2026.** [Individual Fathom approval](08-meetings.md) starts in the brief after confirmed attendance. The dedicated key is a sensitive production variable in the private CRM only. No real recording approved or transcript tested. First live match and reviewed save remain manual. Backups deferred by owner.
@@ -33,11 +35,12 @@ Both Vercel projects promoted `855e4b6`. Verified the ten-call test survived rel
 | Sales | [7 · Pipeline](07-pipeline.md) | Owner actions and manual correspondence | Confirm attendance, copy approved drafts and log replies |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
 | Commercial | [9 · Agreements and Stripe](09-commercial.md) | Owner quote workflow | Verify DocuSign and Stripe before issue |
-| Delivery | [10 · Onboarding](10-onboarding.md) | Rehearsal 0bb48bb | Eligibility, managed passkeys and Drive |
-| Delivery | [11 · Implementation](11-delivery.md) | Rehearsal 358fdd7 | Real approval and deployment records |
-| Delivery | [12 · Handover](12-handover.md) | Rehearsal b1e3f90 | Payment mandates and provider events |
-| Service | [13 · Support and exit](13-support.md) | Rehearsal f8c24e8 | Inbound mail, monitoring and revocation |
-| Service | [14 · Reporting](14-reporting.md) | Rehearsal b44bf35 | Reconciled event and cost history |
+| Delivery | [10 · Onboarding](10-onboarding.md) | Internal checklist 2f8c034 | Settlement, passkeys and Drive |
+| Delivery | [11 · Implementation](11-delivery.md) | Project log 24f3191 | Client approvals and monitoring |
+| Delivery | [12 · Handover](12-handover.md) | External checks eb0e11e | Mandates and provider events |
+| Service | [13 · Support and exit](13-support.md) | Manual tickets 72783cd | Inbound mail, monitoring and revocation |
+| Service | [14 · Reporting](14-reporting.md) | Owner report 2aa18e8 | Reconciliation and capacity planning |
+| Release | [15 · Will’s manual steps](15-owner-actions.md) | Open | Decisions, consent and acceptance |
 
 Read the [security design and release checks](security.md) before each phase. Paths in the plans are proposed unless explicitly marked implemented. Each phase inherits those checks. Only Will approves commercial changes, client invitations, new correspondence and each follow-up. Existing scheduling messages continue independently. Defer the post-booking video, outbound prospecting and accounting sync.
 

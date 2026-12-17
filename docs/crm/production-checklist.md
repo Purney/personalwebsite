@@ -4,6 +4,8 @@ The Phase 8–14 workspace is a fictional rehearsal. Owner actions labelled “S
 
 ## Current hosted workspace
 
+**17 December update** — See [current status](README.md) and [Will’s actions](15-owner-actions.md) first. Earlier setup checklists below are historical. Sandbox credential configuration is complete. Signed delivery testing and live reconciliation are separate. Backups remain deferred.
+
 New website bookings and contact enquiries are enabled. Owner alerts are active. Backups are deferred by owner decision. Do not enable outbound client follow-ups, real payment collection or portal access on the strength of this release.
 
 The production dashboard is owner-only. The hosted rehearsal was retired after persistence testing. Keep `CRM_RESEARCH_DEMO`, `CRM_REHEARSAL_EDIT` and `CRM_REHEARSAL_URI` unset. Local fictional examples remain separate. See [current operations](05-operations.md) for deployment and rollback.
