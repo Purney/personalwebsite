@@ -13,7 +13,11 @@ The exercise has a single database record and fixed stages. Refresh before retry
 
 The trusted adapter records hashed customer, agreement, signed version, stage, provider object and exact pence. A new invoice must carry the same opaque reference as the server binding. Subscription invoices must carry the matching subscription metadata snapshot. Delivery order does not matter. Unlinked historical receipts cannot be promoted to matched by amount. No existing test payments were migrated.
 
-**Remaining before real billing** — Verify the hosted exercise and a bound renewal. Implement dedicated live-mode credentials, provider and recipient checks, payment-request approvals on genuine signed quotes, production receipt processing, subscription changes, cancellations and an audited review outcome. Confirm the owner’s reversals policy before automating any service decision. Keep the test receiver separate.
+**Hosted result on 17 December 2026** — Verified on deployment `0fd588d`. Stripe rejected the initial email invoice before creation. The corrected test reused the fictional customer with automatic advancement off. The deposit (0009) matched £1,375 and unlocked the balance (0010). Both matched the same agreement for £2,750 combined. Refunding the balance left £1,375 matched and one £1,375 balance under Refund review. Stripe delivered a manual replay of the same refund event at 23:30 UTC. The report still showed one refund and one matched deposit. Historical receipts without amounts show Amount unavailable.
+
+**Owner decision** — Hold failed renewals, refunds and disputes for review. Leave existing client access unchanged. A later successful retry alone cannot clear a renewal flag. The renewal retry was verified locally.
+
+**Remaining before real billing** — Verify a hosted renewal bound to a signed agreement. Implement dedicated live-mode credentials, provider and recipient checks, payment-request approvals on genuine signed quotes, production receipt processing, subscription changes, cancellations and an audited review outcome. Keep the test receiver separate.
 
 ## Phase 15 · Sandbox verification
 
