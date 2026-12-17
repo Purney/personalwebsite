@@ -61,7 +61,8 @@ export async function passkeyTest(request) {
     if (token(request, '__Host-portal-probe') && checked.headers.has('set-cookie')) {
       const receipt = randomBytes(32).toString('hex');
       await attempts.insertOne({
-        _id: hash(receipt), binding, passed: checked.status === 204, expiresAt: new Date(Date.now() + 90000),
+        _id: hash(receipt), binding, passed: checked.status === 204,
+        setup: checked.headers.get('X-Portal-Setup') === 'password-only', expiresAt: new Date(Date.now() + 90000),
       });
       response.headers.append('Set-Cookie', resultHeader(receipt));
     }
@@ -74,8 +75,9 @@ export async function passkeyTest(request) {
     _id: hash(receipt), binding, expiresAt: { $gt: new Date() },
   });
   const message = result?.passed ? 'Passkey verified for the approved test identity.'
-    : result ? 'Passkey verification failed. No access was granted.'
-      : 'Use the verified test email. Only a fresh passkey sign-in can pass this check.';
+    : result?.setup ? 'Password accepted for setup only. If you saved a passkey, start again and choose Continue with a passkey. If you saw no prompt, stop here and report it.'
+      : result ? 'The test did not receive verified passkey evidence. If you have a saved passkey, try again and choose Continue with a passkey.'
+        : 'First visit? Use your test email and password to create a passkey when prompted. Already enrolled? Choose Continue with a passkey on the next screen.';
   const page = ownerPage(`<h1>Client passkey test</h1><p>${message}</p>
     <p>This check creates no client session and opens no client records.</p>
     <form method="post" action="${path}"><button>Test with Auth0</button></form>

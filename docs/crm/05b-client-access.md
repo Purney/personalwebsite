@@ -4,6 +4,8 @@
 
 ### Protected hosted device test · 17 December 2026
 
+**First login finding** — Auth0 logged a password change and subsequent denial by the passkey rule. No credential was enrolled. The approved temporary setup variant of the Post Login Action is confined to the verified pilot identity hash, exact owner callback, dedicated connection and openid/email scopes. It expires by 20:45 UTC on 17 December 2026. The version in Git has setup disabled. A setup-only token is explicitly denied at the CRM and prompts a separate sign-in. After enrolment restore the default Action and turn progressive enrolment off. If no registration prompt appears, check the Auth0 event before retrying. No client data access or public login is enabled.
+
 The owner selected a hosted test. Keep the secret in the existing private CRM production environment only. The first owner-controlled test identity exists in william-portal-clients. Auth0 confirmed the approved mailbox is verified. No passkey was present at the start of the device test. No invitation, payment, agreement or membership is attached. Keep the email address, subject and links out of Git.
 
 1. **Verified** through Auth0. Never mark an address verified manually.
