@@ -1,5 +1,7 @@
 # 11 · Implementation management
 
+**Owner workflow** — Ready projects support private tasks, change requests, versioned demo decisions, build health, rollback references and costs. Record only reviewed notes. No automatic publication, client acceptance or deployment change.
+
 ## Implementation checkpoint · fictional workspace
 
 Six scoped tests and lint passed. Recorded five days and six additional hours as £2,050. Demo references, version-specific decisions, separate changes, release status and rollback records run on the fictional workspace. Real deployment automation, verified demo ingestion and portal publication still require integration.

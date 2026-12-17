@@ -37,6 +37,33 @@ function onboarding(p, form) {
       : complete ? form('ready', 'Confirm access, scope and acceptance tests') : ''}</section>`;
 }
 
+function input(key, label, type = 'text') {
+  return `<label>${label}<input name="${key}" type="${type}" maxlength="300" required></label>`;
+}
+
+function select(key, label, options) {
+  return `<label>${label}<select name="${key}">${options.map((name) => `<option>${name}</option>`).join('')}</select></label>`;
+}
+
+function delivery(p, form) {
+  const tasks = (p.tasks || []).map((task, index) => `<li>${task.kind} · ${escape(task.title)}
+    ${task.done ? ' · Closed' : form('done', task.blocking ? 'Mark complete' : 'Close request without authorising work',
+      `<input type="hidden" name="index" value="${index}">`)}</li>`).join('');
+  const demos = (p.milestones || []).map((m) =>
+    `<li>v${m.version} · ${escape(m.label)} · ${escape(m.demo)} · ${escape(m.notes)}</li>`).join('');
+  const costs = (p.costs || []).map((c) => `<li>${c.date} · ${escape(c.ref)} · ${c.kind} · £${(c.amount / 100).toFixed(2)}</li>`).join('');
+
+  return `<section><h2>Delivery</h2><ul>${tasks}</ul><p>Quote changes separately. Closing a request does not approve new work.</p>
+    ${p.finalAccepted ? '' : form('task', 'Add task', select('kind', 'Classification', ['Build', 'Defect', 'Change request']) + input('title', 'Task'))}
+    <h3>Reviewed demos</h3><ol>${demos}</ol>
+    ${p.finalAccepted ? '' : form('demo', 'Record demo', input('title', 'Milestone') + input('build', 'Build reference') + input('decision', 'Reviewed decision'))}
+    <h3>Deployment</h3><p>${escape(p.deployment?.version || 'No build recorded')} · ${escape(p.deployment?.health || 'Unchecked')} · Rollback ${escape(p.deployment?.rollback || 'Unavailable')}</p>
+    ${form('release', 'Record build status', input('build', 'Release label only') + select('health', 'Health', ['healthy', 'down']))}</section>
+    <section><h2>Delivery costs</h2><ul>${costs}</ul>
+    ${form('cost', 'Log cost', input('ref', 'Unique work reference') + input('date', 'Date', 'date') +
+      select('kind', 'Basis', ['hours', 'day', 'hosting', 'provider', 'fees', 'processing']) + input('value', 'Hours, 1 for a day, or GBP for expenses'))}</section>`;
+}
+
 export async function projectRoute(request, id, db, actor) {
   const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -73,5 +100,6 @@ export async function projectRoute(request, id, db, actor) {
     <h1>${escape(terms.customer)}</h1><strong>Private project · Quote v${terms.version}</strong>
     <p>${escape(terms.scope)}</p><p>Acceptance · ${escape(terms.acceptance)}</p>
     ${onboarding(p, form)}
+    ${p?.ready ? delivery(p, form) : ''}
     </div>`, styles);
 }

@@ -35,6 +35,19 @@ function readyCase() {
   return state;
 }
 
+it('tracks work, deployment history and costs without double counting', () => {
+  const { act, row } = readyCase();
+  act('task', { title: 'Test', kind: 'Build' });
+  act('done', { index: 0 });
+  act('release', { build: 'one', health: 'healthy' });
+  act('release', { build: 'two', health: 'down' });
+  expect(row.project.deployment.rollback).toBe('one');
+  const entry = { value: '1.5', kind: 'hours', date: '2027-01-30', ref: 'Build' };
+  act('cost', entry);
+  expect(row.project.costs[0].amount).toBe(7500);
+  expect(() => act('cost', entry)).toThrow();
+});
+
 it('locks readiness until inputs are reviewed and never grants portal membership', () => {
   const { row, act } = projectCase();
   expect(() => act('ready')).toThrow();

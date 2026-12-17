@@ -1,5 +1,6 @@
 import { check, day, digest } from './commercial.js';
 import { validSource } from './live-research.js';
+import { logCost, milestone, release } from './costs.js';
 
 export function projectTerms(row) {
   const deal = row?.quote;
@@ -61,6 +62,25 @@ export function applyProject(row, form, now) {
     item.reason = ['waived', 'rejected'].includes(action) ? field('reason') : null;
     item.status = action;
     item.at = now;
+  } else if (action === 'cost') {
+    const value = field('value');
+    const date = field('date');
+    check(/^\d{1,7}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Date.parse(date) <= now);
+    logCost(p, { kind: field('kind'), value, date, ref: field('ref') });
+  } else if (action === 'task') {
+    const kind = field('kind');
+    check(p.ready && !p.finalAccepted && ['Build', 'Defect', 'Change request'].includes(kind));
+    p.tasks ??= [];
+    p.tasks.push({ kind, title: field('title'), at: now, blocking: kind !== 'Change request' });
+  } else if (action === 'done') {
+    const task = p.tasks?.[Number(field('index'))];
+    check(task && !task.done);
+    task.done = now;
+  } else if (action === 'release') {
+    check(p.ready);
+    release(p, field('build'), field('health'));
+  } else if (action === 'demo') {
+    milestone(p, field('title'), field('build'), field('decision'), now);
   } else {
     throw new Error('Unknown project action');
   }
