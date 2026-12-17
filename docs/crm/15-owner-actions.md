@@ -4,9 +4,9 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 1 · Agreements
 
-- [ ] Create a free [DocuSign developer account](https://developers.docusign.com/) using your business email. Complete verification and sign in to the demo environment. Tell Codex when the account is open. Keep passwords, one-time codes and keys out of chat.
+- [x] Use manual signing. No signing service account or provider credentials are needed.
 - [ ] Confirm the legal supplier name, company number, registered address and authorised signatory. Review the [Phase 9 commercial schedule](09-commercial.md) against your current agreement. Confirm client use rights during and after service, cancellation and export provisions, data handling, acceptance, payment authorisation and remedies for late payment. Existing signed terms remain unchanged.
-- [ ] Choose a test signer you control. Review the demo document, including the largest scope text and all monetary amounts. Approve the exact template before any live send. Confirm any paid DocuSign plan separately.
+- [ ] For each new quote, review the approved PDF with browser headers and footers off. Arrange signatures separately. Compare the returned schedule with the exact approved version, check authority and keep the signed original privately. Follow [the manual signing steps](09-commercial.md#collect-signatures-manually) before the quote expires and before marking won.
 
 ## 2 · Payments
 
@@ -17,20 +17,29 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 3 · Client identity and files
 
-- [ ] Choose a portal address and managed identity provider supporting work email, passkeys and verified recovery. Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.
-- [ ] Identify a private Google Workspace parent for client folders. Approve the dedicated app consent when prompted. Do not share a common folder with clients.
+- [x] Use william-purnell.com/portal. The bare domain redirects to www and the path currently returns 404. No DNS change needed for the address check. Do not invite clients yet.
+- [ ] Choose a managed identity provider supporting work email, passkeys and verified recovery. Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.
+- [x] Created **CRM Client Files** in the business Drive. Verified owner-only access. No customer files moved.
+- [ ] Create a separate restricted subfolder for each approved client. Check access before storing signed documents. Never share the parent. Dedicated app consent is only needed for future automation.
 - [ ] Choose two controlled test identities from different organisations. Check the intended milestone and file visibility, recovery and logout experience when the portal is ready. Approve the first invitation separately.
 - [ ] Select the existing client and prospect to migrate, their exact records and agreed document locations. Confirm legacy prices, IP rights, dates and current payments individually. Do not upload client records into chat.
 
 ## 4 · Service and communication
 
-- [ ] Choose the support inbox or label and decide whether to authorise scoped mailbox access. Until then, enter short ticket summaries manually. Confirm each agreement’s response target and working hours.
+- [x] Created and verified the **CRM Support** label in the business mailbox. No filters, message changes or CRM mailbox access.
+- [ ] Apply the label manually to incoming support mail and record a short ticket summary in the project. Confirm each agreement’s response target and working hours.
 - [ ] Identify each implementation’s hosting project, safe health-check address and escalation recipient. Confirm whether demo or change approval must be recorded by the client.
-- [ ] Confirm the owner’s weekly delivery capacity and the reserve for support. Decide whether analytics should ever send approved categories to OpenAI. Local reporting is available without it.
+- **Deferred** — Weekly delivery hours and support reserve remain unset. Keep reporting local.
 - [ ] Review the client privacy notice, retention schedule and service exit process. Confirm who checks data export, billing cancellation, the 60-day documents window and final access removal.
 
-## 5 · First genuine pilot
+## 5 · Engineering before wider rollout
+
+Codex still needs to test Stripe settlements and reversals, implement approved payment requests and reconcile recurring payments. The portal needs isolated authentication, reliable recovery, access checks for two unrelated clients and explicit publication of selected documents. Drive and mail automation remain disconnected. Entering a signature never collects money or opens access.
+
+## 6 · First genuine pilot
+
+17 December 2026 · The read-only production check found zero confirmed bookings, enquiries or quotes and the owner email preference enabled. The local suite passed all 219 tests in 30 files, scoped lint and both production builds passed. A real end-to-end sign-off still needs an eligible booking.
 
 - [ ] Open [the owner CRM](https://www.william-purnell.com/crm) and verify the first authorised booking, questionnaire, reminder and follow-up review. Approve one matching Fathom recording only with permission. Review its notes before saving.
-- [ ] Check the private quote for that opportunity. Approve only the intended version. Authorise any client-facing communication separately.
+- [ ] Mark the attended opportunity qualified and then proposed when appropriate. Review the current offer decision in the brief and check the private quote for that opportunity. Approve only the intended version. Authorise any client-facing communication separately.
 - [ ] Compare [business overview](https://www.william-purnell.com/crm?report=overview) with your actual appointments and active service agreements. Verify alert recipients, service dates and costs. Record sign-off or issues in the tracker before widening rollout.

@@ -1,6 +1,6 @@
 # Client access · Phase 5B
 
-Will chose a work email, passkey and verified recovery. No Google account is required. The planned client address is portal.william-purnell.com. The owner site at /crm remains restricted to Will.
+Will chose a work email, passkey and verified recovery. No Google account is required. The planned client address is https://william-purnell.com/portal. The bare domain redirects to www. The path returned 404 on 17 December 2026. Keep it closed until the private portal service, passkey origin, recovery and shared-origin isolation have been tested. The owner site at /crm remains restricted to Will.
 
 ## Client experience
 

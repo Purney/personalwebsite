@@ -16,7 +16,7 @@ const styles = `
 border:1px solid #7386a9;color:inherit;padding:.7rem;margin-top:.35rem;border-radius:.4rem}
 .quote button{margin-top:1rem;background:#ffbf00;color:#050a17;font-weight:700;padding:.8rem}
 .quote small{display:block;margin-top:1rem}
-@media print{body,.quote section{background:white;color:black}header,.quote>form,.quote>a,.quote details,.quote button{display:none}
+@media print{body,.quote section{background:white;color:black}header,.quote>form,.quote>a,.quote details,.quote button,.quote .internal,.quote>p{display:none}
 .quote dt,.quote strong,.quote small{color:black}.quote dd{break-inside:avoid}}
 `;
 
@@ -26,10 +26,10 @@ function money(pence) {
   return gbp.format(pence / 100);
 }
 
-function schedule({ terms: t, hash }) {
+function schedule({ terms: t, hash }, approved = false) {
   const items = { ...t, inputs: t.prerequisites };
 
-  return `<section><strong>Private draft · Version ${t.version}</strong>
+  return `<section><strong>${approved ? 'Implementation quotation' : 'Private draft'} · Version ${t.version}</strong>
     <h2>${escape(offers[t.offer])} · ${escape(t.customer)}</h2>
     <p>William Purnell Ltd · Prepared ${time(t.preparedAt)} UK · Valid until ${time(t.expires)} UK</p>
     <div class="fees"><b>${money(t.setup)} build</b><b>${money(t.monthly)} per month</b></div>
@@ -77,6 +77,21 @@ function editor(row, person, { choice, latest, revision }) {
     </section></form>`;
 }
 
+function signatureReview(row, latest, revision) {
+  return `<p>Approved internally · ${time(row.quote.approval.at)} UK. Print this quote or save it as PDF with browser headers and footers off.</p>
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="revision" value="${revision}">
+      <input type="hidden" name="hash" value="${latest.hash}">
+      <h2>Record a manual signature</h2>
+      <p>Keep the signed agreement in the private client folder. Enter a reference only, without links or file paths. Record it before expiry and before marking the opportunity won.</p>
+      <label>Authorised signer<input name="signer" required maxlength="120"></label>
+      <label>Date signed (UK)<input type="date" name="signedOn" required></label>
+      <label>Document reference<input name="reference" required maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9 _.\\-]{0,79}" placeholder="Agreement 001"></label>
+      <label><input type="checkbox" required name="verified" value="yes"> I checked the signer’s authority and the signed copy matches version ${latest.terms.version}. This locks the quote.</label>
+      <button name="action" value="record-signature">Record signature and lock version</button>
+    </form>`;
+}
+
 export async function quoteRoute(request, id, db, actor) {
   const headers = { 'Cache-Control': 'private, no-store' };
   const missing = () => new Response(null, { status: 404, headers });
@@ -110,13 +125,15 @@ export async function quoteRoute(request, id, db, actor) {
   const { latest, binding, revision, reason } = context;
   const stale = latest && (latest.terms.binding !== binding || latest.terms.expires <= Date.now());
   const approved = latest && row.quote.approval?.hash === latest.hash;
+  const signature = row.quote?.signature;
   const history = row.quote?.versions.slice(0, -1).reverse() || [];
 
   return ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← Call brief</a><h1>Implementation quote</h1>
-    <p>${escape(person.name)} · Internal review only. DocuSign and payment requests are disabled.</p>
-    ${latest ? schedule(latest) : ''}
-    ${reason ? `<p>${reason}</p>` : stale ? '<p>Expired or changed. Review and save a new version.</p>'
-      : approved ? `<p>Approved internally · ${time(row.quote.approval.at)} UK. Nothing has been sent.</p>`
+    <p>${escape(person.name)} · Arrange signing separately. Nothing is sent or charged here.</p>
+    ${latest ? schedule(latest, approved && (signature || (!reason && !stale))) : ''}
+    ${signature ? `<p>Manual signature recorded · ${escape(signature.name)} · ${escape(signature.signedOn)} · ${escape(signature.reference)}. Version locked.</p>`
+      : reason ? `<p>${reason}</p>` : stale ? '<p>Expired or changed. Review and save a new version.</p>'
+      : approved ? signatureReview(row, latest, revision)
         : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}

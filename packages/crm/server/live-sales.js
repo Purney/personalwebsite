@@ -17,6 +17,12 @@ export function salesView(row, now = Date.now()) {
   const options = paused ? {} : actions(lead, now);
   delete options.rebook;
 
+  const quote = row.quote?.versions.at(-1);
+
+  if (quote?.terms.signing === 'manual' && row.quote.signature?.hash !== quote.hash) {
+    delete options.won;
+  }
+
   if (!paused && !['lost', 'won'].includes(lead.stage)) {
     options.reply = 'Record reply';
   }

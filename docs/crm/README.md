@@ -1,10 +1,12 @@
 # CRM delivery tracker
 
+**Phase 15 · 17 December 2026** — [Owner checklist](15-owner-actions.md) updated. Manual agreement verification locks new quote versions. The restricted Drive parent and empty Gmail label were created and checked. The chosen /portal path redirects from the bare domain to www and returns 404. Access remains closed. Weekly capacity is unset. Backups deferred.
+
 **Release verification · 17 December 2026** — Both Vercel projects promoted `854664b`. All 218 tests in 30 files, scoped ESLint and both production builds passed. The signed-out report showed owner login with private no-store and noindex. Both Stripe variables were sensitive and restricted to private CRM production. A signed test invoice creation reached Atlas as unpaid. Unauthenticated webhook traffic returned 400. See [the commercial checkpoint](09-commercial.md). End-to-end client onboarding, signed agreements and live collection remain unverified.
 
 **17 December 2026 · Owner workflow** — [Phase 15](15-owner-actions.md) consolidates manual steps. Private owner tracking is separate from external authorisation. Sandbox credentials were configured for the private CRM and the five invoice events. No automatic client invitations, contract sends, billing, Gmail imports, client file sharing or backup changes. Earlier rehearsal checkpoints below are historical.
 
-**Phase 9 · 17 December 2026.** [Commercial workflow and provider setup](09-commercial.md) adds private implementation quote revisions and internal approval on real bookings. DocuSign payload preparation and a Stripe sandbox receipt endpoint are separate from real client actions. No contract dispatch, live payment or automatic onboarding. Backups remain deferred.
+**Phase 9 · 17 December 2026.** [Commercial workflow and provider setup](09-commercial.md) adds private implementation quote revisions and internal approval on real bookings. Signing is manual. Stripe receipts remain sandbox-only. No contract dispatch, live payment or automatic onboarding. Backups remain deferred.
 
 **Phase 8 · 16 December 2026.** [Individual Fathom approval](08-meetings.md) starts in the brief after confirmed attendance. The dedicated key is a sensitive production variable in the private CRM only. No real recording approved or transcript tested. First live match and reviewed save remain manual. Backups deferred by owner.
 
@@ -36,7 +38,7 @@ Both Vercel projects promoted `855e4b6`. Verified the ten-call test survived rel
 | Sales | [6 · Lead intelligence](06-research.md) | Owner-entered research, qualification, pricing and pre-call reminders | Check the first live submission |
 | Sales | [7 · Pipeline](07-pipeline.md) | Owner actions and manual correspondence | Confirm attendance, copy approved drafts and log replies |
 | Commercial | [8 · Meeting intelligence](08-meetings.md) | Saved local rehearsal, two fictional OpenAI checks | Review examples and confirm the boundary for a hosted pilot |
-| Commercial | [9 · Agreements and Stripe](09-commercial.md) | Owner quote workflow | Verify DocuSign and Stripe before issue |
+| Commercial | [9 · Agreements and Stripe](09-commercial.md) | Owner quote workflow | Verify manual signatures and sandbox payments |
 | Delivery | [10 · Onboarding](10-onboarding.md) | Internal checklist 2f8c034 | Settlement, passkeys and Drive |
 | Delivery | [11 · Implementation](11-delivery.md) | Project log 24f3191 | Client approvals and monitoring |
 | Delivery | [12 · Handover](12-handover.md) | External checks eb0e11e | Mandates and provider events |

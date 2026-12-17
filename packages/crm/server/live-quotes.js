@@ -1,4 +1,4 @@
-import { check, digest, revise, approve } from './commercial.js';
+import { check, digest, revise, approve, sign } from './commercial.js';
 import { liveBrief, validSource } from './live-research.js';
 import { pricingVersion } from './offers.js';
 
@@ -74,7 +74,7 @@ export async function saveQuote(db, actor, id, form) {
 
     const now = Date.now();
     const deal = row.quote || { id: digest(['implementation', id]), contact: row.contactId, versions: [] };
-    check(deal.contact === row.contactId && !deal.signature && !deal.envelope);
+    check(deal.contact === row.contactId && !deal.signature);
 
     if (action === 'revise') {
       const fields = validated(form);
@@ -83,7 +83,7 @@ export async function saveQuote(db, actor, id, form) {
 
       const next = deal.versions.at(-1);
       Object.assign(next.terms, {
-        binding, customer: fields.customer, invoiceDays: 14, preparedAt: now,
+        binding, customer: fields.customer, invoiceDays: 14, preparedAt: now, signing: 'manual',
         outcome: fields.outcome, target: fields.target,
         ownership: 'William Purnell Ltd retains the software and its source code. The client retains ownership of its data.',
         payment: '50% deposit after signature. Remaining balance before handover.',
@@ -91,6 +91,26 @@ export async function saveQuote(db, actor, id, form) {
         overage: 'Unused issue-sheet hours expire each month. Quote extra processing before work starts.',
       });
       next.hash = digest(next.terms);
+    } else if (action === 'record-signature') {
+      check(exact(form, ['revision', 'action', 'hash', 'signer', 'signedOn', 'reference', 'verified']) &&
+        form.get('verified') === 'yes' && latest?.terms.binding === binding &&
+        latest.hash === deal.approval?.hash && form.get('hash') === latest.hash);
+
+      const signer = form.get('signer').trim();
+      const signedOn = form.get('signedOn');
+      const reference = form.get('reference').trim();
+      const date = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit',
+      });
+
+      check(signer && signer.length <= 120 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(signer) &&
+        /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,79}$/.test(reference));
+      check(/^\d{4}-\d\d-\d\d$/.test(signedOn) && Number.isFinite(Date.parse(signedOn)) &&
+        new Date(signedOn).toISOString().startsWith(signedOn) &&
+        signedOn >= date.format(deal.approval.at) && signedOn <= date.format(now));
+
+      sign(deal, latest.hash, row.contactId, now);
+      Object.assign(deal.signature, { source: 'manual', name: signer, signedOn, reference });
     } else {
       check(action === 'approve' && latest?.terms.binding === binding && latest.terms.offer === choice.offer &&
         exact(form, ['revision', 'action', 'hash']) && form.get('hash') === latest.hash);

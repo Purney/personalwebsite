@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createHmac, randomBytes } from 'node:crypto';
 import { digest } from './commercial';
-import { projectVersion } from './live-project';
+import { projectTerms, projectVersion } from './live-project';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { afterAll, beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -18,7 +18,6 @@ import { classifyProspect, retentionReview } from './prospect-retention';
 import { dailyReviews, salesAction, salesView } from './live-sales';
 import { saveResearch, liveBrief } from './live-research';
 import { quoteContext } from './live-quotes';
-import { draftEnvelope } from './docusign';
 import { sandboxReceipt } from './stripe-test-receiver';
 
 const secret = 'x'.repeat(40);
@@ -129,7 +128,7 @@ it('checks signed sandbox invoices independently and never grants access or upda
   expect(await db.collection('opportunities').countDocuments()).toBe(0);
 });
 
-it('binds quote revisions and approvals to attended calls, current decisions and exact fees', async () => {
+it.each(['sign', 'revise'])('binds approved quotes to attended calls and exact fees before %s', async (step) => {
   const id = 'booking:' + event.id;
   const start = Date.now() - 3600000;
   await receive({ ...event, start });
@@ -174,22 +173,51 @@ it('binds quote revisions and approvals to attended calls, current decisions and
   expect(await post(approval)).toBe(409);
   expect(await render()).toContain('Approved internally');
 
-  const approved = await read();
-  const signer = await db.collection('contacts').findOne({ _id: approved.contactId });
-  const template = '11111111-1234-4567-8901-123456789abc';
-  const envelope = draftEnvelope(approved, signer, template);
-  expect(envelope.status).toBe('created');
-  expect(envelope.templateRoles[0].tabs.textTabs).toContainEqual({
-    tabLabel: 'deposit', value: 'GBP 1375.00', locked: 'true',
-  });
-  expect(() => draftEnvelope(approved, { ...signer, _id: 'other' }, template)).toThrow();
-  expect(() => draftEnvelope(approved, signer, template, latest.terms.expires)).toThrow();
+  const signature = {
+    action: 'record-signature', hash: latest.hash, revision: quoteContext(await read()).revision,
+    signer: 'Test & Co', reference: 'Agreement 001', verified: 'yes',
+    signedOn: new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date()),
+  };
+
+  if (step === 'sign') {
+    const proposed = await read();
+    proposed.sales.stage = 'proposed';
+    expect(salesView(proposed).options.won).toBeUndefined();
+    proposed.sales.stage = 'won';
+    proposed.outcome = 'client';
+    expect(projectTerms(proposed)).toBeNull();
+
+    expect(await render()).toContain('Record a manual signature');
+    expect(await post(signature, 'https://example.org')).toBe(403);
+
+    for (const invalid of [{ hash: 'other' }, { verified: 'no' }, { signedOn: '2026-02-30' },
+      { signedOn: '2099-01-01' }, { reference: 'https://example.org' }, { signer: ' ' }]) {
+      expect(await post({ ...signature, ...invalid })).toBe(409);
+    }
+
+    expect((await Promise.all([post(signature), post(signature)])).sort()).toEqual([303, 409]);
+    const signed = await read();
+    expect(signed.quote.signature).toMatchObject({ source: 'manual', hash: latest.hash, name: signature.signer });
+    expect(signed.project).toBeFalsy();
+    signed.sales.stage = 'proposed';
+    expect(salesView(signed).options.won).toBeTruthy();
+    signed.sales.stage = 'won';
+    signed.outcome = 'client';
+    expect(projectTerms(signed)).toEqual(latest.terms);
+    expect(await post({ ...fields, revision: quoteContext(signed).revision })).toBe(409);
+    expect(await render()).toContain('Test &amp; Co');
+    expect(await render()).not.toContain('Record a manual signature');
+    expect(await db.collection('audit').countDocuments({ action: 'quote-record-signature' })).toBe(1);
+    return;
+  }
 
   const edit = { ...fields, revision: quoteContext(await read()).revision, setup: '3100' };
   expect(await post(edit)).toBe(303);
   const updated = await read();
   expect(updated.quote.approval).toBeNull();
-  expect(() => draftEnvelope(updated, signer, template)).toThrow();
+  expect(await post(signature)).toBe(409);
   expect(updated.quote.versions[0]).toEqual(latest);
   expect(updated.quote.versions[1].terms.setup).toBe(310000);
   expect(await post(approval)).toBe(409);

@@ -7,19 +7,18 @@
 1. Open a new synced booking in [the CRM](https://www.william-purnell.com/crm). Verify the attendee, confirm attendance and review discovery. If no Fathom recording was approved, check the original call notes yourself.
 2. Review workload and pricing in the brief. Record the implementation offer decision after confirming attendance. A separate audit needs its existing payment schedule.
 3. Open **Prepare a quote**. Agree the legal customer, outcome, delivery dependencies, scope, client inputs, exclusions, acceptance tests and support response target. Check the editable prices. Review the discovery requirements and save.
-4. Compare the exact setup, deposit, balance, monthly fee and total. The 14-day acceptance window currently starts at version creation. Save a fresh version before eventual issue if necessary. Approve internally. This cannot send an envelope or invoice. Any revision clears approval. Changes to booking, discovery, research or pipeline can require a fresh review.
+4. Compare the exact setup, deposit, balance, monthly fee and total. The 14-day acceptance window currently starts at version creation. Save a fresh version before eventual issue if necessary. Approve internally. This cannot send an agreement or invoice. Any revision clears approval. Changes to booking, discovery, research or pipeline can require a fresh review.
 5. Preserve the original terms for existing clients. The September example informed the outcome, requirements, exclusions, service and dependencies sections only. No customer data from that document was imported. Keep quote versions in scope for manual prospect removal.
 
 New quotes use no VAT, £2,750 minimum build and £350 minimum monthly. Setup defaults to 20% of estimated annual value less 12 months of service, subject to the floor. Extra work starts at £50/hour or £350/day. Client data stays with the client and software IP with William Purnell Ltd. A 50% deposit follows signature, with any odd penny in the pre-handover balance. Invoices have 14-day terms. Monthly service starts at handover with authorisation.
 
-### DocuSign setup
+### Collect signatures manually
 
-- **Will** — Create a [developer account](https://developers.docusign.com/) and sign in to the demo environment. Use Apps and Keys to create a demo integration for the CRM. Keep credentials out of chat and Git. No production subscription or envelope is needed to start. Confirm the supplier entity and review the final contract wording, including use rights, termination, data handling, acceptance and recurring authorisation. The example is a quotation, not approval of a new contract.
-- **Template** — Create a demo template with one signer role named `Client`, a required signature and date, and locked text fields. Use these exact data labels, allowing multiline text for scope and requirements. Test long entries for clipping before use.
-
-  `customer, offer, outcome, target, scope, inputs, exclusions, acceptance, response, setup, monthly, deposit, balance, hourly, daily, support, overage, tax, payment, serviceStart, ownership, invoiceDays, noticeMonths, expires, version, fingerprint`
-
-- **Codex after account setup** — Wire the [authorization code flow](https://developers.docusign.com/platform/auth/authcode/) to owner MFA and the verified demo account. Register the implemented callback, store credentials privately and validate the template and intended signatory against the approved customer. `packages/crm/server/docusign.js` currently prepares an unsent [draft envelope](https://developers.docusign.com/docs/esign-rest-api/v2/reference/envelopes/envelopes/create/) payload only. Test with a fictional signer. Verify document content, identity, completion evidence, expiry and voiding old envelopes before enabling signature capture. A CRM approval alone is never evidence of signature.
+1. Check the legal supplier, client and signatory details and agree the contract wording separately. Complete pipeline updates before final approval. A new decision, booking change or status change can invalidate an unsigned version.
+2. Approve the exact version. Print or save as PDF with browser headers and footers disabled. Review every page for clipping, private notes and any CRM URL. Check the version fingerprint, dates, scope and price. The quote is a commercial schedule. Attach it to the agreed contract and arrange signatures yourself.
+3. Verify authority, signing date and the exact version against the returned document. Keep the original in a restricted client subfolder of **CRM Client Files**. Never share the parent. Use a unique reference such as **Agreement 001**.
+4. Before expiry, reopen the quote, enter the authorised signer, UK signing date and reference, confirm the check and select **Record signature and lock version**. If a signed copy differs, is late or the record is stale, stop and reconcile manually. Never backdate or reissue a signed version silently.
+5. The CRM stores the owner’s attestation, timestamp and quote fingerprint. It cannot authenticate the external document. New manual versions require that record before marking won. Verify the deposit separately before starting delivery. Recording a signature sends nothing and grants no access.
 
 ### Stripe sandbox and release
 
@@ -37,14 +36,14 @@ Turn confirmed requirements into a signed and paid agreement. Depends on 5D and 
 
 - [ ] 9A Use the [Phase 6 internal pricing rules](06-research.md) in packages/crm/server/offers.js as a starting point for new implementation drafts. Technical Document Search and Workflow Automation start at £2,750 plus £350 monthly. Target 20% of estimated annual value for setup plus 12 months combined. Allow offer edits before issue, snapshot the approved version and preserve existing client terms. Keep data/architectureAuditOffers.js audit schedules separate.
 - [ ] 9B Draft scope, exclusions, prerequisites, acceptance, support, rates, tax status, expiry and payment stages. Default implementation split 50% deposit and 50% before handover. Store integer pence.
-- [ ] 9C Lock the exact approved version, capture signer identity, timestamp and document hash. Superseded links cannot accept.
+- [x] 9C Record owner verification against the approved version and lock it. Signing happens outside the CRM.
 - [ ] 9D After signature and payment-request approval, create or reuse a Stripe customer and hosted deposit invoice. Store provider IDs only. Verify signed events, customer, agreement, currency, amount and settlement before eligibility.
 - [ ] 9E Reconcile invoices, payments, disputes, refunds and failures. Flag reversals for review. No automatic invitation.
 - [ ] 9F Require fresh approval on edited quotes, emails or payment requests. Record decisions and idempotency keys.
 
 ## Will · manual actions
 
-Confirm non-VAT status, minimums, client rates and terms before issue. Configure sandbox and verify signature and payment workflows.
+Confirm non-VAT status, minimums, client rates and terms before issue. Verify the manual signing and sandbox payment workflows.
 
 ## Acceptance and verification
 

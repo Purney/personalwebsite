@@ -15,6 +15,7 @@ export function projectTerms(row) {
   if (!current || !validSource(row._id) || row.status !== 'confirmed' || row.outcome !== 'client' ||
       row.review || row.sales?.stage !== 'won' || deal.hold || deal.contact !== row.contactId ||
       current.hash !== deal.approval?.hash || digest(current.terms) !== current.hash ||
+      (current.terms.signing === 'manual' && deal.signature?.hash !== current.hash) ||
       (row.project && row.project.hash !== current.hash)) {
     return null;
   }
