@@ -36,6 +36,7 @@ it('does not modify login for unrelated applications or missing client configura
 
 it('denies stale or ambiguous evidence, recovery, silent authentication and unverified email', async () => {
   const timestamp = new Date().toISOString();
+  const reasons = new Set();
 
   for (const changes of [
     { user: { email: 'person@example.com', email_verified: false } },
@@ -53,6 +54,10 @@ it('denies stale or ambiguous evidence, recovery, silent authentication and unve
   ]) {
     const { deny, setCustomClaim } = await run(changes);
     expect(deny).toHaveBeenCalledOnce();
+    reasons.add(deny.mock.calls[0][0]);
     expect(setCustomClaim).not.toHaveBeenCalled();
   }
+
+  expect(reasons.size).toBe(8);
+  expect([...reasons].join(' ')).not.toContain('person@example.com');
 });

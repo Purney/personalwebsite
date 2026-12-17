@@ -4,6 +4,8 @@
 
 ### Protected hosted device test · 17 December 2026
 
+**Returning login** — The device credential was used at 20:15:15 UTC. Auth0 recorded a Post Login denial one second later. No portal session was granted. The original combined denial could not distinguish which check failed. The Action now separates eight failure reasons without storing the email, credential, token or raw methods in diagnostic text. Retry with a clean EU application session, keeping Google owner MFA intact. Confirm both the Auth0 event and CRM result before marking login verified.
+
 **Device enrolment · 17 December 2026, 20:11 UK** — Auth0 recorded successful enrolment on the verified test account. The latest login used a password and the credential showed Never under Last Used. The owner check reported setup only. A returning passkey login is still required. Both progressive and local enrolment switches were verified off. Auth0 version 4 restored the original passkey-only Action without the temporary branch. The CRM rejects legacy setup claims even when combined with a passkey claim. Keep the owner-only test pin and callback until the device check is complete.
 
 The owner selected a hosted test. Keep the secret in the existing private CRM production environment only. The first owner-controlled test identity exists in william-portal-clients. Auth0 confirmed the approved mailbox is verified. No passkey was present at the start of the device test. No invitation, payment, agreement or membership is attached. Keep the email address, subject and links out of Git.
