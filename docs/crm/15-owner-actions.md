@@ -12,7 +12,7 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 **17 December 2026 · Subscription simulation** — A fictional Stripe test-clock customer with no email paid £350 on 17 December and renewed for £350 on simulated 17 January. The subscription was cancelled immediately on simulated 18 January without refund. Stripe showed two successful payments and a cancelled subscription. The CRM deposit listener does not reconcile subscriptions. Live billing remains off.
 
-**17 December 2026** — Stripe declined the £1,375 test payment and accepted the retry. The paid delivery and manual replay both returned 204 and Atlas retained one paid receipt. Stripe then confirmed a partial £1 refund and a £1,374 refund of the remainder. These predate the reversal listener. The historical paid receipt is not entitlement evidence. No live charge, receipt email or client invitation. The subsequent [sandbox dispute replay](09-commercial.md) stored both events for review. Still test an open dispute before closure, voiding and the remaining balance.
+**17 December 2026** — Stripe declined the £1,375 test payment and accepted the retry. The paid delivery and manual replay both returned 204 and Atlas retained one paid receipt. Stripe then confirmed a partial £1 refund and a £1,374 refund of the remainder. These predate the reversal listener. The historical paid receipt is not entitlement evidence. No live charge, receipt email or client invitation. The subsequent [sandbox dispute replay](09-commercial.md) stored both events for review. Follow-up checks passed for voiding, an open dispute through closure and the £1,375 balance. See [provider evidence](09-commercial.md).
 
 - [x] Authorise only Customers and Invoices write in the dedicated Stripe sandbox. No live access granted.
 - [ ] Review a fictional deposit, balance and monthly collection in the sandbox when available. Confirm how failed payments, refunds and disputes should affect service. No automated suspension is assumed.
@@ -21,10 +21,10 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 3 · Client identity and files
 
-**EU pilot** — The US development tenant was deleted with owner confirmation. The replacement EU development app uses the exact www callback and logout URLs. The database has public sign-ups disabled. Verify the [login rule](05b-client-access.md), invitation provisioning, recovery and two isolated identities before opening access. Keep the existing hosting setup.
+**EU pilot** — The US development tenant was deleted with owner confirmation. The replacement EU development app uses the exact www callback and logout URLs. The database has public sign-ups disabled. Verify the [login rule](05b-client-access.md), invitation provisioning, recovery and two isolated identities before opening access. The existing private CRM project verified both restricted Atlas roles and built the portal indexes. Public routing and invitations remain off.
 
 - [x] Use william-purnell.com/portal. The bare domain redirects to www and the path currently returns 404. No DNS change needed for the address check. Do not invite clients yet.
-- [ ] Choose a managed identity provider supporting work email, passkeys and verified recovery. Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.
+- [ ] Confirm who can approve recovery if you are unavailable. No Google account should be required of clients.
 - [x] Created **CRM Client Files** in the business Drive. Verified owner-only access. No customer files moved.
 - [ ] Create a separate restricted subfolder for each approved client. Check access before storing signed documents. Never share the parent. Dedicated app consent is only needed for future automation.
 - [ ] Choose two controlled test identities from different organisations. Check the intended milestone and file visibility, recovery and logout experience when the portal is ready. Approve the first invitation separately.
@@ -40,7 +40,7 @@ Use this list for decisions, sign-ins and approvals that require you personally.
 
 ## 5 · Engineering before wider rollout
 
-Codex still needs to test Stripe settlements and reversals, implement approved payment requests and reconcile recurring payments. The portal needs isolated authentication, reliable recovery, access checks for two unrelated clients and explicit publication of selected documents. Drive and mail automation remain disconnected. Entering a signature never collects money or opens access.
+Codex still needs to bind verified settlements and reversals to approved agreements, implement approved payment requests and reconcile recurring payments. The portal needs isolated authentication, reliable recovery, access checks for two unrelated clients and explicit publication of selected documents. Drive and mail automation remain disconnected. Entering a signature never collects money or opens access.
 
 ## 6 · First genuine pilot
 
