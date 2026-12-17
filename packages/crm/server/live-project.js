@@ -81,6 +81,19 @@ export function applyProject(row, form, now) {
     release(p, field('build'), field('health'));
   } else if (action === 'demo') {
     milestone(p, field('title'), field('build'), field('decision'), now);
+  } else if (action === 'final') {
+    const demo = p.milestones?.at(-1);
+    check(!p.finalAccepted && demo && demo.hash === field('hash') && demo.demo === p.deployment?.version &&
+      p.deployment.health === 'healthy' && !p.tasks?.some((task) => task.blocking && !task.done));
+    p.finalAccepted = { at: now, hash: demo.hash, build: demo.demo, evidence: field('evidence') };
+  } else if (action === 'handover') {
+    check(!p.handover && p.finalAccepted && p.deployment.health === 'healthy' &&
+      p.finalAccepted.build === p.deployment.version && field('confirmed') === 'yes');
+    p.handover = { at: now, training: field('training'), support: field('support'), evidence: field('evidence') };
+    p.reviewDue = now + 30 * day;
+  } else if (action === 'review') {
+    check(p.handover && !p.review);
+    p.review = { at: now, notes: field('notes') };
   } else {
     throw new Error('Unknown project action');
   }

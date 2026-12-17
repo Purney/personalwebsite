@@ -64,6 +64,28 @@ function delivery(p, form) {
       select('kind', 'Basis', ['hours', 'day', 'hosting', 'provider', 'fees', 'processing']) + input('value', 'Hours, 1 for a day, or GBP for expenses'))}</section>`;
 }
 
+function handover(p, form) {
+  const demo = p.milestones?.at(-1);
+  let body = '<p>Complete blockers and record a healthy build matching the latest demo reference.</p>';
+
+  if (p.handover) {
+    body = `<p>Handed over ${time(p.handover.at)} UK · ${escape(p.handover.training)} · ${escape(p.handover.support)}</p>
+      <p>Monthly service · £${(p.terms.monthly / 100).toFixed(2)} · External collection</p>
+      ${p.review ? `<p>Reviewed · ${escape(p.review.notes)}</p>` : `<p>Review due ${time(p.reviewDue)} UK</p>${form('review', 'Record review', input('notes', 'Review outcome'))}`}`;
+  } else if (p.finalAccepted) {
+    body = `<p>Final acceptance recorded. Confirm the £${(p.terms.balance / 100).toFixed(2)} balance externally before handover.</p>
+      ${form('handover', 'Record handover now', input('training', 'Setup and training completed') +
+        input('support', 'Support contact role') + input('evidence', 'External verification reference only') +
+        '<label><input type="checkbox" name="confirmed" value="yes" required> I verified full payment, client authorisation and monthly service activation externally. This entry does not charge the client.</label>')}`;
+  } else if (demo && demo.demo === p.deployment?.version && p.deployment.health === 'healthy' &&
+      !p.tasks?.some((task) => task.blocking && !task.done)) {
+    body = form('final', 'Record external final acceptance', `<input type="hidden" name="hash" value="${demo.hash}">` +
+      input('evidence', 'Client acceptance reference for demo v' + demo.version));
+  }
+
+  return `<section><h2>Handover</h2>${body}</section>`;
+}
+
 export async function projectRoute(request, id, db, actor) {
   const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -101,5 +123,6 @@ export async function projectRoute(request, id, db, actor) {
     <p>${escape(terms.scope)}</p><p>Acceptance · ${escape(terms.acceptance)}</p>
     ${onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}
+    ${p?.ready ? handover(p, form) : ''}
     </div>`, styles);
 }

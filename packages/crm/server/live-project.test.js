@@ -35,6 +35,27 @@ function readyCase() {
   return state;
 }
 
+function handoverCase() {
+  const state = readyCase();
+  const { act, row } = state;
+  act('release', { build: 'v1', health: 'healthy' });
+  act('demo', { build: 'v1', title: 'Review', decision: 'Accepted' });
+  const hash = row.project.milestones[0].hash;
+  expect(() => act('final', { hash: 'old', evidence: 'Ext' })).toThrow();
+  act('final', { hash, evidence: 'Ext' });
+  const fields = { training: 'Done', support: 'IT', evidence: 'REF' };
+  expect(() => act('handover', fields)).toThrow();
+  act('handover', { ...fields, confirmed: 'yes' });
+  expect(() => act('handover', { ...fields, confirmed: 'yes' })).toThrow();
+  return state;
+}
+
+it('records a checked handover without fabricating a provider subscription', () => {
+  const { row, now } = handoverCase();
+  expect(row.project.reviewDue).toBe(now + 30 * day);
+  expect(row.project.subscription).toBeUndefined();
+});
+
 it('tracks work, deployment history and costs without double counting', () => {
   const { act, row } = readyCase();
   act('task', { title: 'Test', kind: 'Build' });

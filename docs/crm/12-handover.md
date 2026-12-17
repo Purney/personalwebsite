@@ -1,5 +1,7 @@
 # 12 · Handover and subscriptions
 
+**Owner workflow** — Match the latest demo reference to the healthy build and resolve blocking tasks. Record external final acceptance, then verify balance, payment authority and subscription externally. Record training and support arrangements at actual handover. A 30-day review appears on the project. No invoice, debit, subscription or testimonial is sent.
+
 ## Implementation checkpoint · fictional workspace
 
 Scoped lint and six tests passed. The owner rehearsal supports final sign-off, separate balance approval, training, recurring consent, monthly invoices, failure review and testimonials. Test-mode subscription requests were mocked. No live mandates or billing. Dates use UTC with month-end clamping and an example 30-day review.
