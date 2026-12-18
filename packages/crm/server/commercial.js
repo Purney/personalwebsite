@@ -66,7 +66,7 @@ export function settled(deal, kind) {
     item.status === 'paid' && item.paid === item.amount && !item.refunded);
 }
 
-export function stripeEvent(raw, signature, secret, now) {
+function signedEvent(raw, signature, secret, now, live) {
   check(Buffer.isBuffer(raw) && raw.length <= 1000000 && secret?.startsWith('whsec_') && secret.length >= 24);
   const parts = signature.split(',');
   const stamps = parts.filter((part) => /^t=\d{10}$/.test(part));
@@ -76,8 +76,16 @@ export function stripeEvent(raw, signature, secret, now) {
 
   check(parts.some((part) => /^v1=[0-9a-f]{64}$/.test(part) && timingSafeEqual(expected, Buffer.from(part.slice(3), 'hex'))));
   const event = JSON.parse(raw.toString('utf8'));
-  check(event.livemode === false && /^evt_\w+$/.test(event.id));
+  check(event.livemode === live && /^evt_\w+$/.test(event.id));
   return event;
+}
+
+export function stripeEvent(raw, signature, secret, now) {
+  return signedEvent(raw, signature, secret, now, false);
+}
+
+export function liveStripeEvent(raw, signature, secret, now) {
+  return signedEvent(raw, signature, secret, now, true);
 }
 
 // Only accept verified Stripe events or server-generated rehearsal fixtures.

@@ -1,0 +1,249 @@
+// @vitest-environment node
+import { createHmac } from 'node:crypto';
+import { MongoClient } from 'mongodb';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { digest, sign } from './commercial';
+import { approveBilling, billable, billingView } from './live-billing';
+import { liveConfigured, liveReceipt, liveReport } from './stripe-live';
+import { sandboxReport } from './stripe-reconciliation';
+
+const env = {
+  VERCEL_ENV: 'production', CRM_STRIPE_LIVE_ENABLED: 'true', CRM_STRIPE_LIVE_INVOICES: 'true',
+  CRM_STRIPE_LIVE_KEY: 'rk_live_' + 'a'.repeat(30), CRM_STRIPE_LIVE_WEBHOOK: 'whsec_' + 'b'.repeat(30),
+  CRM_STRIPE_LIVE_CHECKOUT: 'true',
+};
+const id = 'booking:' + 'f'.repeat(32);
+const person = { _id: 'contact', email: 'test@example.invalid' };
+const customer = 'cus_example';
+const now = Date.now();
+const terms = {
+  agreement: digest(['implementation', id]), customer: 'Example Ltd', signing: 'manual', invoiceDays: 14,
+  currency: 'gbp', setup: 275000, deposit: 137500, balance: 137500, monthly: 35000, expires: now + 86400000,
+};
+const hash = digest(terms);
+let db;
+let client;
+let server;
+let row;
+let api;
+let invoices;
+let recipient;
+let account;
+let checkout;
+let sequence = 0;
+
+beforeAll(async () => {
+  server = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  client = await MongoClient.connect(server.getUri());
+  db = client.db('billing_test');
+}, 120000);
+
+afterAll(async () => {
+  await client?.close();
+  await server?.stop();
+});
+
+beforeEach(async () => {
+  await db.dropDatabase();
+  const quote = { id: terms.agreement, contact: person._id, versions: [{ hash, terms }], approval: { hash, at: now } };
+  sign(quote, hash, person._id, now);
+  quote.signature.source = 'manual';
+  row = { _id: id, status: 'confirmed', outcome: 'client', contactId: person._id, sales: { stage: 'won' }, quote };
+  await db.collection('opportunities').insertOne(row);
+  await db.collection('contacts').insertOne(person);
+
+  invoices = {};
+  checkout = null;
+  account = { object: 'account', id: 'acct_1P45sgCLXFtDKPdP', charges_enabled: true };
+  recipient = { object: 'customer', id: customer, email: person.email, name: terms.customer };
+  api = vi.fn(async (url, init) => {
+    const path = new URL(url).pathname.slice(4);
+    const ok = (data) => Response.json({ ...data, livemode: true });
+
+    if (path === 'account') {
+      return Response.json(account);
+    }
+
+    if (path === 'customers/' + customer) {
+      return ok(recipient);
+    }
+
+    if (path.startsWith('prices/')) {
+      return ok({ id: path.slice(7), currency: 'gbp', billing_scheme: 'per_unit', active: true,
+        unit_amount: path.endsWith('wrong') ? 500 : 35000,
+        recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } });
+    }
+
+    if (path === 'checkout/sessions') {
+      expect(init.body.get('mode')).toBe('subscription');
+      expect(init.body.get('line_items[0][price]')).toBe('price_test');
+      checkout = { id: 'cs_live_test', object: 'checkout.session', livemode: true, customer, mode: 'subscription',
+        client_reference_id: init.body.get('client_reference_id'), amount_total: 35000, currency: 'gbp',
+        url: 'https://checkout.stripe.com/example', status: 'open', expires_at: Date.now() / 1000 + 100 };
+      return ok(checkout);
+    }
+
+    if (path === 'checkout/sessions/cs_live_test') {
+      return ok(checkout);
+    }
+
+    if (path === 'subscriptions/sub_example') {
+      return ok({ id: 'sub_example', customer, status: 'active', created: Math.ceil(now / 1000),
+        metadata: { crm_reference: checkout?.client_reference_id },
+        collection_method: 'charge_automatically', items: { has_more: false, data: [{ quantity: 1,
+          price: { id: 'price_test', currency: 'gbp', unit_amount: 35000, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } } }] } });
+    }
+
+    if (path === 'invoices') {
+      expect(init.body.get('auto_advance')).toBe('false');
+      expect(init.body.get('days_until_due')).toBe('14');
+      const key = 'in_' + Object.keys(invoices).length;
+      invoices[key] = { id: key, customer, object: 'invoice', livemode: true, created: Math.ceil(now / 1000),
+        customer_email: person.email, collection_method: 'send_invoice', auto_advance: false, status: 'draft',
+        currency: 'gbp', metadata: { crm_reference: init.body.get('metadata[crm_reference]') } };
+      return ok(invoices[key]);
+    }
+
+    if (path === 'invoiceitems') {
+      const invoice = init.body.get('invoice');
+      const amount = Number(init.body.get('amount'));
+      Object.assign(invoices[invoice], { total: amount, amount_due: amount });
+      return ok({ invoice, amount, currency: 'gbp' });
+    }
+
+    if (path === 'charges/ch_test') {
+      return ok(charge);
+    }
+
+    expect(init.method).toBe('GET');
+    expect(path.startsWith('invoices/')).toBe(true);
+    return ok(invoices[path.slice(9)]);
+  });
+});
+
+const charge = { object: 'charge', id: 'ch_test', livemode: true, customer, amount: 137500, amount_refunded: 137500,
+  paid: true, currency: 'gbp', payment_intent: 'pi_in1' };
+
+function submit(stage, change = {}) {
+  return approveBilling(db, 'owner', id, new URLSearchParams({
+    stage, customer, confirm: 'yes', revision: billable(row, person), ...change,
+  }), env, api);
+}
+
+async function deliver(type, item, eventId = 'evt_' + ++sequence, live = true) {
+  const stamp = Math.floor(Date.now() / 1000);
+  const body = JSON.stringify({ id: eventId, type, livemode: live, data: { object: item } });
+  const mac = createHmac('sha256', env.CRM_STRIPE_LIVE_WEBHOOK).update(stamp + '.' + body).digest('hex');
+  const request = new Request('https://example.invalid/api/stripe-live', {
+    method: 'POST', body, headers: { 'stripe-signature': 't=' + stamp + ',v1=' + mac },
+  });
+  return (await liveReceipt(request, () => db, env, api)).status;
+}
+
+function pay(invoice) {
+  const amount = invoice.total;
+  return Object.assign(invoice, {
+    status: 'paid', amount_paid: amount, amount_remaining: 0, payments: { has_more: false, data: [{
+      object: 'invoice_payment', invoice: invoice.id, status: 'paid', currency: 'gbp', amount_paid: amount,
+      livemode: true, payment: { type: 'payment_intent', payment_intent: 'pi_' + invoice.id.replace('in_', 'in') },
+    }] },
+  });
+}
+
+describe('live billing controls with simulated Stripe responses', () => {
+  it('rejects preview, sandbox secrets, forged deliveries and wrong account or recipient', async () => {
+    expect(liveConfigured({ ...env, VERCEL_ENV: 'preview' })).toBe(false);
+    expect(liveConfigured({ ...env, CRM_STRIPE_LIVE_KEY: 'rk_test_example' })).toBe(false);
+    expect(liveConfigured({ ...env, CRM_STRIPE_SANDBOX_WEBHOOK: env.CRM_STRIPE_LIVE_WEBHOOK })).toBe(false);
+    expect((await liveReceipt(new Request('https://example.invalid'), () => db, env, api)).status).toBe(400);
+    expect(await deliver('charge.refunded', charge, 'evt_wrong', false)).toBe(400);
+    await expect(submit('balance')).rejects.toThrow();
+    await expect(submit('deposit', { revision: 'old' })).rejects.toThrow();
+    await expect(submit('deposit', { amount: '1' })).rejects.toThrow();
+    expect(api).not.toHaveBeenCalled();
+    recipient.email = 'other@example.invalid';
+    await expect(submit('deposit')).rejects.toThrow();
+    recipient.email = person.email;
+    account.id = 'acct_wrong';
+    await expect(submit('deposit')).rejects.toThrow();
+    expect(api.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
+  });
+
+  it('requires separate approval, deduplicates deliveries and holds a refunded balance', async () => {
+    await submit('deposit');
+    await expect(submit('deposit')).rejects.toThrow();
+    const paid = pay(invoices.in_0);
+    expect(await deliver('invoice.paid', paid, 'evt_first')).toBe(204);
+    expect(await deliver('invoice.paid', paid, 'evt_first')).toBe(204);
+    expect((await liveReport(db)).matchedPence).toBe(137500);
+    await expect(submit('balance')).rejects.toThrow();
+    row.project = { hash, terms, revision: 1, finalAccepted: { at: now } };
+    await db.collection('opportunities').replaceOne({ _id: id }, row);
+    await submit('balance');
+    expect(await deliver('charge.refunded', charge)).toBe(204);
+    expect(await deliver('invoice.paid', pay(invoices.in_1))).toBe(204);
+    const report = await liveReport(db);
+    expect(report.rows).toHaveLength(2);
+    expect(report.rows.some((entry) => entry.state === 'Refund review')).toBe(true);
+    expect(report.matchedPence).toBe(137500);
+    expect((await sandboxReport(db)).rows).toHaveLength(0);
+    expect(await db.collection('audit').countDocuments()).toBe(4);
+    expect(await db.collection('opportunities').findOne({ _id: id })).toEqual(row);
+  });
+
+  it('validates an approved monthly Checkout and reconciles the first invoice once', async () => {
+    await submit('deposit');
+    await deliver('invoice.paid', pay(invoices.in_0));
+    row.project = { hash, terms, revision: 1, finalAccepted: { at: now } };
+    await db.collection('opportunities').replaceOne({ _id: id }, row);
+    await submit('balance');
+    await deliver('invoice.paid', pay(invoices.in_1));
+    await expect(submit('monthly', { subscription: 'price_wrong' })).rejects.toThrow();
+    expect(checkout).toBeNull();
+    await submit('monthly', { subscription: 'price_test' });
+    expect((await billingView(db, row, person, env, api)).link).toBe(checkout.url);
+    expect(await deliver('checkout.session.completed', checkout)).toBe(503);
+
+    Object.assign(checkout, { status: 'complete', subscription: 'sub_example', invoice: 'in_first', payment_status: 'paid' });
+    invoices.in_first = pay({ ...invoices.in_1, id: 'in_first', amount_due: 35000, total: 35000,
+      collection_method: 'charge_automatically', billing_reason: 'subscription_create',
+      parent: { subscription_details: { subscription: 'sub_example' } } });
+    expect(await deliver('checkout.session.completed', checkout)).toBe(204);
+    expect(await deliver('checkout.session.completed', checkout)).toBe(204);
+    expect(await deliver('invoice.paid', invoices.in_first)).toBe(204);
+    expect((await liveReport(db)).matchedPence).toBe(310000);
+    expect((await billingView(db, row, person, env, api)).link).toBeUndefined();
+  });
+
+  it('links monthly payments after handover and holds failed renewals through retry', async () => {
+    await submit('deposit');
+    await deliver('invoice.paid', pay(invoices.in_0));
+    row.project = { hash, terms, revision: 1, finalAccepted: { at: now } };
+    await db.collection('opportunities').replaceOne({ _id: id }, row);
+    await submit('balance');
+    await deliver('invoice.paid', pay(invoices.in_1));
+    row.project.handover = { at: now };
+    row.project.revision++;
+    await db.collection('opportunities').replaceOne({ _id: id }, row);
+    expect((await billingView(db, row, person, env)).next).toBe('monthly');
+    await submit('monthly', { subscription: 'sub_example' });
+
+    for (const reason of ['subscription_create', 'subscription_cycle']) {
+      const key = reason === 'subscription_create' ? 'in_first' : 'in_renew';
+      const item = { ...invoices.in_1, id: key, total: 35000, amount_due: 35000, billing_reason: reason,
+        collection_method: 'charge_automatically', parent: { subscription_details: { subscription: 'sub_example' } } };
+      invoices[key] = item;
+
+      if (key === 'in_renew') {
+        expect(await deliver('invoice.payment_failed', item)).toBe(204);
+      }
+
+      expect(await deliver('invoice.paid', pay(item))).toBe(204);
+    }
+
+    const result = await liveReport(db);
+    expect(result.matchedPence).toBe(310000);
+    expect(result.rows.some((entry) => entry.state === 'Renewal review')).toBe(true);
+  });
+});

@@ -63,7 +63,7 @@ function matches(plan, row) {
 
 // Rebuild from immutable evidence so a reversal may arrive before its invoice.
 // A paid snapshot never overrides a review flag or a conflicting payment.
-export function reconcileSandbox(bindings, receipts) {
+export function reconcilePayments(bindings, receipts) {
   const plans = group(bindings, (row) => row.providerHash);
   const invoices = group(receipts.filter((row) => row.type.startsWith('invoice.')), (row) => row.objectHash);
   const payments = group(receipts.filter((row) => row.type === 'invoice.paid' && row.paidInFull && row.paymentHash),
@@ -88,7 +88,7 @@ export function reconcileSandbox(bindings, receipts) {
       [...paymentIds].some((id) => payments.get(id)?.some((row) => row.objectHash !== invoice)));
     let state = 'Pending';
 
-    if (disputed || refunded || conflict) {
+    if (disputed || refunded || conflict || events.some((row) => row.reviewRequired)) {
       state = disputed ? 'Dispute review' : refunded ? 'Refund review' : 'Payment review';
     } else if (voided) {
       state = 'Void';
@@ -112,6 +112,8 @@ export function reconcileSandbox(bindings, receipts) {
 
   return { rows: rows.sort((a, b) => b.received - a.received), matchedPence, unmatchedReversals };
 }
+
+export const reconcileSandbox = reconcilePayments;
 
 export async function sandboxReport(db) {
   const records = await db.collection('preferences').find({

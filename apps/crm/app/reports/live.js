@@ -3,12 +3,37 @@ import { escape } from '../guidance.js';
 import { offers } from '../../../../packages/crm/server/research.js';
 import { validSource } from '../../../../packages/crm/server/live-research.js';
 import { allowance } from '../../../../packages/crm/server/live-project.js';
+import { liveApi, liveConfigured, liveReport } from '../../../../packages/crm/server/stripe-live.js';
 
 const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 const month = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', month: 'short', year: 'numeric' });
 
 function money(pence) {
   return currency.format(pence / 100);
+}
+
+async function payments(db) {
+  if (!liveConfigured()) {
+    return '<p>Live Stripe reconciliation is off.</p>';
+  }
+
+  const connected = await liveApi(process.env).then(() => true, () => false);
+  const { matchedPence, rows, unmatchedReversals } = await liveReport(db);
+  const review = rows.filter((item) => !['Matched', 'Void', 'Pending'].includes(item.state));
+  const sources = await db.collection('preferences').find({ _id: /^live-binding:/ },
+    { projection: { source: 1, agreement: 1 } }).toArray();
+  const links = new Map(sources.map((entry) => [entry.agreement, entry.source]));
+
+  return `<h2>Live Stripe payments</h2>
+    <p>${connected ? 'William Purnell Ltd account verified.' : 'Stripe account check failed. Drafts are blocked. Figures may be out of date.'}</p>
+    <p>${money(matchedPence)} matched across linked invoices.
+    This excludes refunds, disputes and payments awaiting review.</p>
+    <p>${review.length} to review · ${unmatchedReversals} reversals without a matching payment</p>
+    ${review.map((item) => {
+      const id = links.get(item.agreement);
+      const label = escape(item.state) + ' · ' + escape(item.stage || 'Check in Stripe') + ' · ' + money(item.amount);
+      return validSource(id) ? `<p><a href="/crm?quote=${id}">${label}</a></p>` : `<p>${label}</p>`;
+    }).join('')}`;
 }
 
 export async function businessReport(db, now = Date.now()) {
@@ -104,7 +129,7 @@ export async function businessReport(db, now = Date.now()) {
     <aside><h2>Service forecast</h2><p>${money(recurring)} per month from recorded handovers · ${ended} ended</p>
     <p>${minutes} included minutes remaining across active cycles.</p>
     <p>${money(costs)} recorded project costs to date.</p>
-    <p>Cash, outstanding invoices and paid conversion are unavailable until live Stripe reconciliation.</p>
+    ${await payments(db)}
     <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></aside></div>
     <h2>Bookings by CRM intake month</h2><p>Includes cancellations. Each recorded stage counts once per booking.
     ${enquiries} separate enquiries excluded.</p>${breakdown.join('') || '<p>No synced bookings yet.</p>'}`);

@@ -37,17 +37,17 @@ async function readStripe(path, key, transport) {
   return value;
 }
 
-async function reversalReceipt(event, key, transport) {
+export async function reversalReceipt(event, read, live) {
   const item = event.data?.object;
   const refund = event.type === 'charge.refunded';
 
-  if (item?.livemode !== false || item.currency !== 'gbp' ||
+  if (item?.livemode !== live || item.currency !== 'gbp' ||
       (refund ? item.object !== 'charge' || !/^ch_[a-zA-Z0-9]+$/.test(item.id)
         : item.object !== 'dispute' || !/^d[up]_[a-zA-Z0-9]+$/.test(item.id))) {
     return null;
   }
 
-  const current = await readStripe((refund ? 'charges/' : 'disputes/') + item.id, key, transport);
+  const current = await read((refund ? 'charges/' : 'disputes/') + item.id);
   check(current.id === item.id && current.object === item.object && current.currency === 'gbp' &&
     current.amount === item.amount && Number.isSafeInteger(current.amount) && current.amount > 0);
 
@@ -55,7 +55,7 @@ async function reversalReceipt(event, key, transport) {
     check(current.charge === item.charge && /^ch_[a-zA-Z0-9]+$/.test(current.charge));
   }
 
-  const charge = refund ? current : await readStripe('charges/' + current.charge, key, transport);
+  const charge = refund ? current : await read('charges/' + current.charge);
   check(charge.object === 'charge' && charge.currency === 'gbp' && charge.paid === true &&
     charge.id === (refund ? item.id : item.charge) && current.amount <= charge.amount);
 
@@ -83,7 +83,7 @@ async function reversalReceipt(event, key, transport) {
 }
 
 // Only the single-payment sandbox scenario is supported. A manually marked invoice is insufficient.
-function verifiedPayment(invoice) {
+export function verifiedPayment(invoice, live = false) {
   const payments = invoice.payments;
 
   if (payments?.has_more !== false || !Array.isArray(payments.data)) {
@@ -93,7 +93,7 @@ function verifiedPayment(invoice) {
   const paid = payments.data.filter((item) => item.status === 'paid');
   const payment = paid[0];
 
-  return paid.length === 1 && payment.object === 'invoice_payment' && payment.livemode === false &&
+  return paid.length === 1 && payment.object === 'invoice_payment' && payment.livemode === live &&
     payment.invoice === invoice.id && payment.currency === 'gbp' && payment.amount_paid === invoice.amount_due &&
     payment.payment?.type === 'payment_intent' && /^pi_[a-zA-Z0-9]+$/.test(payment.payment.payment_intent);
 }
@@ -141,7 +141,7 @@ export async function sandboxReceipt(request, connect, env, transport = fetch) {
     }
 
     if (reversals.includes(event.type)) {
-      const receipt = await reversalReceipt(event, key, transport);
+      const receipt = await reversalReceipt(event, (path) => readStripe(path, key, transport), false);
 
       if (receipt) {
         await receipts.updateOne(identity, { $setOnInsert: receipt }, { upsert: true });

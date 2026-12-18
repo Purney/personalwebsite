@@ -1,5 +1,23 @@
 # 9 · Agreements and Stripe
 
+## Live billing · 18 December 2026
+
+William approved restricted live access for William Purnell Ltd, reviewed draft invoices and individually approved monthly Checkout links. Never send a link, charge a card, change access or sign an agreement on the owner's behalf from this flow. Backups remain deferred.
+
+### Deployment and verification
+
+1. Use only the private CRM project, production environment. Configure a restricted live key as sensitive `CRM_STRIPE_LIVE_KEY`. Customers, Charges and Refunds, Payment Disputes, Prices and Subscriptions need read access. Invoices and Checkout Sessions need write. Confirm the key can retrieve the current account. Do not use full-access keys.
+2. Register the account's own snapshot events at `https://william-purnell-crm.vercel.app/api/stripe-live`. Use `invoice.finalized`, `invoice.payment_failed`, `invoice.paid`, `invoice.voided`, `invoice.marked_uncollectible`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` and `checkout.session.completed`. Store its distinct signing secret in sensitive `CRM_STRIPE_LIVE_WEBHOOK`. Never reuse the sandbox destination.
+3. Set `CRM_STRIPE_LIVE_ENABLED=true` and redeploy. Check the account confirmation under Business overview, unsigned webhook rejection (400) and the separate sandbox endpoint. Missing configuration returns 404. Only enable `CRM_STRIPE_LIVE_INVOICES=true` and `CRM_STRIPE_LIVE_CHECKOUT=true` for approved actions. Redeploy after changes. Turn off these last two flags to stop new drafts and Checkout sessions while keeping receipts active. Existing Stripe sessions, drafts and subscriptions remain in Stripe.
+
+### First client
+
+- Record and verify the manual signature and mark the sale won. Use an existing Stripe customer whose name exactly matches the signed contracting party and whose email matches the CRM contact. Check the Stripe account's supplier details, tax treatment, payment instructions and client terms before sending anything.
+- Open the signed quote before starting the project. Approve the deposit. Review the draft in Stripe, including recipient, tax, amount and 14-day terms. Finalise and deliver manually. Reopen the quote and confirm a matched deposit before the manual project checklist. The final balance requires recorded final acceptance. Do not start this flow for an already billed contract.
+- At handover after both payments match, verify no subscription already exists. Approve one GBP monthly price ID matching the signed fee. Review and privately share the Checkout link with the verified client. Payment starts at checkout. Confirm the subscription and matched first payment before recording handover. For an externally activated subscription, record handover and link its active subscription ID instead. Replay any missed initial invoice event after linking.
+- A new checkout, charge or email is never triggered by a redirect. If approval is interrupted, inspect Stripe first. Retry the same operation within 23 hours. An expired link, changed approval, missing receipt, or unresolved mismatch requires manual review. Never clear the approval to generate a second payment request. Reconcile missed deliveries against Stripe and resend the original signed events. Refunds, disputes and failed renewals stay under review even after retries. Resolve changes and cancellations directly in Stripe. No automatic client access changes or audited clearance yet.
+- Release checks still require provider confirmation of live settings, first genuine payment and renewal reconciliation. Test fixtures never count as real client evidence.
+
 ## Sandbox reconciliation · 17 December 2026
 
 Open **Business overview → Review Stripe sandbox payments** after deploying the CRM changes. The report uses signed sandbox receipts only. It never counts test money as revenue, changes a live project or grants portal access.
@@ -17,7 +35,7 @@ The trusted adapter records hashed customer, agreement, signed version, stage, p
 
 **Owner decision** — Hold failed renewals, refunds and disputes for review. Leave existing client access unchanged. A later successful retry alone cannot clear a renewal flag. The renewal retry was verified locally.
 
-**Remaining before real billing** — Verify a hosted renewal bound to a signed agreement. Implement dedicated live-mode credentials, provider and recipient checks, payment-request approvals on genuine signed quotes, production receipt processing, subscription changes, cancellations and an audited review outcome. Keep the test receiver separate.
+**Remaining sandbox check** — Verify a hosted renewal bound to a signed agreement. Keep the test receiver separate.
 
 ## Phase 15 · Sandbox verification
 

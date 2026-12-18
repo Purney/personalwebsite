@@ -5,6 +5,7 @@ import { offers } from '../../../packages/crm/server/research.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
+import { approveBilling, billingView, stages } from '../../../packages/crm/server/live-billing.js';
 
 const styles = `
 .quote{max-width:54rem;overflow-wrap:anywhere}
@@ -92,6 +93,46 @@ function signatureReview(row, latest, revision) {
     </form>`;
 }
 
+function billingPanel(view, row, person) {
+  if (!view) {
+    return '';
+  }
+
+  const { bindings, rows, next, revision } = view;
+  const terms = row.quote.terms;
+  const monthly = next === 'monthly';
+  const checkout = monthly && view.checkoutEnabled && !row.project?.handover;
+  const history = bindings.map((entry) => {
+    const payments = rows.filter((item) => item.stage === entry.stage);
+    return `<article><h3>${stages[entry.stage]} · ${money(entry.amountPence)}</h3>
+      <p>Stripe reference <code>${escape(entry.provider)}</code></p>
+      ${payments.map((item) => `<p>${time(item.received)} UK · ${escape(item.state)}
+        ${item.refunded ? ' · Refunded ' + money(item.refunded) : ''}</p>`).join('') ||
+        '<p>Awaiting Stripe evidence. Check the invoice or subscription in Stripe.</p>'}</article>`;
+  }).join('');
+
+  return `<section class="internal"><h2>Live Stripe billing</h2>${history}
+    <p>Review failed payments, refunds and disputes in Stripe. Client access stays unchanged.</p>
+    ${view.link ? `<p>Approved monthly Checkout · ${money(terms.monthly)} per month. Share privately with ${escape(person.email)} only.</p>
+      <label>Copy this payment link<input readonly value="${escape(view.link)}"></label>`
+      : view.pending ? '<p>Checkout link unavailable. Check the session in Stripe before proceeding.</p>' : ''}
+    ${next ? `<form method="post" autocomplete="off">
+      <h3>${stages[next]} · ${money(terms[next])}${monthly ? ' per month' : ''}</h3>
+      <p>${escape(terms.customer)} · ${escape(person.email)} · Signed version ${terms.version}</p>
+      <input type="hidden" name="revision" value="${revision}">
+      <input type="hidden" name="stage" value="${next}">
+      <label>Stripe customer ID<input required name="customer" pattern="cus_[A-Za-z0-9]+" maxlength="100"></label>
+      ${checkout ? '<label>Stripe monthly price ID<input required name="subscription" pattern="price_[A-Za-z0-9]+" maxlength="100"></label><p>The first payment is taken at checkout, followed by monthly payments. Share only at handover. No email is sent.</p>'
+        : monthly ? '<label>Active Stripe subscription ID<input required name="subscription" pattern="sub_[A-Za-z0-9]+" maxlength="100"></label>'
+        : '<p>Payment terms are 14 days. Check and send the draft separately in Stripe. No automatic charge.</p>'}
+      <label><input type="checkbox" name="confirm" value="yes" required> I verified the recipient and signed fees.
+        ${checkout ? 'I confirm handover is ready, no subscription already exists and I approve this recurring payment link.'
+          : monthly ? 'I checked client authorisation and the handover date.' : 'I approve this live draft.'}</label>
+      <button name="action" value="billing">${checkout ? 'Approve and prepare Checkout link'
+        : monthly ? 'Link existing subscription' : 'Create Stripe draft'}</button>
+    </form>` : '<p>No new billing action is available at this stage.</p>'}</section>`;
+}
+
 export async function quoteRoute(request, id, db, actor) {
   const headers = { 'Cache-Control': 'private, no-store' };
   const missing = () => new Response(null, { status: 404, headers });
@@ -106,9 +147,16 @@ export async function quoteRoute(request, id, db, actor) {
     }
 
     try {
-      await saveQuote(db, actor, id, new URLSearchParams(await boundedText(request.body, 96000)));
+      const form = new URLSearchParams(await boundedText(request.body, 96000));
+
+      if (form.get('action') === 'billing' && form.getAll('action').length === 1) {
+        form.delete('action');
+        await approveBilling(db, actor, id, form);
+      } else {
+        await saveQuote(db, actor, id, form);
+      }
     } catch {
-      return new Response('Quote unavailable or changed. Reopen the brief and check the latest version, required fields and minimum prices.', { status: 409, headers });
+      return new Response('Reopen the quote and check the latest version, fields and fees. For billing, check Stripe for an existing draft and confirm the customer name and email before retrying.', { status: 409, headers });
     }
 
     return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?quote=' + id } });
@@ -136,6 +184,7 @@ export async function quoteRoute(request, id, db, actor) {
       : approved ? signatureReview(row, latest, revision)
         : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
+    ${billingPanel(await billingView(db, row, person), row, person)}
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
     ${reason ? '' : editor(row, person, context)}</div>`, styles);
 }
