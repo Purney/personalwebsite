@@ -84,7 +84,7 @@ export async function recordingRoute(request, id, db, actor) {
 
   const back = '/crm?brief=' + id + '#discovery';
   const page = (body) => ownerPage(`<div class="recording"><a href="${back}">← Call brief</a>
-    <h1>Fathom review</h1>${body}</div>`, styles);
+    <h1>Fathom review</h1>${body}</div>`, styles, 'Fathom review');
   const stale = () => page('<p>This approval is invalid, expired or already used. Return to the brief and check the latest booking.</p>');
 
   if (!key) {

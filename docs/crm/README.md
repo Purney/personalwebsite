@@ -1,5 +1,11 @@
 # CRM delivery tracker
 
+**19 December 2026 · Owner workspace and test portal** — The [CRM](https://www.william-purnell.com/crm) links to sales reviews, briefs, notifications, project reviews and payment evidence. A signed project shows the matched deposit separately from manual checks. Open a started project and choose **Portal preview** to draft short updates, review the client layout and remove entries. Only explicitly entered titles appear in this private preview. No publishing, file permissions, invitations or email delivery result from editing it.
+
+The [portal](https://www.william-purnell.com/portal) now has a passkey pilot for approved test identities only. This supersedes older notes about a 404. Document titles are references to files held separately. Real invitations and account recovery remain pending. Backups remain deferred.
+
+Verification included 188 CRM tests, scoped ESLint, the CRM build and offline Chrome at 360px and 1280px across eight example screens. Repeat the browser check with `node scripts/crm-interface-check.mjs`. For the final device checks, confirm owner MFA, North Quay Studio sign-in, refresh and sign-out, then complete Cedar Works enrolment in a timed window and confirm isolation in both directions after the exception is removed. See [owner actions](15-owner-actions.md) for the separate commercial checks.
+
 **Phase 15 · 17 December 2026** — [Owner checklist](15-owner-actions.md) updated. Manual agreement verification locks new quote versions. The restricted Drive parent and empty Gmail label were created and checked. The chosen /portal path redirects from the bare domain to www and returns 404. Access remains closed. Weekly capacity is unset. Backups deferred.
 
 **Release verification · 17 December 2026** — Both Vercel projects promoted `854664b`. All 218 tests in 30 files, scoped ESLint and both production builds passed. The signed-out report showed owner login with private no-store and noindex. Both Stripe variables were sensitive and restricted to private CRM production. A signed test invoice creation reached Atlas as unpaid. Unauthenticated webhook traffic returned 400. See [the commercial checkpoint](09-commercial.md). End-to-end client onboarding, signed agreements and live collection remain unverified.

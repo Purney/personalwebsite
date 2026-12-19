@@ -1,5 +1,7 @@
+import { brand, workspaceStyle } from '../../../packages/crm/server/workspace-style.js';
+
 const service = {
-  detail: 'Technical Detail Search',
+  detail: 'Technical Document Search',
   audit: 'Architecture audit',
   general: 'Automation',
 };
@@ -31,17 +33,17 @@ function opportunity(item, activities) {
   const timeline = history.map((event) => `<li>${label(event)} · ${ukDate.format(event.receivedAt)}</li>`).join('');
   const badge = item.review ? '<mark>Check match</mark>' : '';
 
-  return `<details>
-    <summary><b>${contact(item)}</b> ${badge}
+  return `<article class="opportunity">
+    <div><b>${contact(item)}</b> ${badge}
       <span>${service[item.kind]} · ${labels[item.status]}</span>
-      <span>${item.start ? ukDate.format(item.start) : 'Awaiting follow-up'}</span>
-    </summary>
+      <span>${item.start ? ukDate.format(item.start) : 'Awaiting follow-up'}</span></div>
+    <a class="open" href="/crm?brief=${escape(item._id)}" aria-label="Open brief for ${contact(item)}">Open brief →</a>
+    <details><summary>Contact and activity</summary>
     <div class="history"><p>${escape(item.email)}</p>
-    <a href="/crm?brief=${escape(item._id)}">Open research and pricing →</a>
     ${item.briefReminder?.state === 'review' ? '<p>Check reminder delivery before retrying.</p>' : ''}
     <p>${item.prepared ? 'Preparation received. See the private briefing email.' : ''}</p>
-    <h3>Activity received</h3><ol>${timeline}</ol></div>
-  </details>`;
+    <h3>Activity received</h3>${timeline ? '<ol>' + timeline + '</ol>' : '<p>No recent updates.</p>'}</div>
+  </details></article>`;
 }
 
 function retentionPanel(groups) {
@@ -77,7 +79,7 @@ function retentionPanel(groups) {
         <p>${title} · ${escape(outcome)} · Last activity ${item.activity ? ukDate.format(item.activity) : 'unknown'}</p>
         ${outcome === 'client' ? button('open', 'Correct client status to open') : `
           ${button('contact', 'Record contact now')}
-          ${outcome === 'unsuccessful' ? button('open', 'Reopen') : ''}
+          ${outcome === 'unsuccessful' ? button('open', 'Reopen prospect') : ''}
           ${outcome !== 'unsuccessful' && !upcoming ? button('unsuccessful', 'Mark unsuccessful') : ''}
           ${button('client', 'Mark paying client')}`}
       </form>`;
@@ -104,10 +106,11 @@ function reviewList(groups) {
     const task = row.next ? escape(row.next.label) + ' · ' + ukDate.format(row.next.due) : 'No scheduled review';
 
     return `<article><a href="/crm?brief=${escape(row._id)}#pipeline">${escape(row.name)} · ${service[row.kind]}</a>
-      <span>${escape(row.stage)} · ${row.due ? '<mark>Review now</mark>' : ''} ${task}</span></article>`;
+      <span>${escape(row.stage)} · ${row.due ? '<mark>Due now</mark>' : ''} ${task}</span></article>`;
   }).join('');
 
   return `<section id="reviews"><h2>Sales pipeline · ${due} due</h2>
+    <p>Open a name to confirm attendance, review a draft or record a reply.</p>
     ${rows || '<p>Attendance checks and follow-ups will appear here after your first enquiry or booking.</p>'}</section>`;
 }
 
@@ -116,34 +119,44 @@ export function dashboard(data) {
     const item = data.opportunities.find((op) => op._id === entry.source);
 
     return `<article><b>${label(entry)}</b>
-      <span>${item ? contact(item) : 'Earlier activity'}</span>
+      ${item ? `<a href="/crm?brief=${escape(item._id)}">${contact(item)}</a>` : '<span>Earlier activity</span>'}
       <span>${ukDate.format(entry.createdAt)}</span>
       <form action="/crm" method="post">
-        <button name="read" value="${escape(entry._id)}">Mark read</button>
+        <button name="read" value="${escape(entry._id)}" aria-label="Mark read · ${label(entry)} · ${item ? contact(item) : ukDate.format(entry.createdAt)}">Mark read</button>
       </form></article>`;
   }).join('');
   const rows = data.opportunities.map((item) => opportunity(item, data.activities)).join('');
   const alerts = data.email ? 'Pause email alerts' : 'Enable email alerts';
 
-  return ownerPage(`<h1>Owner workspace</h1><p>All times in the UK. Showing up to 50 recent items per list.</p>
-${data.rehearsal ? '' : '<p><a href="/crm?report=overview">Business overview and project reviews →</a></p>'}
+  const due = data.retention?.flatMap((group) => group.links).filter((lead) => lead.due).length;
+
+  return ownerPage(`<div class="desk"><h1>Owner workspace</h1>
+<p>UK time · Up to 50 recent items per list</p>
+<nav class="summary-links" aria-label="Workspace shortcuts">
+${data.retention ? `<a href="#reviews"><b>${due}</b>Sales reviews due</a>` : ''}
+<a href="#opportunities"><b>${data.opportunities.length}</b>Recent opportunities</a>
+<a href="#inbox"><b>${data.unread.length}</b>Unread updates</a>
+${data.retention ? '<a href="#retention"><b>↘</b>Review retention</a>' : ''}
+</nav>
 ${data.rehearsal ? '<p><a href="/crm?meeting=demo-call-1">View a fictional client from discovery to support →</a></p>' : ''}
 ${data.editable ? '<p><a href="/crm?work=demo-call-1">Open editable fictional workspace →</a></p>' : ''}
 ${data.rehearsal ? '<p><a href="/crm?pipeline=demo-detail">Open fictional sales pipeline →</a></p><p><a href="/crm?research=demo-detail">Explore fictional discovery calls →</a></p>' : ''}
-<div class="grid"><section><h2>Opportunities</h2>
-${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>
-<aside><h2>Inbox · ${data.unread.length}</h2>${notices || '<p>No unread activity.</p>'}
-<h2>Notifications</h2>
+<div class="grid"><div>${reviewList(data.retention)}<section id="opportunities"><h2>Opportunities</h2>
+<p>Open a brief for research, pricing and next steps.</p>
+${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section></div>
+<aside><section id="inbox"><h2>Inbox · ${data.unread.length}</h2>${notices ? '<p>Marking an update read removes it from this list. The activity stays on the contact.</p>' + notices : '<p>No unread activity.</p>'}</section>
+<section><h2>Owner email alerts</h2>
+<p>Changes affect your notifications only. Nothing is sent to prospects.</p>
 ${data.failed || data.reviewFailed ? '<p>Check email delivery before retrying. Some alerts need review.</p>' : ''}
 ${data.mailReady ? `<form method="post" action="/crm"><button name="email" value="${data.email ? 'off' : 'on'}">${alerts}</button></form>` : '<p>Email alerts are not connected.</p>'}
-</aside></div>${reviewList(data.retention)}${retentionPanel(data.retention)}`);
+</section></aside></div>${retentionPanel(data.retention)}</div>`, '', 'Workspace', !data.rehearsal);
 }
 
-export function ownerPage(content, styles = '') {
+export function ownerPage(content, styles = '', title = 'Owner workspace', navigation = true) {
   return new Response(`<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Owner workspace | William Purnell</title>
+<title>${escape(title)} | William Purnell</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#050a17;color:#edf2f9;font:1rem/1.55 system-ui,sans-serif}
@@ -189,9 +202,55 @@ button:hover,summary:hover{color:#ffcf53}
 mark{background:#ffbf00;color:#050a17;font-size:.8rem;padding:.12rem .4rem;border-radius:.2rem}
 @media(max-width:44rem){.grid{grid-template-columns:1fr}aside{grid-row:1}header{gap:.5rem}}
 ${styles}
+${workspaceStyle}
+main,header{max-width:80rem;padding:1.5rem clamp(1rem,4vw,3rem)}
+.appbar{gap:1rem;flex-wrap:wrap}
+.appbar>a{text-decoration:none}
+.appbar nav{margin:0 auto 0 1rem;gap:.25rem}
+.appbar nav a{background:none;color:#c6d4eb;font-size:.95rem;font-weight:600}
+.appbar nav a:hover,.appbar nav a[aria-current]{background:#1b2a42;color:var(--gold)}
+.appbar form{margin:0}
+.appbar button{font-size:.92rem}
+.grid{gap:1.25rem;grid-template-columns:minmax(0,1.8fr) minmax(17rem,1fr)}
+.grid>div{min-width:0}
+.desk h1{margin-bottom:0}
+.desk>p{margin-top:.35rem}
+.desk section,.report .grid>section,.report aside{background:var(--panel);border:1px solid var(--line);border-radius:.85rem;margin:0 0 1.25rem;padding:1.35rem}
+.desk h2,.report .grid h2:first-child{margin:0}
+.desk h2+p{font-size:.94rem;margin-top:.45rem}
+.summary-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.85rem}
+.summary-links a{display:flex;align-items:center;gap:.9rem;color:#d6e1f2;border:1px solid var(--line);background:#101b2e;padding:1rem;font-size:.95rem;border-radius:.8rem}
+.summary-links a b{font-size:1.55rem;color:var(--gold);font-variant-numeric:tabular-nums}
+.summary-links a:hover,.jump a:hover{border-color:var(--gold)}
+.opportunity{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5rem}
+.opportunity details{grid-column:1/-1}
+.opportunity summary{padding:.5rem 0;border:0;color:#b9c8df;font-size:.93rem}
+.open{border-radius:.5rem;background:var(--gold);color:var(--ink);padding:.75rem 1rem;font-weight:700;text-decoration:none}
+.open:hover{background:#ffdc81;color:var(--ink)}
+main .jump a{border:1px solid var(--line);color:#e1ebfb}
+main h3,main strong{font-size:.95rem;letter-spacing:0;text-transform:none}
+main :is(input,select,textarea){border-radius:.45rem;min-width:0}
+main :is(input,select):not([type=checkbox],[type=hidden]){min-height:44px}
+main input[type=checkbox]{width:1.1rem;height:1.1rem;vertical-align:middle}
+main button{white-space:normal;overflow-wrap:anywhere}
+main button:hover{border-color:var(--gold)}
+main summary{min-height:44px}
+main .project,main .quote,main .recording{margin-inline:auto}
+main .project form,main .quote form{margin-block:.9rem}
+main .project form+form{border-top:1px solid var(--line);padding-top:.75rem}
+@media(max-width:54rem){.grid{grid-template-columns:1fr}.grid aside{grid-row:auto}.appbar nav{order:3;width:100%;margin:0}.appbar nav a{padding:.6rem}.appbar{padding-block:1rem}}
+@media(max-width:32rem){.opportunity{grid-template-columns:1fr}.open{text-align:center}.summary-links{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-links a{display:block;padding:.8rem}.summary-links b{display:block}.desk section{padding:1rem}.appbar{gap:.5rem}}
+@media print{body{background:white;color:black}p,span,ol,main strong,main h3,small{color:black}}
 </style></head><body>
-<header><strong>William Purnell</strong><form method="post" action="/crm/auth/logout"><button>Sign out</button></form></header>
-<main>${content}</main></body></html>`, {
+<a class="skip" href="#main">Skip to content</a>
+<header class="appbar"><a href="/crm" aria-label="William Purnell workspace">${brand}</a>
+${navigation ? `<nav aria-label="Owner navigation">
+<a href="/crm"${title === 'Workspace' ? ' aria-current="page"' : ''}>Workspace</a>
+<a href="/crm?report=overview"${title === 'Business overview' ? ' aria-current="page"' : ''}>Business overview</a>
+<a href="/crm?report=overview#projects">Client projects</a>
+<a href="/crm?report=overview#payments">Payments</a></nav>` : ''}
+<form method="post" action="/crm/auth/logout"><button>Sign out</button></form></header>
+<main id="main">${content}</main></body></html>`, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',

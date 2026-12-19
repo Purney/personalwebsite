@@ -119,7 +119,7 @@ export async function passkeyTest(request) {
       <form method="post" action="${path}"><button>Test saved passkey</button></form>`;
   }
 
-  const page = ownerPage(content + '<p><a href="/crm">Return to the CRM</a></p>', overviewStyles);
+  const page = ownerPage(content + '<p><a href="/crm">Return to the CRM</a></p>', overviewStyles, 'Client passkey test');
   page.headers.set('Referrer-Policy', 'no-referrer');
   page.headers.set('Content-Security-Policy', page.headers.get('Content-Security-Policy')
     .replace("form-action 'self'", "form-action 'self' " + new URL(issuer).origin));

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { applyProject, projectVersion } from './live-project.js';
+import { applyProject, portalDraft, projectVersion } from './live-project.js';
+import { depositStatus, projectRoute } from '../../../apps/crm/app/client-project.js';
 import { businessReport } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
 
@@ -22,6 +23,57 @@ export function projectCase() {
   act('start', { confirmed: 'yes' });
   return { row, act, now };
 }
+
+it('keeps portal updates separate from private notes and rejects unreviewed fields', async () => {
+  const { act, row, now } = projectCase();
+  const update = { section: 'inputs', title: 'Sample <script> received' };
+  const version = projectVersion(row);
+  act('portal-add', update);
+  expect(portalDraft(row.project, now)).toEqual({
+    documentsOnly: false, inputs: [{ title: update.title }], tickets: [], milestones: [], documents: [],
+  });
+  expect(() => act('portal-add', update)).toThrow();
+  expect(() => act('portal-add', { ...update, section: 'notes' })).toThrow();
+  expect(() => act('portal-add', { ...update, title: 'https://example.org' })).toThrow();
+  expect(() => act('portal-add', { ...update, published: 'yes' })).toThrow();
+  expect(() => act('portal-remove', { version, index: 0 })).toThrow();
+
+  const db = { collection: () => ({ findOne: async () => row }) };
+  const page = await projectRoute({ method: 'GET' }, row._id, db, 'owner');
+  const html = await page.text();
+  expect(html).toContain('Sample &lt;script&gt; received');
+  expect(html).not.toContain('<script>');
+  expect(html).toContain('Remove from preview');
+  expect((await projectRoute({ method: 'GET' }, row._id, db, null)).status).toBe(404);
+  act('portal-remove', { index: 0 });
+  expect(portalDraft(row.project, now).inputs).toEqual([]);
+});
+
+it('limits the preview to documents after service and closes it at expiry', () => {
+  const { row, act, now } = handoverCase();
+  act('portal-add', { section: 'tickets', title: 'Resolved' });
+  act('portal-add', { section: 'documents', title: 'Guide' });
+  act('notice', { confirmed: 'yes' }, now);
+  const p = row.project;
+  expect(portalDraft(p, p.end)).toEqual({ documentsOnly: true, documents: [{ title: 'Guide' }] });
+  expect(() => act('portal-add', { section: 'documents', title: 'Extra' }, p.end)).toThrow();
+  expect(() => act('portal-remove', { index: 0 }, p.end)).toThrow();
+  expect(portalDraft(p, p.revokeDue)).toBeNull();
+});
+
+it('distinguishes a matched deposit from a checklist, wrong amount, reversal or another client', () => {
+  const { row } = projectCase();
+  const entry = { agreement: digest('one'), stage: 'deposit', state: 'Matched', amount: 137500 };
+  expect(depositStatus(row, [entry])).not.toContain('Deposit matched');
+  Object.assign(row.quote, {
+    id: 'one', signature: { hash: row.quote.approval.hash }, terms: { deposit: 137500 },
+  });
+  expect(depositStatus(row, [entry])).toContain('Deposit matched');
+
+  for (const change of [{ amount: 1 }, { agreement: digest('two') }, { state: 'Refund review' }, { stage: 'balance' }]) {
+    expect(depositStatus(row, [{ ...entry, ...change }])).toContain('unconfirmed');
+  }
+});
 
 function readyCase() {
   const state = projectCase();

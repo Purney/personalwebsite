@@ -49,7 +49,9 @@ export async function pilotRequest(request, client, load, clientId) {
       const title = company === 'cedar' ? '<h2>Cedar Works</h2><p>Workflow Automation</p>'
         : '<h2>North Quay Studio</h2><p>Technical Document Search</p>';
 
-      return page(200, '<p>Fictional project · Read only</p>' + title + portalOverview(overview), 'logout', true);
+      return page(200, '<div class="identity"><small>Fictional project · Read only</small>' + title +
+        '</div><p>This preview shows sample updates. It cannot receive files or support requests.</p>' +
+        portalOverview(overview), 'logout', true);
     } catch {
       return page(403, 'This test project is unavailable.', 'logout');
     }

@@ -20,6 +20,8 @@ background:#080f1f;border:1px solid #63799b;color:#fff;font:inherit;border-radiu
 .brief li{overflow-wrap:anywhere}
 .brief p{white-space:pre-line}
 #pipeline .actions{display:flex;gap:.6rem;flex-wrap:wrap}
+#pipeline fieldset{margin-top:1rem}
+#pipeline legend{margin-bottom:.55rem}
 #pipeline .actions button{background:#17253b;color:#edf2f9;border:1px solid #63799b}
 #pipeline .actions button:hover{background:#29416a}
 #pipeline .actions button[value="optout"],#pipeline .actions button[value="lost"]{color:#ffcf53}
@@ -68,9 +70,26 @@ function editor(saved) {
 
 function salesPanel(row, path) {
   const { lead, tasks, options, version, label, draft } = salesView(row);
-  const buttons = Object.entries(options).filter(([key]) => key !== 'optout').map(([key, value]) =>
-    `<button name="sales" value="${key}">${escape(value)}</button>`
-  ).join('');
+  const groups = {
+    'Attendance and sales stage': [],
+    'Follow-up reminders': [],
+    'Correspondence history': [],
+    'Close or pause this opportunity': [],
+  };
+
+  for (const [key, value] of Object.entries(options)) {
+    if (key === 'optout') {
+      continue;
+    }
+
+    const group = ['remind', 'week', 'snooze', 'complete', 'cancel'].includes(key) ? 'Follow-up reminders'
+      : ['follow', 'approve', 'archive', 'discard', 'reply'].includes(key) ? 'Correspondence history'
+        : ['lost', 'dormant'].includes(key) ? 'Close or pause this opportunity' : 'Attendance and sales stage';
+    groups[group].push(`<button name="sales" value="${key}">${escape(value)}</button>`);
+  }
+
+  const buttons = Object.entries(groups).filter(([, items]) => items.length)
+    .map(([title, items]) => `<fieldset><legend>${title}</legend><div class="actions">${items.join('')}</div></fieldset>`).join('');
   const timeline = lead.history.slice().reverse().map((item) =>
     `<li>${time(item.at)} · ${escape(item.label)}${item.due ? ' · due ' + time(item.due) : ''}</li>`
   ).join('');
@@ -88,7 +107,7 @@ function salesPanel(row, path) {
       <small>Copy an approved draft into your email app. The CRM never sends this message.</small>` : ''}
     ${row.review ? '<p>Resolve the identity match before using a draft.</p>' : ''}
     <p>Record a reply here after checking your inbox. Reply tracking is manual.</p>
-    <form method="post" class="actions" action="${path}">
+    <form method="post" action="${path}">
       <input type="hidden" name="salesVersion" value="${version}">${buttons}
     </form>
     ${options.optout ? `<details><summary>Record an opt-out</summary>
@@ -114,18 +133,23 @@ function render(row, person, path) {
   const evidence = guest.evidence.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('');
   const conflict = differences.map((key) => ownerLabels[key] || 'Primary need').join(', ');
 
-  return ownerPage(`<a href="/crm">← Owner workspace</a><h1>${escape(person.name)}</h1>
+  return ownerPage(`<strong>Call brief</strong><h1>${escape(person.name)}</h1>
     <p>${escape(person.suppliedCompany || 'Company not supplied')} · ${escape(person.email)}<br>
     ${offers[row.kind]} · ${row.start ? time(row.start) + ' UK' : 'Contact enquiry'}</p>
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
+    <nav class="jump" aria-label="Call brief sections">
+      <a href="#pipeline">Sales and follow-ups</a><a href="#research">Research</a>
+      <a href="#pricing">Pricing guidance</a>
+      ${row._id.startsWith('booking:') ? `<a href="/crm?quote=${escape(row._id)}">Quote and billing</a>` : ''}
+    </nav>
     <div class="grid brief"><div>
     ${discoveryPanel(row)}
     ${row.quote?.approval && row.outcome === 'client' ? `<section><h2>Client project</h2>
       <a href="/crm?project=${escape(row._id)}">Open project →</a></section>` : ''}
     ${row._id.startsWith('booking:') ? `<section><h2>Implementation quote</h2>
       <a href="/crm?quote=${escape(row._id)}">${row.quote ? 'Review quote history' : 'Prepare a quote'} →</a>
-      <p>Private drafts only. Nothing is sent to the client.</p></section>` : ''}
+      <p>${row.quote?.signature ? 'Review the signed fees and approve each payment request separately.' : 'Prepare a private draft. Signing and sending are manual.'}</p></section>` : ''}
     <section><strong>${choice ? 'Reviewed' : 'Needs review'}</strong><h2>${offers[selected]}</h2>
     <p>${suggested === 'discovery' && !choice ? 'Based on the requested service. Confirm the problem before recommending this offer.' : escape(brief.recommendation.rationale)}</p>
     ${choice ? `<p>Owner decision · ${escape(choice.reason)}</p>` : ''}
@@ -133,17 +157,17 @@ function render(row, person, path) {
     ${salesPanel(row, path)}
     ${evidence ? `<section><h2>Questionnaire</h2><dl>${evidence}</dl>
     ${conflict ? `<p>Owner corrections apply to ${escape(conflict)}.</p>` : ''}</section>` : ''}
-    <section><h2>Research</h2><p>Reported turnover · ${escape(turnover)}</p>
+    <section id="research"><h2>Research</h2><p>Reported turnover · ${escape(turnover)}</p>
     <small>${saved.at ? 'Last update · ' + time(saved.at) : 'No owner research saved'} · Private to you</small>
     ${form}<fieldset${disabled ? ' disabled' : ''}>${editor(saved)}</fieldset></form></section>
-    </div><aside>${pricing({ brief, context, requested: row.kind }, selected)}<section>${impact(brief.capacity)}</section>
+    </div><aside id="pricing">${pricing({ brief, context, requested: row.kind }, selected)}<section>${impact(brief.capacity)}</section>
     ${disabled ? '' : `<section><h2>Review the offer</h2>
     <p>Save research changes first. This records your decision without sending a quote.</p>
     ${form}<label>Offer<select name="offer">${options(offers, selected)}</select></label>
     <label>Reason<input name="reason" required maxlength="500"></label>
-    <button name="action" value="decide">Record decision</button></form></section>`}
+    <button name="action" value="decide">Save offer decision</button></form></section>`}
     ${history ? `<section><h2>Decision history</h2><ol>${history}</ol></section>` : ''}
-    </aside></div>`, styles);
+    </aside></div>`, styles, 'Call brief');
 }
 
 export async function briefRoute(request, id, db, actor) {

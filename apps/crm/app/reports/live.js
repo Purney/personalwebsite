@@ -14,7 +14,7 @@ function money(pence) {
 
 async function payments(db) {
   if (!liveConfigured()) {
-    return '<p>Live Stripe reconciliation is off.</p>';
+    return '<h2>Live Stripe payments</h2><p>Live Stripe reconciliation is off. Verified revenue and paid conversion are unavailable.</p>';
   }
 
   const connected = await liveApi(process.env).then(() => true, () => false);
@@ -124,13 +124,17 @@ export async function businessReport(db, now = Date.now()) {
     <p>${g.booked} booked · ${g.attended} attended · ${g.qualified} qualified · ${g.proposed} proposed · ${g.won} won</p>
     <strong>${Math.round(100 * g.attended / g.booked)}% attendance · ${Math.round(100 * g.won / g.booked)}% won</strong></article>`);
 
-  return ownerPage(`<a href="/crm">← Owner workspace</a><h1>Business overview</h1>
-    <div class="grid"><section><h2>Project reviews</h2>${projects.join('') || '<p>No projects started.</p>'}</section>
+  return ownerPage(`<div class="report"><h1>Business overview</h1>
+    <p>Check delivery risks, compare forecast fees with payments and review sales outcomes.</p>
+    <div class="grid"><section id="projects"><h2>Project reviews</h2>
+    <p>Open a client to manage inputs, milestones and support.</p>
+    ${projects.join('') || '<p>No projects started. Open a won client’s brief to create the onboarding checklist after verifying the deposit.</p>'}</section>
     <aside><h2>Service forecast</h2><p>${money(recurring)} per month from recorded handovers · ${ended} ended</p>
     <p>${minutes} included minutes remaining across active cycles.</p>
     <p>${money(costs)} recorded project costs to date.</p>
-    ${await payments(db)}
-    <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></aside></div>
+    <section id="payments">${await payments(db)}
+    <p>To prepare a payment request, open the client’s signed quote.</p>
+    <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></section></aside></div>
     <h2>Bookings by CRM intake month</h2><p>Includes cancellations. Each recorded stage counts once per booking.
-    ${enquiries} separate enquiries excluded.</p>${breakdown.join('') || '<p>No synced bookings yet.</p>'}`);
+    ${enquiries} separate enquiries excluded.</p>${breakdown.join('') || '<p>No synced bookings yet.</p>'}</div>`, '', 'Business overview');
 }

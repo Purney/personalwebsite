@@ -1,17 +1,87 @@
-import { allowance, projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
+import { allowance, portalDraft, portalSections, projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
+import { overviewStyles, portalOverview } from '../../portal/app/onboarding/overview.js';
+import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-live.js';
+import { digest } from '../../../packages/crm/server/commercial.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
 
-const styles = `
+const styles = overviewStyles + `
 .project{max-width:52rem;overflow-wrap:anywhere}
 .project section{background:#101829;border:1px solid #344462;border-radius:.7rem;padding:1.2rem;margin:1.2rem 0}
 .project input:not([type=checkbox]),.project select{padding:.6rem;width:100%;background:#050a17;color:inherit;border:1px solid #8395ae;font:inherit}
 .project label{display:block;margin:.65rem 0}
 .project button{padding:.6rem .85rem;margin:.4rem .3rem .4rem 0;background:#ffbf00;color:#050a17;font-weight:bold}
 .project summary{cursor:pointer;padding:.55rem 0}
+.project .project-view section{margin:0;background:#0b1525}
+.project .draft-item{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.project .draft-item button{background:transparent;color:#ffda77}
+.project .draft-item p{min-width:0}
+.project .draft-item small{margin:0}
+.project #preview{border-top:3px solid #75d9bf}
+.project .portal-jump a{font-size:.9rem}
 `;
+
+function previewPanel(project, form) {
+  const draft = portalDraft(project, Date.now());
+
+  if (!draft) {
+    return '<section id="preview"><h2>Portal preview closed</h2><p>The document access period has ended.</p></section>';
+  }
+
+  const editor = draft.documentsOnly ? '' : form('portal-add', 'Add to private preview',
+    `<label>Show under<select name="section">${Object.entries(portalSections).map(([key, label]) =>
+      `<option value="${key}">${label}</option>`).join('')}</select></label>
+    <label>Client-facing update<input name="title" required maxlength="140" aria-describedby="update-help"></label>
+    <small id="update-help">Use a short description such as “Issue sheet received”. Leave out links, paths, email addresses and private notes. Up to 60 updates.</small>`);
+  const items = (project.portalDraft || []).map((item, index) => {
+    if (draft.documentsOnly && item.section !== 'documents') {
+      return '';
+    }
+
+    return `<div class="draft-item"><p><small>${portalSections[item.section]}</small><br>${escape(item.title)}</p>
+      ${form('portal-remove', 'Remove from preview', `<input type="hidden" name="index" value="${index}">`)}</div>`;
+  }).join('');
+
+  return `<section id="preview"><h2>Client portal preview</h2>
+    <p>Only you can see this draft. Adding an update does not invite anyone, publish files or send a message.</p>
+    ${editor}${items ? '<details><summary>Manage preview updates</summary>' + items + '</details>' : ''}
+    <h3>Client view</h3>${portalOverview(draft)}</section>`;
+}
+
+export function depositStatus(row, rows) {
+  const quote = row.quote;
+
+  if (!quote?.id || !quote.signature?.hash || quote.signature.hash !== quote.approval?.hash) {
+    return 'Check the signed agreement before onboarding.';
+  }
+
+  const deposits = rows.filter((entry) => entry.stage === 'deposit' && entry.agreement === digest(quote.id));
+  const deposit = deposits[0];
+
+  if (deposits.length !== 1 || deposit.state !== 'Matched' || deposit.amount !== quote.terms?.deposit) {
+    return 'Deposit unconfirmed. Review the payment evidence before sharing access.';
+  }
+
+  return 'Deposit matched to this agreement in the CRM payment records.';
+}
+
+async function accessPanel(row, db) {
+  let status = 'Live payment records unavailable. Check the deposit in Stripe.';
+
+  if (liveConfigured()) {
+    try {
+      status = depositStatus(row, (await liveReport(db)).rows);
+    } catch {
+      status = 'Could not load payment records. Check the deposit in Stripe.';
+    }
+  }
+
+  return `<section><h2>Client access</h2><p>${status}</p>
+    <p>Real invitations are off. A checklist or preview never grants access.</p>
+    <a href="/crm?quote=${row._id}">Review agreement and payments →</a></section>`;
+}
 
 function onboarding(p, form) {
   if (!p) {
@@ -23,8 +93,8 @@ function onboarding(p, form) {
   const list = p.inputs.map(({ title, status, reason, due }, i) => {
     const index = `<input type="hidden" name="index" value="${i}">`;
     const explain = index + '<label>Reason<input name="reason" required maxlength="300"></label>';
-    const controls = status === 'received' ? form('approved', 'Approve input', index) + form('rejected', 'Reject', explain)
-      : form('received', 'Record receipt', index) + form('waived', 'Waive', explain);
+    const controls = status === 'received' ? form('approved', 'Approve input', index) + form('rejected', 'Reject input and record reason', explain)
+      : form('received', 'Mark input received', index) + form('waived', 'Waive requirement and record reason', explain);
 
     return `<details><summary>${escape(title)} · ${status}${status === 'requested' && due < Date.now() ? ' · overdue' : ''}</summary>
       <p>Client input · Review by ${time(due)} UK. ${escape(reason || '')}</p>
@@ -32,7 +102,8 @@ function onboarding(p, form) {
   }).join('');
   const complete = p.inputs.every((item) => ['approved', 'waived'].includes(item.status));
 
-  return `<section><h2>Client inputs</h2><p>Keep files in the restricted Workspace folder. Record status only.</p>${list}
+  return `<section id="onboarding"><h2>Client inputs</h2><p>${p.inputs.filter((item) => ['approved', 'waived'].includes(item.status)).length} of ${p.inputs.length} reviewed.
+    Keep files in the restricted Workspace folder. Record status only.</p>${list}
     ${p.ready ? `<p>Ready ${time(p.ready.at)} UK ${p.ready.target ? '· Target ' + time(p.ready.target) : ''}</p>`
       : complete ? form('ready', 'Confirm access, scope and acceptance tests') : ''}</section>`;
 }
@@ -53,7 +124,7 @@ function delivery(p, form) {
     `<li>v${m.version} · ${escape(m.label)} · ${escape(m.demo)} · ${escape(m.notes)}</li>`).join('');
   const costs = (p.costs || []).map((c) => `<li>${c.date} · ${escape(c.ref)} · ${c.kind} · £${(c.amount / 100).toFixed(2)}</li>`).join('');
 
-  return `<section><h2>Delivery</h2><ul>${tasks}</ul><p>Quote changes separately. Closing a request does not approve new work.</p>
+  return `<section id="delivery"><h2>Delivery</h2><ul>${tasks}</ul><p>Quote changes separately. Closing a request does not approve new work.</p>
     ${p.finalAccepted ? '' : form('task', 'Add task', select('kind', 'Classification', ['Build', 'Defect', 'Change request']) + input('title', 'Task'))}
     <h3>Reviewed demos</h3><ol>${demos}</ol>
     ${p.finalAccepted ? '' : form('demo', 'Record demo', input('title', 'Milestone') + input('build', 'Build reference') + input('decision', 'Reviewed decision'))}
@@ -83,7 +154,7 @@ function handover(p, form) {
       input('evidence', 'Client acceptance reference for demo v' + demo.version));
   }
 
-  return `<section><h2>Handover</h2>${body}</section>`;
+  return `<section id="handover"><h2>Handover</h2>${body}</section>`;
 }
 
 function support(p, form) {
@@ -111,7 +182,7 @@ function support(p, form) {
       ${!active && !p.exit ? form('exit', 'Record export and cancellation', input('evidence', 'External reference')) : ''}
       ${p.exit && !p.revocation && now >= p.revokeDue ? form('revoke', 'Record revocation', input('evidence', 'Access removal reference')) : ''}`;
 
-  return `<section><h2>Support</h2><ol>${tickets}</ol>${service}<h3>Offboarding</h3>
+  return `<section id="support"><h2>Support</h2><ol>${tickets}</ol>${service}<h3>Offboarding</h3>
     <p>Manage Stripe, export and access externally. These actions record progress only.</p>${exit}</section>`;
 }
 
@@ -128,8 +199,10 @@ export async function projectRoute(request, id, db, actor) {
         return new Response(null, { status: 415, headers });
       }
 
-      await saveProject(db, actor, id, new URLSearchParams(await boundedText(request.body, 12000)));
-      return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?project=' + id } });
+      const fields = new URLSearchParams(await boundedText(request.body, 12000));
+      await saveProject(db, actor, id, fields);
+      const target = fields.get('action').startsWith('portal-') ? '#preview' : '';
+      return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?project=' + id + target } });
     } catch {
       return new Response('Project changed or action unavailable. Reload and check the current stage and values.', { status: 409, headers });
     }
@@ -149,10 +222,16 @@ export async function projectRoute(request, id, db, actor) {
 
   return ownerPage(`<div class="project"><a href="/crm?brief=${id}">← Call brief</a>
     <h1>${escape(terms.customer)}</h1><strong>Private project · Quote v${terms.version}</strong>
+    <nav class="jump" aria-label="Project workflow"><a href="/crm?quote=${id}">Signed fees and billing</a>
+      ${p ? '<a href="#onboarding">Client inputs</a><a href="#preview">Portal preview</a>' : ''}
+      ${p?.ready ? '<a href="#delivery">Delivery</a><a href="#handover">Handover</a>' : ''}
+      ${p?.handover ? '<a href="#support">Support and offboarding</a>' : ''}</nav>
     <p>${escape(terms.scope)}</p><p>Acceptance · ${escape(terms.acceptance)}</p>
+    ${await accessPanel(row, db)}
     ${onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}
     ${p?.ready ? handover(p, form) : ''}
     ${p?.handover ? support(p, form) : ''}
-    </div>`, styles);
+    ${p ? previewPanel(p, form) : ''}
+    </div>`, styles, 'Client project');
 }

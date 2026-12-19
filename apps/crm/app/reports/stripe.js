@@ -83,5 +83,5 @@ export async function stripeReview(request, db, actor) {
       <p>${reviews.length} invoices need review. ${unmatchedReversals} payments have reversal records without a verified invoice.</p>
       <p>Check the Stripe customer, signed quote and payment stage. Older test invoices may lack these references.</p>
       <p>Refunds and disputes exclude the entire payment from the matched total until reviewed.</p>
-    </section><section><h2>One-off sandbox check</h2>${exercise(run, rows)}</section></aside></div>`);
+    </section><section><h2>One-off sandbox check</h2>${exercise(run, rows)}</section></aside></div>`, '', 'Stripe sandbox');
 }

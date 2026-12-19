@@ -183,7 +183,7 @@ export async function quoteRoute(request, id, db, actor) {
   const history = row.quote?.versions.slice(0, -1).reverse() || [];
 
   return ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← Call brief</a><h1>Implementation quote</h1>
-    <p>${escape(person.name)} · Arrange signing separately. Nothing is sent or charged here.</p>
+    <p>${escape(person.name)} · ${signature ? 'Billing actions create a Stripe draft or a link for you to review and share. They do not charge the client.' : 'Arrange signing separately. Saving a quote does not send it.'}</p>
     ${latest ? schedule(latest, approved && (signature || (!reason && !stale))) : ''}
     ${signature ? `<p>Manual signature recorded · ${escape(signature.name)} · ${escape(signature.signedOn)} · ${escape(signature.reference)}. Version locked.</p>`
       : reason ? `<p>${reason}</p>` : stale ? '<p>Expired or changed. Review and save a new version.</p>'
@@ -192,5 +192,5 @@ export async function quoteRoute(request, id, db, actor) {
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
     ${billingPanel(await billingView(db, row, person), row, person)}
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
-    ${reason ? '' : editor(row, person, context)}</div>`, styles);
+    ${reason ? '' : editor(row, person, context)}</div>`, styles, 'Implementation quote and billing');
 }

@@ -4,6 +4,30 @@ import { logCost, milestone, release } from './costs.js';
 import { nextMonth } from './billing.js';
 import { cycle, supportTag } from './usage.js';
 
+export const portalSections = Object.freeze({
+  inputs: 'Onboarding checklist',
+  milestones: 'Project milestones',
+  documents: 'Shared documents',
+  tickets: 'Support history',
+});
+
+// Only explicitly authored titles can enter the preview. Never project raw project records.
+export function portalDraft(project, now) {
+  if (!project || project.revocation || (project.end && (!project.revokeDue || now >= project.revokeDue))) {
+    return null;
+  }
+
+  const documentsOnly = Boolean(project.end && now >= project.end);
+  const overview = { documentsOnly };
+
+  for (const key of documentsOnly ? ['documents'] : Object.keys(portalSections)) {
+    overview[key] = (project.portalDraft || []).filter((item) => item.section === key)
+      .map(({ title }) => ({ title }));
+  }
+
+  return overview;
+}
+
 export function allowance(p, now) {
   return cycle({ subscription: { started: p.handover.at }, usage: p.usage }, now);
 }
@@ -58,6 +82,20 @@ export function applyProject(row, form, now) {
 
   if (action === 'start') {
     check(field('confirmed') === 'yes');
+  } else if (action === 'portal-add') {
+    const section = field('section');
+    const title = field('title');
+    check(Object.hasOwn(portalSections, section) && !p.revocation && (!p.end || now < p.end));
+    check(title.length <= 140 && !/(?:https?:|www\.|[\\/]|@)/i.test(title));
+    p.portalDraft ??= [];
+    check(p.portalDraft.length < 60 && !p.portalDraft.some((entry) => entry.section === section && entry.title === title));
+    p.portalDraft.push({ section, title });
+  } else if (action === 'portal-remove') {
+    const index = field('index');
+    const draft = portalDraft(p, now);
+    check(draft && /^(0|[1-9]\d?)$/.test(index) && p.portalDraft?.[index] &&
+      (!draft.documentsOnly || p.portalDraft[index].section === 'documents'));
+    p.portalDraft.splice(Number(index), 1);
   } else if (action === 'ready') {
     check(!p.ready && p.inputs.every((item) => ['approved', 'waived'].includes(item.status)));
     p.ready = { at: now, acceptance: terms.acceptance, target: terms.offer === 'detail' ? now + 42 * day : null };
