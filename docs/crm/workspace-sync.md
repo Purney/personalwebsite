@@ -1,5 +1,7 @@
 # Google Workspace activation
 
+The dedicated desktop client is William Purnell CRM Support and Files. The Picker key is restricted to Google Picker API and `http://127.0.0.1:48193/*`. Keep the helper on this exact loopback port. Cloud configuration alone does not activate the worker.
+
 The five-minute owner notification cron runs this integration only in production with CRM_WORKSPACE_SYNC=true. Keep the Calendar and owner login grants separate.
 
 1. In William Purnell Bookings enable Gmail API, Drive API and Google Picker API. Create a dedicated desktop OAuth client and a Picker-only browser key restricted to the loopback origin. Keep credentials outside Git.

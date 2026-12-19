@@ -20,7 +20,8 @@ const state = nonce();
 const verifier = nonce();
 const capability = nonce();
 const server = createServer();
-server.listen(0, '127.0.0.1');
+// Match the exact website restriction configured for the Picker key.
+server.listen(48193, '127.0.0.1');
 await once(server, 'listening');
 
 const origin = 'http://127.0.0.1:' + server.address().port;
