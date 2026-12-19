@@ -2,6 +2,8 @@
 
 ## 19 December 2026 · Workspace activation
 
+**Live and verified at 15:55 UTC.** Vercel promoted b8c2d14. The scheduler wrote both workspace-gmail and workspace-drive checks to production at 15:55:23 UTC. Both signed-out pages returned HTTP 200 with private, no-store caching. Five integration tests and scoped ESLint passed. There were zero started projects awaiting folders and no messages in the label during the read-only check. Verify the first real draft and first private folder when eligible records arrive.
+
 Google consent completed for the business account. The dedicated grant passed a fresh token check, live Gmail label scan and private Drive folder verification. Production-only credentials and the sync switch are installed for the next release. The empty label requires requesting a result count. No eligible project or labelled mail existed at activation. Confirm both workspace timestamps after rollout. A real labelled support draft and first paid folder remain Phase 15 checks. No automatic client email or sharing. Backups remain deferred.
 
 ## 19 December 2026 · Google Workspace rollout
