@@ -1,5 +1,7 @@
 # 14 · Business intelligence
 
+Business overview separates matched receipts by signed agreement from forecast monthly and annual service fees. Contribution uses recorded costs only and is suppressed without receipts or costs or during relevant payment reviews. Seven cost-equivalent hours per day. Sales cohorts use a matched deposit for paid conversion. Remaining estimates, missing plans, pending invoices, scope changes and first recorded reply times support weekly review. Capacity stays unset. No client data goes to a model.
+
 **Live owner report** — [Business overview](https://www.william-purnell.com/crm?report=overview) groups bookings by intake month and route, separates manual handover forecasts and project costs from provider cash, and flags overdue work. No model calls or customer messages. Cash reconciliation and capacity planning still need verified sources.
 
 ## Implementation checkpoint · fictional workspace

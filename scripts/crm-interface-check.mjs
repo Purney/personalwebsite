@@ -46,6 +46,14 @@ const pages = [
   await briefRoute({ method: 'GET' }, id, leadDb, 'owner'),
   await quoteRoute({ method: 'GET' }, id, leadDb, 'owner'),
 ];
+client.project.ready = { at: Date.now() };
+pages.push(await projectRoute({ method: 'GET' }, id, db, 'owner'));
+client.project.finalAccepted = { build: 'v1' };
+client.project.handover = { at: Date.now(), training: 'Getting started', support: 'Owner' };
+client.project.reviewDue = Date.now();
+client.project.tickets = [{ tag: 'Question', title: 'Sample', status: 'open', ref: 'T1', due: Date.now() }];
+pages.push(await projectRoute({ method: 'GET' }, id, db, 'owner'));
+pages.push(await businessReport(db));
 const html = await Promise.all(pages.map((page) => page.text()));
 const browser = await chromium.launch({ channel: 'chrome' });
 
@@ -96,6 +104,15 @@ try {
     await page.setContent(html[4]);
     await page.getByLabel('Client-facing update').fill('Drawings received');
     assert.equal(await page.getByRole('button', { name: 'Add to private preview' }).count(), 1);
+    await page.setContent(html[8]);
+    await page.getByText('Plan delivery from the signed offer').click();
+    await page.getByLabel('Estimated hours').fill('20');
+    assert.ok(await page.getByRole('button', { name: 'Add delivery plan' }).isVisible());
+    await page.setContent(html[9]);
+    await page.getByText('Review response draft').click();
+    assert.ok(await page.getByText(/Thanks for getting in touch/).isVisible());
+    await page.setContent(html[10]);
+    assert.ok(await page.getByRole('heading', { name: 'Support queue · 1' }).isVisible());
     await page.setContent(html[1]);
     await page.getByText('Can’t use your passkey?').press('Enter');
     assert.ok(await page.getByRole('link', { name: 'Email William for help' }).isVisible());
