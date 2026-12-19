@@ -197,10 +197,12 @@ it('restricts the independent test portal to a pinned passkey and ends access on
   const { auth, login, origin } = pilot();
   expect(auth.agreements).toBeUndefined();
   expect(auth.readOverview).toBeUndefined();
+  const original = await login();
+  expect(await pilot({}, 'a'.repeat(64)).auth.signedIn(original)).toBe(false);
+  expect(await auth.signedIn(original)).toBe(false);
   const session = await login();
   const cookie = session.headers.get('cookie');
   expect(cookie).toMatch(/^__Host-portal-pilot-session=/);
-  expect(await pilot({}, 'a'.repeat(64)).auth.signedIn(session)).toBe(false);
   const upstream = 'https://william-purnell-crm.vercel.app/portal';
   let reads = 0;
 
@@ -247,10 +249,12 @@ it('maps two passkeys to distinct projects and revokes a removed test identity',
   const first = make({}, cedar);
   const other = make(second, cedar);
   const north = await first.login();
-  const south = await other.login();
+  const prior = await other.login();
   expect(await first.auth.projectFor(north)).toBe('north');
-  expect(await first.auth.projectFor(south)).toBe('cedar');
-  expect(await make({}).auth.projectFor(south)).toBeNull();
+  expect(await first.auth.projectFor(prior)).toBe('cedar');
+  expect(await make({}).auth.projectFor(prior)).toBeNull();
+  expect(await first.auth.projectFor(prior)).toBeNull();
+  const south = await other.login();
 
   const load = async (company) => ({
     documentsOnly: true, documents: [{ title: company + ' document' }],
@@ -576,6 +580,19 @@ it('binds callbacks to the initiating browser and consumes the challenge once', 
   const results = await Promise.all([auth.finish(callback), auth.finish(callback)]);
 
   expect(results.map((result) => result.status).sort()).toEqual([303, 403]);
+});
+
+it('never resumes a rejected session when the same account is re-enabled', async () => {
+  const { auth, login } = provider();
+  const request = await login();
+  const id = await auth.resolveOwner(request);
+  expect(id).toBeTruthy();
+
+  await db.collection('identities').updateOne({ _id: id }, { $set: { active: false } });
+  expect(await auth.resolveOwner(request)).toBeNull();
+  await db.collection('identities').updateOne({ _id: id }, { $set: { active: true } });
+  expect(await auth.resolveOwner(request)).toBeNull();
+  expect(await db.collection('sessions').countDocuments({ identityId: id })).toBe(0);
 });
 
 it('denies cross-origin changes and duplicate session cookies', async () => {

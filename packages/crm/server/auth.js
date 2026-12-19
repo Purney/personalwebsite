@@ -383,7 +383,13 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
     const user = await identity(session.subject);
 
-    return user && user._id === session.identityId && user.version === session.version ? user._id : null;
+    if (!user || user._id !== session.identityId || user.version !== session.version) {
+      // A later reinstatement must require a fresh sign-in.
+      await sessions.deleteOne({ ...context, _id: id, identityId: session.identityId });
+      return null;
+    }
+
+    return user._id;
   }
 
   async function logout(request) {
