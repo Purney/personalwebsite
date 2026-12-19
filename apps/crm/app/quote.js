@@ -1,6 +1,6 @@
 import { descriptions, amounts, quoteContext, saveQuote } from '../../../packages/crm/server/live-quotes.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
-import { priceGuide } from '../../../packages/crm/server/offers.js';
+import { priceGuide, serviceSplit } from '../../../packages/crm/server/offers.js';
 import { offers } from '../../../packages/crm/server/research.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { ownerPage } from './dashboard.js';
@@ -58,6 +58,7 @@ function editor(row, person, { choice, latest, revision }) {
     setup: choice.pricing.fee, monthly: choice.pricing.monthly, hourly: 5000, daily: 35000,
   };
   const values = previous ? { ...previous, inputs: previous.prerequisites } : initial;
+  const split = serviceSplit(initial.setup, initial.monthly);
   const notes = row.discovery?.notes;
 
   return `<form method="post" autocomplete="off">
@@ -68,7 +69,12 @@ function editor(row, person, { choice, latest, revision }) {
     <p>Confirm each deliverable, archive limit, licence and dependency. Include only wording suitable for the client.</p>
     ${Object.entries(descriptions).map(([name, label]) => `<label>${label}
       <textarea name="${name}" required rows="${name === 'scope' ? 5 : 2}" maxlength="${name === 'customer' ? 160 : 1200}">${escape(values[name] || '')}</textarea></label>`).join('')}
-    </section><section><h2>Fees in GBP</h2><p>Suggested setup ${money(initial.setup)} · Minimum ${money(guide.minimum)} plus ${money(guide.monthly)} monthly.</p>
+    </section><section><h2>Fees in GBP</h2>
+    <p>Suggested for this client · <b>${money(initial.setup)} setup and ${money(initial.monthly)} monthly</b></p>
+    ${split ? `<p>For ongoing support, consider <b>${money(split.setup)} setup and ${money(split.monthly)} monthly</b>.
+      Both options total ${money(initial.setup + 12 * initial.monthly)} in year one. The monthly rate continues after that.</p>` : ''}
+    <p>Edit both fees before signing. Minimums are ${money(guide.minimum)} setup and ${money(guide.monthly)} monthly.
+      Checkout uses the signed monthly fee at handover.</p>
     <div class="fees">${Object.entries(amounts).map(([name, label]) => `<label>${label}
       <input name="${name}" required type="number" step="0.01" min="${({ setup: guide.minimum, monthly: guide.monthly }[name] || 1) / 100}"
       max="9999999.99" value="${(values[name] / 100).toFixed(2)}"></label>`).join('')}</div>
@@ -122,7 +128,7 @@ function billingPanel(view, row, person) {
       <input type="hidden" name="revision" value="${revision}">
       <input type="hidden" name="stage" value="${next}">
       <label>Stripe customer ID<input required name="customer" pattern="cus_[A-Za-z0-9]+" maxlength="100"></label>
-      ${checkout ? '<label>Stripe monthly price ID<input required name="subscription" pattern="price_[A-Za-z0-9]+" maxlength="100"></label><p>The first payment is taken at checkout, followed by monthly payments. Share only at handover. No email is sent.</p>'
+      ${checkout ? '<input type="hidden" name="subscription" value="signed"><p>Software Hosting &amp; Maintenance uses the monthly amount in this signed agreement. The client pays at Checkout and every month afterwards. Share only at handover. No email is sent.</p>'
         : monthly ? '<label>Active Stripe subscription ID<input required name="subscription" pattern="sub_[A-Za-z0-9]+" maxlength="100"></label>'
         : '<p>Payment terms are 14 days. Check and send the draft separately in Stripe. No automatic charge.</p>'}
       <label><input type="checkbox" name="confirm" value="yes" required> I verified the recipient and signed fees.

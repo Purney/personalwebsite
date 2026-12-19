@@ -1,4 +1,4 @@
-import { priceGuide } from '../../../packages/crm/server/offers.js';
+import { priceGuide, serviceSplit } from '../../../packages/crm/server/offers.js';
 
 const money = (n, currency = 'GBP') => new Intl.NumberFormat('en-GB', {
   style: 'currency', currency, maximumFractionDigits: 0,
@@ -52,6 +52,8 @@ function pricing(row, selected) {
   const alternatives = guide.alternatives.map((offer) =>
     `<li><b>${escape(offer.name)} · ${pounds(offer.fee)}${offer.monthly ? ' + ' + pounds(offer.monthly) + '/month' : ''}</b><br>${escape(offer.scope)}</li>`).join('');
 
+  const split = serviceSplit(guide.suggested, guide.monthly);
+
   return `<section class="pricing" aria-label="Private pricing guidance">
     <small>Owner only · Indicative pricing</small>
     <h2>Pricing · ${escape(guide.name)}</h2>
@@ -61,6 +63,8 @@ function pricing(row, selected) {
     ${guide.monthly ? `<div><dt>Monthly minimum</dt><dd>${pounds(guide.monthly)}</dd></div>
     <div><dt>Suggested monthly</dt><dd>${pounds(guide.monthly)}</dd></div>` : ''}
     </dl>
+    ${split ? `<p><b>For ongoing support</b> · ${pounds(split.setup)} setup and ${pounds(split.monthly)} per month.
+      This moves about half the first-year amount above the minimums into service. The higher monthly fee continues after year one.</p>` : ''}
     <p>${escape(guide.rationale)}</p>
     ${guide.year ? `<p>Setup and 12 months of service · <b>${pounds(guide.year)}</b></p>
     <p>${guide.target === null

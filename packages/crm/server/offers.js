@@ -3,6 +3,17 @@ export const pricingVersion = '2026-12-15.1';
 const minimum = 275000;
 const monthly = 35000;
 
+// Keep the first-year total unchanged. Round the optional uplift down to whole pounds.
+export function serviceSplit(setup, service) {
+  const uplift = Math.floor((setup - minimum) / 2400) * 100;
+
+  if (!Number.isSafeInteger(setup) || service !== monthly || uplift <= 0) {
+    return null;
+  }
+
+  return { setup: setup - 12 * uplift, monthly: service + uplift };
+}
+
 export const auditPackages = Object.freeze([
   Object.freeze({
     id: 'essential-audit', name: 'Essential Audit', fee: 149500,

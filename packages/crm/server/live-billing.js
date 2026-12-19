@@ -4,6 +4,8 @@ import { invoiceEvidence, liveApi, liveConfigured, liveReport } from './stripe-l
 import { paymentPlan } from './stripe-reconciliation.js';
 
 export const stages = { deposit: 'Implementation deposit', balance: 'Final balance', monthly: 'Monthly service' };
+const serviceProduct = 'prod_Vq2AsgjeBcTFWQ';
+const cataloguePrice = 'price_1UoM68CLXFtDKPdP9qLAXp4e';
 
 export function billable(row, person) {
   const terms = projectTerms(row);
@@ -55,9 +57,18 @@ async function validatePrice(api, plan, priceId) {
 }
 
 async function createCheckout(api, customer, plan, priceId) {
+  const custom = priceId === 'signed';
+  const line = custom ? {
+    'line_items[0][price_data][product]': serviceProduct,
+    'line_items[0][price_data][currency]': 'gbp',
+    'line_items[0][price_data][unit_amount]': String(plan.amountPence),
+    'line_items[0][price_data][recurring][interval]': 'month',
+    'expand[0]': 'line_items',
+  } : { 'line_items[0][price]': priceId };
+
   const session = await api('checkout/sessions', {
     mode: 'subscription', customer, client_reference_id: plan.reference,
-    'line_items[0][price]': priceId, 'line_items[0][quantity]': '1',
+    ...line, 'line_items[0][quantity]': '1',
     'subscription_data[metadata][crm_reference]': plan.reference,
     'payment_method_types[0]': 'card', 'adaptive_pricing[enabled]': 'false',
     success_url: 'https://www.william-purnell.com/portal',
@@ -65,7 +76,19 @@ async function createCheckout(api, customer, plan, priceId) {
   check(/^cs_live_[A-Za-z0-9]+$/.test(session.id) && session.customer === customer &&
     session.client_reference_id === plan.reference && session.mode === 'subscription' &&
     session.currency === 'gbp' && session.amount_total === plan.amountPence && session.status === 'open');
-  return session.id;
+
+  if (custom) {
+    const item = session.line_items?.data?.[0];
+    const price = item?.price;
+    check(session.line_items?.has_more === false && session.line_items.data.length === 1 &&
+      item?.quantity === 1 && price?.product === serviceProduct && /^price_[A-Za-z0-9]+$/.test(price.id) &&
+      price.currency === 'gbp' && price.unit_amount === plan.amountPence && price.billing_scheme === 'per_unit' &&
+      !price.transform_quantity && price.recurring?.interval === 'month' &&
+      price.recurring.interval_count === 1 && price.recurring.usage_type === 'licensed');
+    return { checkout: session.id, price: price.id };
+  }
+
+  return { checkout: session.id, price: priceId };
 }
 
 export async function completeCheckout(db, pending, api) {
@@ -149,12 +172,16 @@ export async function approveBilling(db, actor, id, form, env = process.env, tra
   check(recipient.id === customer && recipient.object === 'customer' && recipient.email === person.email &&
     recipient.name === row.quote.terms.customer && !recipient.deleted);
 
-  const subscription = form.get('subscription');
-  const checkout = monthly && subscription.startsWith('price_');
+  const selection = form.get('subscription');
+  const subscription = selection === 'signed' && plan.amountPence === 35000 ? cataloguePrice : selection;
+  const checkout = monthly && (selection === 'signed' || subscription.startsWith('price_'));
 
   if (checkout) {
     check(env.CRM_STRIPE_LIVE_CHECKOUT === 'true' && !row.project.handover);
-    await validatePrice(api, plan, subscription);
+
+    if (subscription !== 'signed') {
+      await validatePrice(api, plan, subscription);
+    }
   } else if (monthly) {
     check(row.project.handover);
     await validateSubscription(api, customer, subscription, plan);
@@ -188,9 +215,9 @@ export async function approveBilling(db, actor, id, form, env = process.env, tra
   check(saved && Date.now() - saved.at < 23 * 3600000);
 
   if (checkout) {
-    const checkoutId = await createCheckout(api, customer, plan, subscription);
+    const { checkout: checkoutId, price } = await createCheckout(api, customer, plan, subscription);
     await records.updateOne({ _id: 'live-checkout:' + digest(checkoutId) }, {
-      $setOnInsert: { checkout: checkoutId, plan, source: id, price: subscription },
+      $setOnInsert: { checkout: checkoutId, plan, source: id, price },
     }, { upsert: true });
     return;
   }

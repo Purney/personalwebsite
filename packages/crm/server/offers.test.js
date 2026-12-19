@@ -1,8 +1,17 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { architectureAuditOffers } from '../../../data/architectureAuditOffers.js';
-import { auditPackages, priceGuide } from './offers.js';
+import { auditPackages, priceGuide, serviceSplit } from './offers.js';
 import { combineContext, ownerInput, qualify } from './research-context.js';
+
+it('shares the value uplift without changing the first-year target or reducing either minimum', () => {
+  const guide = priceGuide('detail', null, { value: 46000 });
+  const split = serviceSplit(guide.suggested, guide.monthly);
+  expect(split).toEqual({ setup: 388400, monthly: 44300 });
+  expect(split.setup + 12 * split.monthly).toBe(guide.target);
+  expect(serviceSplit(275000, 35000)).toBeNull();
+  expect(serviceSplit(695000, undefined)).toBeNull();
+});
 
 it('keeps audit fees aligned with the published catalogue, independent of implementation terms', () => {
   expect(auditPackages.map(({ id, name, fee }) => [id, name, fee])).toEqual(

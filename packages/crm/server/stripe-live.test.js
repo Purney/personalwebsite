@@ -77,9 +77,26 @@ beforeEach(async () => {
 
     if (path === 'checkout/sessions') {
       expect(init.body.get('mode')).toBe('subscription');
-      expect(init.body.get('line_items[0][price]')).toBe('price_test');
+      const monthly = row.quote.terms.monthly;
+      const priceId = init.body.get('line_items[0][price]');
+
+      if (priceId) {
+        expect(['price_test', 'price_1UoM68CLXFtDKPdP9qLAXp4e']).toContain(priceId);
+        expect(monthly).toBe(35000);
+      } else {
+        expect(init.body.get('line_items[0][price_data][product]')).toBe('prod_Vq2AsgjeBcTFWQ');
+        expect(init.body.get('line_items[0][price_data][unit_amount]')).toBe(String(monthly));
+        expect(init.body.get('line_items[0][price_data][currency]')).toBe('gbp');
+        expect(init.body.get('line_items[0][price_data][recurring][interval]')).toBe('month');
+        expect(init.body.get('expand[0]')).toBe('line_items');
+      }
+
       checkout = { id: 'cs_live_test', object: 'checkout.session', livemode: true, customer, mode: 'subscription',
-        client_reference_id: init.body.get('client_reference_id'), amount_total: 35000, currency: 'gbp',
+        client_reference_id: init.body.get('client_reference_id'), amount_total: monthly, currency: 'gbp',
+        line_items: { has_more: false, data: [{ quantity: 1, price: {
+          id: priceId || 'price_inline', product: 'prod_Vq2AsgjeBcTFWQ', billing_scheme: 'per_unit',
+          currency: 'gbp', unit_amount: monthly, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+        } }] },
         url: 'https://checkout.stripe.com/example', status: 'open', expires_at: Date.now() / 1000 + 100 };
       return ok(checkout);
     }
@@ -92,7 +109,7 @@ beforeEach(async () => {
       return ok({ id: 'sub_example', customer, status: 'active', created: Math.ceil(now / 1000),
         metadata: { crm_reference: checkout?.client_reference_id },
         collection_method: 'charge_automatically', items: { has_more: false, data: [{ quantity: 1,
-          price: { id: 'price_test', currency: 'gbp', unit_amount: 35000, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } } }] } });
+          price: checkout?.line_items.data[0].price || { id: 'price_test', currency: 'gbp', unit_amount: 35000, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } } }] } });
     }
 
     if (path === 'invoices') {
@@ -192,27 +209,39 @@ describe('live billing controls with simulated Stripe responses', () => {
     expect(await db.collection('opportunities').findOne({ _id: id })).toEqual(row);
   });
 
-  it('validates an approved monthly Checkout and reconciles the first invoice once', async () => {
+  it.each([35000, 48750])('uses the signed fee of %i pence and reconciles the first invoice once', async (monthly) => {
+    const signed = { ...terms, monthly };
+    const fingerprint = digest(signed);
+    const quote = { id: terms.agreement, contact: person._id, versions: [{ hash: fingerprint, terms: signed }],
+      approval: { hash: fingerprint, at: now } };
+    sign(quote, fingerprint, person._id, now);
+    quote.signature.source = 'manual';
+    row.quote = quote;
+    await db.collection('opportunities').replaceOne({ _id: id }, row);
+
     await submit('deposit');
     await deliver('invoice.paid', pay(invoices.in_0));
-    row.project = { hash, terms, revision: 1, finalAccepted: { at: now } };
+    row.project = { hash: fingerprint, terms: signed, revision: 1, finalAccepted: { at: now } };
     await db.collection('opportunities').replaceOne({ _id: id }, row);
     await submit('balance');
     await deliver('invoice.paid', pay(invoices.in_1));
     await expect(submit('monthly', { subscription: 'price_wrong' })).rejects.toThrow();
     expect(checkout).toBeNull();
-    await submit('monthly', { subscription: 'price_test' });
+    await expect(submit('monthly', { subscription: 'signed', amount: '1' })).rejects.toThrow();
+    await expect(submit('monthly', { subscription: 'signed', confirm: 'no' })).rejects.toThrow();
+    expect(checkout).toBeNull();
+    await submit('monthly', { subscription: 'signed' });
     expect((await billingView(db, row, person, env, api)).link).toBe(checkout.url);
     expect(await deliver('checkout.session.completed', checkout)).toBe(503);
 
     Object.assign(checkout, { status: 'complete', subscription: 'sub_example', invoice: 'in_first', payment_status: 'paid' });
-    invoices.in_first = pay({ ...invoices.in_1, id: 'in_first', amount_due: 35000, total: 35000,
+    invoices.in_first = pay({ ...invoices.in_1, id: 'in_first', amount_due: monthly, total: monthly,
       collection_method: 'charge_automatically', billing_reason: 'subscription_create',
       parent: { subscription_details: { subscription: 'sub_example' } } });
     expect(await deliver('checkout.session.completed', checkout)).toBe(204);
     expect(await deliver('checkout.session.completed', checkout)).toBe(204);
     expect(await deliver('invoice.paid', invoices.in_first)).toBe(204);
-    expect((await liveReport(db)).matchedPence).toBe(310000);
+    expect((await liveReport(db)).matchedPence).toBe(275000 + monthly);
     expect((await billingView(db, row, person, env, api)).link).toBeUndefined();
   });
 
