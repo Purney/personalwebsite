@@ -5,6 +5,7 @@ import { digest } from '../../../packages/crm/server/commercial.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import { boundedText, matchRecording, excerpts } from '../../../packages/crm/server/recording-review.js';
 import { clientMode, issueCode } from '../../../packages/crm/server/client-area.js';
+import { publishPdf } from '../../../packages/crm/server/client-documents.js';
 import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
 
@@ -365,6 +366,11 @@ export async function projectRoute(request, id, db, actor) {
 
   if (request.method === 'POST') {
     try {
+      if (request.headers.get('content-type')?.startsWith('multipart/form-data;')) {
+        await publishPdf(db, actor, id, request);
+        return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?project=' + id + '#preview' } });
+      }
+
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
         return new Response(null, { status: 415, headers });
       }
@@ -439,6 +445,16 @@ export async function projectRoute(request, id, db, actor) {
     ${p?.ready ? await handover(row, form, db) : ''}
     ${p?.handover ? support(p, form) : ''}
     ${p ? previewPanel(p, form) : ''}
+    ${p?.member && clientMode() && p.driveChecked && (!p.end || Date.now() < p.end) ? `
+      <details><summary>Publish a reviewed PDF to ${escape(p.member.email)}</summary>
+      <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="version" value="${projectVersion(row)}">
+        <label>Client-facing title<input name="label" maxlength="100" required></label>
+        <label>PDF up to 3 MB<input type="file" name="pdf" accept="application/pdf" required></label>
+        <label><input type="checkbox" required name="confirmed" value="yes">I’ve checked this file for malware, confidential content and the correct recipient.</label>
+        <button>Upload and publish to this account</button></form></details>` : ''}
+    ${(p?.downloads || []).map((entry) => '<p>' + escape(entry.label) + (entry.member === p.member?.id ? ' · Published' : ' · Access ended') +
+      '</p>' + form('unpublish-pdf', 'Remove from portal only', '<input type="hidden" name="ref" value="' + entry.ref + '">')).join('')}
     ${p && clientMode() && !p.end && !p.revocation ? form('publish', 'Replace published updates',
       '<label><input type="checkbox" required name="confirmed" value="yes">I reviewed the full preview for this client.</label>') +
       (p.member ? '<p>Active · ' + escape(p.member.email) + '</p>' : form('invite', 'Generate new code',

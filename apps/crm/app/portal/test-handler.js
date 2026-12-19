@@ -10,6 +10,7 @@ const upstream = 'https://william-purnell-crm.vercel.app';
 const home = origin + '/portal';
 import { clientAccounts, clientMode, clientView, submitClient } from '../../../../packages/crm/server/client-area.js';
 import { boundedText } from '../../../../packages/crm/server/recording-review.js';
+import { downloadPdf } from '../../../../packages/crm/server/client-documents.js';
 import { clientPanel, welcome } from './client.js';
 
 let auth;
@@ -82,6 +83,10 @@ export async function pilotRequest(request, client, load, clientId, records) {
         }
 
         const fields = new URLSearchParams(await boundedText(request.body, 12000));
+
+        if (fields.size === 1 && fields.has('download')) {
+          return await downloadPdf(records, () => client.resolveClient(canonical), fields.get('download'));
+        }
 
         if (fields.has('action')) {
           await submitClient(records, await client.resolveClient(canonical), fields);

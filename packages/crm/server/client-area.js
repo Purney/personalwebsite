@@ -17,7 +17,7 @@ export function available(row, now) {
     (!p.end || (p.revokeDue && now < Math.min(p.revokeDue, p.end + 60 * day))));
 }
 
-async function persist(db, row, actor, action, session) {
+export async function persist(db, row, actor, action, session) {
   const project = row.project;
   const revision = project.revision++;
   project.updated = Date.now();
@@ -93,6 +93,9 @@ export function clientView(row, member, now) {
   check(member && p?.member?.id === member && p.member.hash === p.hash && available(row, now));
   const data = portalDraft({ ...p, portalDraft: p.published || [] }, now);
   check(data);
+
+  data.downloads = (p.downloads || []).filter((item) => item.member === member)
+    .map(({ ref, label }) => ({ ref, label }));
 
   if (data.documentsOnly) {
     return data;

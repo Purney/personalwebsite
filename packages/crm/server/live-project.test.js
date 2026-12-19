@@ -224,6 +224,40 @@ it('keeps client replies on their own ticket and reopens owner review', () => {
   expect(() => act('client-reply', { index: 0, message: 'No', confirmed: 'yes' })).toThrow();
 });
 
+it('checks the file grant again after reading and limits document-only access', async () => {
+  const { downloadPdf } = await import('./client-documents.js');
+  const { createHash } = await import('node:crypto');
+  const { row } = handoverCase();
+  const ref = '1'.repeat(32);
+  const env = { VERCEL_ENV: 'production', PORTAL_LIVE: 'enabled', PORTAL_TEST_SIGNIN: 'disabled',
+    CRM_WORKSPACE_SYNC: 'true', CRM_DRIVE_ROOT: 'root', CRM_DRIVE_PARENT: 'parent' };
+  const member = 'one';
+  const db = { collection: () => ({ findOne: async () => row, insertOne: async () => true }) };
+  const sha = createHash('sha256').update('pdf').digest('hex');
+  row.quote.id = 'signed';
+  Object.assign(row.project, {
+    member: { id: member, hash: row.project.hash }, driveId: 'folder', driveChecked: 1,
+    downloads: [{ ref, member, file: 'file', sha, size: 3 }], end: Date.now() - 1, revokeDue: Date.now() + day,
+  });
+  const api = async (url) => {
+    const id = new URL(url).pathname.split('/').at(-1);
+    return { id, parents: [{ root: 'parent', folder: 'root', file: 'folder' }[id]], trashed: false,
+      name: id === 'root' ? 'CRM Client Files' : 'Client ' + digest('signed').slice(0, 24),
+      permissions: [{ type: 'user', role: 'owner', emailAddress: 'hello@william-purnell.com' }],
+      mimeType: id === 'file' ? 'application/pdf' : 'application/vnd.google-apps.folder', sha256Checksum: sha, size: 3 };
+  };
+  api.media = () => new Response('pdf').body;
+  const read = () => downloadPdf(db, () => member, ref, env, async () => api);
+  expect(await (await read()).text()).toBe('pdf');
+  api.media = () => new Response('bad').body;
+  await expect(read()).rejects.toThrow();
+  api.media = () => {
+    row.project.downloads = [];
+    return new Response('pdf').body;
+  };
+  await expect(read()).rejects.toThrow();
+});
+
 function handoverCase() {
   const state = readyCase();
   const { act, row } = state;

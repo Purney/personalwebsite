@@ -8,7 +8,9 @@ export const welcome = `<p>Returning client? Continue with your saved passkey.</
   <button>Verify with my passkey</button></form></details>`;
 
 export function clientPanel(view) {
-  const overview = portalOverview(view);
+  const overview = portalOverview(view) + (view.downloads || []).map(({ ref, label }) =>
+    `<form method="post" action="/portal/auth/start">
+      <button name="download" value="${escape(ref)}">Download PDF · ${escape(label)}</button></form>`).join('');
 
   if (view.documentsOnly) {
     return overview;

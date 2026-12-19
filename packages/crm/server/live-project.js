@@ -123,6 +123,10 @@ export function applyProject(row, form, now) {
 
   if (action === 'start') {
     check(field('confirmed') === 'yes');
+  } else if (action === 'unpublish-pdf') {
+    const ref = field('ref');
+    check(p.downloads?.some((entry) => entry.ref === ref));
+    p.downloads = p.downloads.filter((entry) => entry.ref !== ref);
   } else if (action === 'withdraw') {
     check(field('confirmed') === 'yes' && (p.member || p.invitation));
     delete p.member;

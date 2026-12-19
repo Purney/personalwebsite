@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { check, digest } from './commercial.js';
 import { restricted } from './files.js';
 import { projectTerms } from './live-project.js';
@@ -25,7 +26,7 @@ export async function googleSession(env, transport = fetch) {
   const expected = ['drive.file', 'gmail.metadata'].map((item) => 'https://www.googleapis.com/auth/' + item);
   check(token.access_token && token.scope?.split(' ').sort().join(' ') === expected.join(' '));
 
-  return async (url, data) => {
+  const api = async (url, data) => {
     check(url.startsWith(gmail + '/') || url.startsWith(files + '/') || url === files);
     check(!data || url === files);
     const result = await transport(url, {
@@ -43,6 +44,35 @@ export async function googleSession(env, transport = fetch) {
     check(result.ok);
     return result.json();
   };
+
+  api.media = async (id) => {
+    check(safeId.test(id));
+    const result = await transport(files + '/' + id + '?alt=media', {
+      headers: { Authorization: 'Bearer ' + token.access_token },
+      signal: AbortSignal.timeout(10000), redirect: 'error', cache: 'no-store',
+    });
+    check(result.ok);
+    return result.body;
+  };
+
+  api.uploadPdf = async (parent, ref, bytes) => {
+    check(safeId.test(parent) && /^[a-f0-9]{32}$/.test(ref));
+    const boundary = randomBytes(32).toString('hex');
+    const metadata = JSON.stringify({ name: ref + '.pdf', parents: [parent], mimeType: 'application/pdf' });
+    const result = await transport('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: { Authorization: 'Bearer ' + token.access_token, 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body: Buffer.concat([
+        Buffer.from('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + metadata +
+          '\r\n--' + boundary + '\r\nContent-Type: application/pdf\r\n\r\n'),
+        bytes, Buffer.from('\r\n--' + boundary + '--\r\n'),
+      ]),
+    });
+    check(result.ok);
+    return (await result.json()).id;
+  };
+
+  return api;
 }
 
 export function readSupport(message, label, now) {
