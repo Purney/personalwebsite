@@ -148,6 +148,49 @@ export function clientChange(row, member, form, now) {
   return p;
 }
 
+// The request-time check still denies access if the scheduler is delayed.
+export async function expireClientAccess(db, env = process.env, now = Date.now()) {
+  if (!clientMode(env)) {
+    return;
+  }
+
+  const rows = db.collection('opportunities');
+  const due = {
+    'project.end': { $type: 'number', $lte: now },
+    $or: [{ 'project.member.id': { $exists: true } }, { 'project.invitation.digest': { $exists: true } }],
+    $and: [{ $or: [
+      { 'project.revokeDue': { $type: 'number', $lte: now } },
+      { 'project.end': { $type: 'number', $lte: now - 60 * day } },
+    ] }],
+  };
+
+  for await (const item of rows.find(due, { projection: { _id: 1 } }).limit(20)) {
+    await db.client.withSession((session) => session.withTransaction(async () => {
+      const row = await rows.findOne({ _id: item._id, ...due }, { session });
+
+      if (!row) {
+        return;
+      }
+
+      const p = row.project;
+      const member = p.member;
+
+      if (member) {
+        await db.collection('preferences').deleteOne({
+          _id: 'client-binding:' + member.binding, member: member.id,
+        }, { session });
+      }
+
+      delete p.member;
+      delete p.invitation;
+      delete p.published;
+      delete p.sharedDemo;
+      p.portalExpiredAt = now;
+      await persist(db, row, 'scheduler', 'client-access-expired', session);
+    }));
+  }
+}
+
 export async function submitClient(db, member, form) {
   check(member);
   await db.client.withSession((session) => session.withTransaction(async () => {

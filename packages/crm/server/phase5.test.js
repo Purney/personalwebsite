@@ -65,6 +65,33 @@ function receive(data, timestamp, key = secret) {
   return receiveEvent(request, () => db, secret);
 }
 
+it('removes expired client access once without certifying external cancellation or deleting files', async () => {
+  const { expireClientAccess } = await import('./client-area.js');
+  const env = { VERCEL_ENV: 'production', PORTAL_LIVE: 'enabled', PORTAL_TEST_SIGNIN: 'disabled' };
+  const rows = db.collection('opportunities');
+  const settings = db.collection('preferences');
+  const now = Date.now();
+  const end = now - 60 * 86400000;
+  const member = { id: 'one', binding: 'one' };
+  const project = { end, revokeDue: now, revision: 1, member, downloads: [{ ref: 'doc' }] };
+  await settings.insertOne({ _id: 'client-binding:one', member: 'one' });
+  await rows.insertMany([{ _id: 'expired', project }, { _id: 'other', project: {
+    ...project, member: { id: 'two', binding: 'two' }, end: end + 1000, revokeDue: now + 1000,
+  } }]);
+  await expireClientAccess(db, env, now - 1);
+  await expireClientAccess(db, { ...env, PORTAL_TEST_PIN: 'pilot' }, now);
+  expect((await rows.findOne({ _id: 'expired' })).project.member).toEqual(member);
+  await Promise.all([expireClientAccess(db, env, now), expireClientAccess(db, env, now)]);
+  const result = (await rows.findOne({ _id: 'expired' })).project;
+  expect(result.member).toBeUndefined();
+  expect(result.exit).toBeUndefined();
+  expect(result.downloads).toEqual(project.downloads);
+  expect(result.portalExpiredAt).toBe(now);
+  expect(await settings.findOne({ _id: 'client-binding:one' })).toBeNull();
+  expect((await rows.findOne({ _id: 'other' })).project.member.id).toBe('two');
+  expect(await db.collection('audit').countDocuments({ action: 'client-access-expired' })).toBe(1);
+});
+
 it('protects real project writes and counts one owner project across simultaneous submissions', async () => {
   const id = 'booking:' + event.id;
   await receive({ ...event, start: Date.now() - 3600000 });
