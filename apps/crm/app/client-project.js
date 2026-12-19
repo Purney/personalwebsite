@@ -209,7 +209,7 @@ export function paymentDraft(row, report) {
   const linked = report.rows.filter((item) => item.agreement === digest(row.quote.id) &&
     item.quoteHash === row.quote.signature.hash && item.stage === 'monthly');
 
-  if (!linked.some((item) => item.state === 'Payment failed')) {
+  if (!linked.some((item) => item.unpaidRenewal === true || item.state === 'Payment failed')) {
     return '';
   }
 

@@ -219,6 +219,9 @@ it('offers a private recovery draft only for a failed renewal on this signed rev
   row.quote.signature = row.quote.approval;
   const failure = { agreement: digest('example'), stage: 'monthly', state: 'Payment failed', quoteHash: row.project.hash };
   expect(paymentDraft(row, { rows: [failure] })).toContain('private draft');
+  const renewal = { ...failure, state: 'Renewal review', unpaidRenewal: true };
+  expect(paymentDraft(row, { rows: [renewal] })).toContain('private draft');
+  expect(paymentDraft(row, { rows: [{ ...renewal, unpaidRenewal: false }] })).toBe('');
   expect(paymentDraft(row, { rows: [{ ...failure, quoteHash: 'old' }] })).toBe('');
   expect(paymentDraft(row, { rows: [failure], unmatchedReversals: 1 })).toBe('');
 });
