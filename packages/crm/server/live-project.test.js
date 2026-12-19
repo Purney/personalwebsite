@@ -140,6 +140,24 @@ it('distinguishes a matched deposit from a checklist, wrong amount, reversal or 
   }
 });
 
+it('keeps a required client decision pending across access withdrawal', () => {
+  const { act, row, now } = readyCase();
+  row.project.member = { id: 'one', hash: row.project.hash };
+  act('release', { build: 'v1', health: 'healthy' });
+  act('demo', { build: 'v1', title: 'Final', decision: 'Check' });
+  const hash = row.project.milestones[0].hash;
+  act('share-demo', { hash, confirmed: 'yes' });
+  row.project = clientChange(row, 'one', new URLSearchParams({
+    version: clientView(row, 'one', now).version, action: 'decision', index: hash, text: 'Request changes',
+  }), now);
+  act('withdraw', { confirmed: 'yes' });
+  expect(() => act('final', { hash, evidence: 'External' })).toThrow();
+  expect(row.project.decisions[0].decision.value).toBe('Request changes');
+  row.project.member = { id: 'two', hash: row.project.hash };
+  act('share-demo', { hash, confirmed: 'yes' });
+  expect(clientView(row, 'two', now).demo.decision).toBeUndefined();
+});
+
 it('ties changes and client approval to the exact version', () => {
   const { act, row, now } = readyCase();
   row.project.member = { id: 'one', hash: row.project.hash };

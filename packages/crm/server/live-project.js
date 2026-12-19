@@ -207,6 +207,7 @@ export function applyProject(row, form, now) {
     const demo = p.milestones?.at(-1);
     check(p.member && !p.end && !p.finalAccepted && demo && demo.hash === field('hash') &&
       p.sharedDemo?.hash !== demo.hash && field('confirmed') === 'yes');
+    demo.requiresClientDecision = true;
     p.sharedDemo = { label: 'v' + demo.version + ' · ' + demo.label, hash: demo.hash };
   } else if (action === 'begin') {
     const task = p.tasks?.[Number(field('index'))];
@@ -249,7 +250,10 @@ export function applyProject(row, form, now) {
     check(p.deployment?.observed !== 'down');
     check(!p.finalAccepted && demo && demo.hash === field('hash') && demo.demo === p.deployment?.version &&
       p.deployment.health === 'healthy' && !p.tasks?.some((task) => task.blocking && !task.done));
-    check(!p.sharedDemo || (p.sharedDemo.hash === demo.hash && p.sharedDemo.decision?.value === 'Approve'));
+    if (demo.requiresClientDecision || p.sharedDemo) {
+      check(p.sharedDemo?.hash === demo.hash && p.sharedDemo.decision?.value === 'Approve' &&
+        p.sharedDemo.decision.member === p.member?.id);
+    }
     p.finalAccepted = { at: now, hash: demo.hash, build: demo.demo, evidence: field('evidence') };
   } else if (action === 'handover') {
     check(p.deployment?.observed !== 'down');

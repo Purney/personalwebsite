@@ -262,7 +262,8 @@ async function handover(row, form, db) {
         '<label><input type="checkbox" name="confirmed" value="yes" required> I verified full payment, client authorisation and monthly service activation externally. This entry does not charge the client.</label>')}`;
   } else if (demo && demo.demo === p.deployment?.version && p.deployment.health === 'healthy' &&
       !p.tasks?.some((task) => task.blocking && !task.done)) {
-    body = p.sharedDemo && p.sharedDemo.decision?.value !== 'Approve' ? '<p>Await approval or record a revised demo.</p>'
+    body = (demo.requiresClientDecision || p.sharedDemo) && p.sharedDemo?.decision?.value !== 'Approve'
+      ? '<p>Request approval from the current client or record a revised demo.</p>'
       : form('final', 'Record external final acceptance', `<input type="hidden" name="hash" value="${demo.hash}">` +
       input('evidence', 'Client acceptance reference for demo v' + demo.version));
   }
