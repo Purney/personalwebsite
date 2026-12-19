@@ -19,6 +19,10 @@ const styles = overviewStyles + `
 .project label{display:block;margin:.65rem 0}
 .project button{padding:.6rem .85rem;margin:.4rem .3rem .4rem 0;background:#ffbf00;color:#050a17;font-weight:bold}
 .project summary{cursor:pointer;padding:.55rem 0}
+@media print{
+  body:has(.handover-sheet) *:not(:has(.handover-sheet),.handover-sheet,.handover-sheet *){display:none!important}
+  body:has(.handover-sheet),body:has(.handover-sheet) *{background:white!important;color:black!important;border:none!important}
+}
 .project .project-view section{margin:0;background:#0b1525}
 .project .draft-item{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .project .draft-item button{background:transparent;color:#ffda77}
@@ -193,14 +197,40 @@ function delivery(p, form) {
       select('kind', 'Basis', ['hours', 'day', 'hosting', 'provider', 'fees', 'processing']) + input('value', 'Hours, 1 for a day, or GBP for expenses'))}</section>`;
 }
 
+export function paymentDraft(row, report) {
+  if (!row.quote?.id || !row.quote.signature?.hash || !report || report.unmatchedReversals) {
+    return '';
+  }
+
+  const linked = report.rows.filter((item) => item.agreement === digest(row.quote.id) &&
+    item.quoteHash === row.quote.signature.hash && item.stage === 'monthly');
+
+  if (!linked.some((item) => item.state === 'Payment failed')) {
+    return '';
+  }
+
+  return `<details><summary>Review failed renewal · private draft</summary>
+    <p>Check the latest invoice in Stripe before copying. Verify the recipient and payment link separately.</p>
+    <blockquote>We couldn’t confirm your latest monthly service payment. Please check the invoice in Stripe and
+    update your payment method there if needed. If you’ve already paid, let me know so I can check the record.
+    Please never send card details by email.</blockquote></details>`;
+}
+
 async function handover(row, form, db) {
   const p = row.project;
   const demo = p.milestones?.at(-1);
   let body = '<p>Complete blockers and record a healthy build matching the latest demo reference.</p>';
 
   if (p.handover) {
-    body = `<p>Handed over ${time(p.handover.at)} UK · ${escape(p.handover.training)} · ${escape(p.handover.support)}</p>
+    const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
+    body = `${paymentDraft(row, report)}
+      <article class="handover-sheet"><h3>Handover record · ${escape(p.terms.customer)}</h3>
+      <p>Accepted build · ${escape(p.finalAccepted.build)} · ${time(p.finalAccepted.at)} UK</p>
+      <p>Agreed acceptance · ${escape(p.terms.acceptance)}</p>
+      <p>Handed over ${time(p.handover.at)} UK · Training · ${escape(p.handover.training)} · Support · ${escape(p.handover.support)}</p>
+      <p>Response terms · ${escape(p.terms.response)} · Review · ${time(p.reviewDue)} UK</p>
       <p>Monthly service · £${(p.terms.monthly / 100).toFixed(2)} · ${p.handover.reconciled ? 'Matched at handover' : 'External collection'}</p>
+      </article><p>Use Print to save the handover record. Check the print preview for private details before sharing.</p>
       <details><summary>Handover note to copy</summary><p>Your project is now live on build ${escape(p.finalAccepted.build)}.
       We covered ${escape(p.handover.training)}. For help, contact ${escape(p.handover.support)}.
       We’ll review progress on ${time(p.reviewDue)} UK.</p></details>

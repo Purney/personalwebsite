@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { projectReviewDue } from './live-sales.js';
 import { applyProject, portalDraft, projectVersion, settlement } from './live-project.js';
-import { depositStatus, projectRoute } from '../../../apps/crm/app/client-project.js';
+import { depositStatus, projectRoute, paymentDraft } from '../../../apps/crm/app/client-project.js';
 import { businessReport } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
 
@@ -193,6 +193,16 @@ it('requires three version-bound payments and tracks permission separately', () 
   act('review', { notes: 'Good' });
   act('permission', { decision: 'withdrawn', reference: 'client reply' });
   expect(row.project.permissions[0].decision).toBe('withdrawn');
+});
+
+it('offers a private recovery draft only for a failed renewal on this signed revision', () => {
+  const { row } = handoverCase();
+  row.quote.id = 'example';
+  row.quote.signature = row.quote.approval;
+  const failure = { agreement: digest('example'), stage: 'monthly', state: 'Payment failed', quoteHash: row.project.hash };
+  expect(paymentDraft(row, { rows: [failure] })).toContain('private draft');
+  expect(paymentDraft(row, { rows: [{ ...failure, quoteHash: 'old' }] })).toBe('');
+  expect(paymentDraft(row, { rows: [failure], unmatchedReversals: 1 })).toBe('');
 });
 
 function handoverCase() {
