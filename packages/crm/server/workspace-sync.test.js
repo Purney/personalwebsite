@@ -61,6 +61,22 @@ function mailApi(path) {
   };
 }
 
+it('requests the count and advances the check time even when the label is empty', async () => {
+  await supportBatch(db, (path) => {
+    if (path.includes('/labels/')) {
+      return mailApi(path);
+    }
+
+    const query = new URL(path).searchParams;
+    expect(query.get('fields').split(',')).toContain('resultSizeEstimate');
+    return { resultSizeEstimate: 0 };
+  }, label, now);
+
+  expect(await db.collection('preferences').findOne({ _id: 'workspace-gmail' }))
+    .toMatchObject({ page: null, checked: new Date(now) });
+  expect(await db.collection('opportunities').countDocuments({ 'project.tickets': { $exists: true } })).toBe(0);
+});
+
 it('deduplicates across scans and requires owner confirmation and deadline', async () => {
   await supportBatch(db, mailApi, label, now);
   await supportBatch(db, mailApi, label, now);

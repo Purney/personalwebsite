@@ -111,7 +111,10 @@ export async function supportBatch(db, api, label, now) {
   const prefs = db.collection('preferences');
   const cursor = { _id: 'workspace-gmail' };
   const page = (await prefs.findOne(cursor))?.page;
-  const query = new URLSearchParams({ labelIds: label, maxResults: '15', fields: 'messages(id),nextPageToken' });
+  // Without a count Gmail can return an empty body for an empty label.
+  const query = new URLSearchParams({
+    labelIds: label, maxResults: '15', fields: 'messages(id),nextPageToken,resultSizeEstimate',
+  });
 
   if (page) {
     query.set('pageToken', page);

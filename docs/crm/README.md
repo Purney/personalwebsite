@@ -1,5 +1,9 @@
 # CRM delivery tracker
 
+## 19 December 2026 · Workspace activation
+
+Google consent completed for the business account. The dedicated grant passed a fresh token check, live Gmail label scan and private Drive folder verification. Production-only credentials and the sync switch are installed for the next release. The empty label requires requesting a result count. No eligible project or labelled mail existed at activation. Confirm both workspace timestamps after rollout. A real labelled support draft and first paid folder remain Phase 15 checks. No automatic client email or sharing. Backups remain deferred.
+
 ## 19 December 2026 · Google Workspace rollout
 
 The five approved commits through 729d7ac reached production. The private Vercel project now holds the business label, Drive folder and parent IDs. [Workspace activation](workspace-sync.md) supersedes earlier mailbox instructions. Activation still needs business Google consent. Backups remain deferred.
