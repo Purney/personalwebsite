@@ -3,13 +3,17 @@ import { overviewStyles, portalOverview } from '../../portal/app/onboarding/over
 import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-live.js';
 import { digest } from '../../../packages/crm/server/commercial.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
-import { boundedText } from '../../../packages/crm/server/recording-review.js';
+import { boundedText, matchRecording, excerpts } from '../../../packages/crm/server/recording-review.js';
 import { clientMode, issueCode } from '../../../packages/crm/server/client-area.js';
 import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
 
 const styles = overviewStyles + `
-.project{max-width:52rem;overflow-wrap:anywhere}
+.project{max-width:66rem;overflow-wrap:anywhere}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem}
+.board ul{padding:0;list-style:none}
+.board li{border-left:3px solid #7896be;background:#090f1d;padding:.8rem;margin-bottom:.75rem}
+.board li strong{display:block;color:#a3e1d6}
 .project section{background:#101829;border:1px solid #344462;border-radius:.7rem;padding:1.2rem;margin:1.2rem 0}
 .project input:not([type=checkbox]),.project select{padding:.6rem;width:100%;background:#050a17;color:inherit;border:1px solid #8395ae;font:inherit}
 .project label{display:block;margin:.65rem 0}
@@ -137,12 +141,28 @@ function delivery(p, form) {
     <p>Add these five blocking tasks once. Estimates use calendar days from today and do not change the signed target.</p>
     <ol>${planSteps(p.terms.offer).map((step) => '<li>' + step + '</li>').join('')}</ol>
     ${form('plan', 'Add delivery plan', '<label>Estimated hours<input name="hours" type="number" min="1" max="10000" required></label><label>Calendar days<input name="days" type="number" min="5" max="730" required></label>')}</details>`;
-  const tasks = (p.tasks || []).map((task, index) => `<li><strong>${task.kind}</strong> · ${escape(task.title)}
+  const lanes = { 'To do': [], 'In progress': [], 'Needs a quote': [], Complete: [] };
+
+  for (const [index, task] of (p.tasks || []).entries()) {
+    const lane = task.done ? 'Complete' : !task.blocking ? 'Needs a quote' : task.started ? 'In progress' : 'To do';
+    const key = '<input type="hidden" name="index" value="' + index + '">';
+    const quote = task.estimates?.at(-1);
+    lanes[lane].push(`<li><strong>${task.kind}</strong> ${escape(task.title)}
+    ${quote ? '<p>v' + task.estimates.length + ' · ' + quote.hours + 'h · £' + (quote.price / 100).toFixed(2) + ' · ' +
+      escape(quote.impact) + (task.approval ? ' · Approved' : '') + '</p>' : ''}
+    ${!task.blocking && !task.done && !p.finalAccepted ? form('scope', 'Estimate separately', key +
+      input('hours', 'Additional hours', 'number') + input('impact', 'Impact on scope and timeline')) +
+      (quote ? form('scope-approve', 'Approve for delivery', key + '<input type="hidden" name="hash" value="' +
+        digest(quote) + '">' + input('evidence', 'Signed change reference')) : '') : ''}
     ${task.due ? ' · ' + (task.due < now && !task.done ? 'Overdue ' : 'Target ') + time(task.due) : ''}
     ${task.blocking && !task.done ? task.started ? ' · In progress' : form('begin', 'Start task',
       '<input type="hidden" name="index" value="' + index + '">') : ''}
     ${task.done ? ' · Closed' : form('done', task.blocking ? 'Mark complete' : 'Close request without authorising work',
-      `<input type="hidden" name="index" value="${index}">`)}</li>`).join('');
+      key)}</li>`);
+  }
+
+  const tasks = Object.entries(lanes).map(([label, items]) =>
+    '<div><h3>' + label + ' · ' + items.length + '</h3><ul>' + items.join('') + '</ul></div>').join('');
   const demos = (p.milestones || []).map((m) =>
     `<li>v${m.version} · ${escape(m.label)} · ${escape(m.demo)} · ${escape(m.notes)}
     ${m.recording ? ' · Fathom recording ' + escape(m.recording) : ''}</li>`).join('');
@@ -152,9 +172,16 @@ function delivery(p, form) {
     <progress aria-label="Completed delivery tasks" max="${stats.total || 1}" value="${stats.complete}"></progress>
     <p>${stats.complete} of ${stats.total} complete · ${stats.overdue} overdue · ${stats.changes} changes awaiting a separate quote</p>
     <p>${stats.hours.toFixed(1)} build hours logged (7 per costed day)${p.plan ? ' · ' + p.plan.hours + ' estimated' : ''}</p>
-    ${planner}<ul>${tasks}</ul><p>Quote changes separately. Closing a request does not approve new work.</p>
+    ${planner}<div class="board">${tasks}</div><p>Quote changes separately. Closing a request does not approve new work.</p>
     ${p.finalAccepted ? '' : form('task', 'Add task', select('kind', 'Classification', ['Build', 'Defect', 'Change request']) + input('title', 'Task'))}
     <h3>Reviewed demos</h3><ol>${demos}</ol>
+    ${p.sharedDemo ? '<p>Client decision · ' + escape(p.sharedDemo.decision?.value || 'Pending') + '</p>'
+      : latest && p.member && !p.finalAccepted && !p.end ? form('share-demo', 'Request decision',
+        '<input type="hidden" name="hash" value="' + latest.hash + '"><label><input name="confirmed" type="checkbox" required value="yes">Publish the latest demo title and version to this client.</label>') : ''}
+    ${latest?.recording ? form('review-demo', 'Read approved excerpts',
+      '<input type="hidden" name="hash" value="' + latest.hash + '">' + input('start', 'Scheduled meeting start (UTC)', 'datetime-local') +
+      '<label><input type="checkbox" name="approved" value="yes" required>I have permission to review recording ' +
+      escape(latest.recording) + ' for this demo only.</label>') : ''}
     ${latest && !latest.recording ? form('demo-source', 'Attach reviewed reference only',
       input('recording', 'Fathom recording ID for v' + latest.version + ' (digits only, no import)') +
       '<input type="hidden" name="hash" value="' + latest.hash + '">') : ''}
@@ -201,7 +228,8 @@ async function handover(row, form, db) {
         '<label><input type="checkbox" name="confirmed" value="yes" required> I verified full payment, client authorisation and monthly service activation externally. This entry does not charge the client.</label>')}`;
   } else if (demo && demo.demo === p.deployment?.version && p.deployment.health === 'healthy' &&
       !p.tasks?.some((task) => task.blocking && !task.done)) {
-    body = form('final', 'Record external final acceptance', `<input type="hidden" name="hash" value="${demo.hash}">` +
+    body = p.sharedDemo && p.sharedDemo.decision?.value !== 'Approve' ? '<p>Await approval or record a revised demo.</p>'
+      : form('final', 'Record external final acceptance', `<input type="hidden" name="hash" value="${demo.hash}">` +
       input('evidence', 'Client acceptance reference for demo v' + demo.version));
   }
 
@@ -291,6 +319,35 @@ export async function projectRoute(request, id, db, actor) {
       }
 
       const fields = new URLSearchParams(await boundedText(request.body, 12000));
+      if (fields.get('action') === 'review-demo') {
+        const row = await db.collection('opportunities').findOne({ _id: id });
+        const latest = row?.project?.milestones?.at(-1);
+        const start = Date.parse(fields.get('start') + 'Z');
+        const key = process.env.CRM_FATHOM_API_KEY;
+
+        if (!key || process.env.VERCEL_ENV !== 'production' || !projectTerms(row) || !latest?.recording ||
+            fields.size !== 5 || fields.get('approved') !== 'yes' || fields.get('version') !== projectVersion(row) ||
+            fields.get('hash') !== latest.hash || !Number.isFinite(start) || start > Date.now()) {
+          return new Response(null, { status: 403, headers });
+        }
+
+        const person = await db.collection('contacts').findOne({ _id: row.contactId });
+        const match = await matchRecording({ _id: id, start }, person, key);
+
+        if (!match || String(match.recording) !== latest.recording) {
+          return new Response('No unique meeting match. Check the time, attendee and recording ID.', { status: 409, headers });
+        }
+
+        await db.collection('audit').insertOne({ actor, action: 'review-demo', reference: id, hash: latest.hash, at: new Date() });
+        const notes = await excerpts(match, key);
+        const lines = Object.entries(notes || {}).filter(([, values]) => values.length)
+          .map(([topic, values]) => '<h2>' + escape(topic) + '</h2><ul>' +
+            values.map((line) => '<li>' + escape(line) + '</li>').join('') + '</ul>').join('');
+        return ownerPage(`<a href="/crm?project=${id}#delivery">← Delivery</a><h1>Demo v${latest.version}</h1>
+          <p>Untrusted client excerpts for review. Verify against the recording before adding tasks. Nothing is saved.</p>
+          ${lines || '<p>No matching excerpts.</p>'}`);
+      }
+
       if (fields.get('action') === 'invite') {
         const invitation = await issueCode(db, actor, id, fields);
         return ownerPage(`<h1>Private invitation</h1><p>Share only with ${escape(invitation.email)} via a verified channel.

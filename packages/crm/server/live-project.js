@@ -186,6 +186,24 @@ export function applyProject(row, form, now) {
       p.tasks.push({ kind: 'Build', title, blocking: true, at: now,
         due: now + Math.ceil(days * (index + 1) / steps.length) * day });
     });
+  } else if (action === 'scope') {
+    const task = p.tasks?.[Number(field('index'))];
+    const hours = Number(field('hours'));
+    check(task?.kind === 'Change request' && !task.done && !task.blocking && !p.finalAccepted &&
+      Number.isInteger(hours) && hours >= 1 && hours <= 10000 && Number.isSafeInteger(terms.hourly) && terms.hourly > 0);
+    task.estimates ??= [];
+    task.estimates.push({ at: now, impact: field('impact'), hours, price: hours * terms.hourly });
+  } else if (action === 'scope-approve') {
+    const task = p.tasks?.[Number(field('index'))];
+    const estimate = task?.estimates?.at(-1);
+    check(estimate && !task.blocking && !task.done && !p.finalAccepted && field('hash') === digest(estimate));
+    task.approval = { at: now, evidence: field('evidence'), hash: digest(estimate) };
+    task.blocking = true;
+  } else if (action === 'share-demo') {
+    const demo = p.milestones?.at(-1);
+    check(p.member && !p.end && !p.finalAccepted && demo && demo.hash === field('hash') &&
+      p.sharedDemo?.hash !== demo.hash && field('confirmed') === 'yes');
+    p.sharedDemo = { label: 'v' + demo.version + ' · ' + demo.label, hash: demo.hash };
   } else if (action === 'begin') {
     const task = p.tasks?.[Number(field('index'))];
     check(task?.blocking && !task.started && !task.done && !p.finalAccepted);
@@ -216,10 +234,12 @@ export function applyProject(row, form, now) {
     release(p, build, field('health'));
   } else if (action === 'demo') {
     milestone(p, field('title'), field('build'), field('decision'), now);
+    delete p.sharedDemo;
   } else if (action === 'final') {
     const demo = p.milestones?.at(-1);
     check(!p.finalAccepted && demo && demo.hash === field('hash') && demo.demo === p.deployment?.version &&
       p.deployment.health === 'healthy' && !p.tasks?.some((task) => task.blocking && !task.done));
+    check(!p.sharedDemo || (p.sharedDemo.hash === demo.hash && p.sharedDemo.decision?.value === 'Approve'));
     p.finalAccepted = { at: now, hash: demo.hash, build: demo.demo, evidence: field('evidence') };
   } else if (action === 'handover') {
     check(!p.handover && p.finalAccepted && p.deployment.health === 'healthy' &&

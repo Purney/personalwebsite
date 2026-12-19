@@ -140,6 +140,31 @@ it('distinguishes a matched deposit from a checklist, wrong amount, reversal or 
   }
 });
 
+it('ties changes and client approval to the exact version', () => {
+  const { act, row, now } = readyCase();
+  row.project.member = { id: 'one', hash: row.project.hash };
+  act('task', { kind: 'Change request', title: 'New report' });
+  act('scope', { index: 0, hours: 2, impact: 'One day' });
+  const old = digest(row.project.tasks[0].estimates[0]);
+  act('scope', { index: 0, hours: 3, impact: 'Two days' });
+  expect(() => act('scope-approve', { index: 0, evidence: 'ok', hash: old })).toThrow();
+  act('scope-approve', { index: 0, evidence: 'ok', hash: digest(row.project.tasks[0].estimates[1]) });
+  expect(row.project.tasks[0].blocking).toBe(true);
+  act('done', { index: 0 });
+  act('demo', { build: 'v1', title: 'MVP', decision: 'Private notes' });
+  act('release', { build: 'v1', health: 'healthy' });
+  const hash = row.project.milestones[0].hash;
+  act('share-demo', { hash, confirmed: 'yes' });
+  const view = clientView(row, 'one', now);
+  expect(clientPanel(view)).not.toContain('Private notes');
+  expect(() => act('final', { hash, evidence: 'ok' })).toThrow();
+  row.project = clientChange(row, 'one', new URLSearchParams({
+    version: view.version, action: 'decision', index: hash, text: 'Approve',
+  }), now);
+  act('final', { hash, evidence: 'ok' });
+  expect(row.project.finalAccepted.hash).toBe(hash);
+});
+
 function readyCase() {
   const state = projectCase();
   const { act, row } = state;
