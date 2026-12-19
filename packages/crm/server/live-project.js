@@ -231,17 +231,24 @@ export function applyProject(row, form, now) {
       p.finalAccepted = null;
     }
 
+    const previous = p.deployment;
     release(p, build, field('health'));
+
+    if (previous?.version === build && previous.checked) {
+      Object.assign(p.deployment, { checked: previous.checked, observed: previous.observed });
+    }
   } else if (action === 'demo') {
     milestone(p, field('title'), field('build'), field('decision'), now);
     delete p.sharedDemo;
   } else if (action === 'final') {
     const demo = p.milestones?.at(-1);
+    check(p.deployment?.observed !== 'down');
     check(!p.finalAccepted && demo && demo.hash === field('hash') && demo.demo === p.deployment?.version &&
       p.deployment.health === 'healthy' && !p.tasks?.some((task) => task.blocking && !task.done));
     check(!p.sharedDemo || (p.sharedDemo.hash === demo.hash && p.sharedDemo.decision?.value === 'Approve'));
     p.finalAccepted = { at: now, hash: demo.hash, build: demo.demo, evidence: field('evidence') };
   } else if (action === 'handover') {
+    check(p.deployment?.observed !== 'down');
     check(!p.handover && p.finalAccepted && p.deployment.health === 'healthy' &&
       p.finalAccepted.build === p.deployment.version && field('confirmed') === 'yes');
     p.handover = { at: now, training: field('training'), support: field('support'), evidence: field('evidence') };

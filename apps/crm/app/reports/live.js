@@ -106,6 +106,7 @@ export async function businessReport(db, now = Date.now(), selected) {
   let enquiries = 0;
   const records = db.collection('opportunities').find({}, { projection: {
     createdAt: 1, kind: 1, status: 1, 'sales.history.label': 1, 'project.terms.customer': 1,
+    'project.deployment.observed': 1,
     'project.terms.monthly': 1, 'project.costs.amount': 1, 'project.deployment.health': 1,
     'project.inputs.status': 1, 'project.inputs.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
     'project.usage.from': 1, 'project.usage.included': 1, 'project.handover.at': 1, 'project.end': 1,
@@ -182,7 +183,7 @@ export async function businessReport(db, now = Date.now(), selected) {
       flags.push('Costs missing');
     }
 
-    if (p.deployment?.health === 'down') {
+    if (p.deployment?.health === 'down' || p.deployment?.observed === 'down') {
       flags.push('Deployment down');
     }
 

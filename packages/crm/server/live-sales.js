@@ -209,7 +209,8 @@ export function projectReviewDue(project, now) {
     return !project.exit || (project.revokeDue <= now && !project.revocation);
   }
 
-  return project.deployment?.health === 'down' || !!project.usage?.some((item) => item.status === 'failed') ||
+  return project.deployment?.health === 'down' || project.deployment?.observed === 'down' ||
+    !!project.usage?.some((item) => item.status === 'failed') ||
     !!project.inputs?.some((item) => !['approved', 'waived'].includes(item.status) && item.due <= now) ||
     !!project.tasks?.some((item) => !item.done && item.due <= now) ||
     !!project.tickets?.some((item) => item.needsReview || item.status === 'draft' ||
@@ -235,6 +236,7 @@ export async function dailyReviews(db, send, now = new Date()) {
     status: { $ne: 'cancelled' }, outcome: { $ne: 'unsuccessful' }, salesHold: null,
   }, { projection: {
     sales: 1, review: 1, kind: 1, start: 1, createdAt: 1, status: 1, outcome: 1,
+    'project.deployment.observed': 1,
     'project.deployment.health': 1, 'project.usage.status': 1, 'project.inputs.status': 1, 'project.inputs.due': 1,
     'project.tasks.done': 1, 'project.tasks.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
     'project.tickets.needsReview': 1,

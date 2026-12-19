@@ -173,6 +173,9 @@ function delivery(p, form) {
   const costs = (p.costs || []).map((c) => `<li>${c.date} · ${escape(c.ref)} · ${c.kind} · £${(c.amount / 100).toFixed(2)}</li>`).join('');
 
   return `<section id="delivery"><h2>Delivery</h2>
+    ${p.deployment?.checked ? '<p>Last deployment check · ' + time(p.deployment.checked) + ' UK · ' +
+      (p.deployment.observed === 'healthy' ? 'Build verified' : 'Check failed. Investigate before handover.') + '</p>' :
+      '<p>No automated deployment observation yet. Verify the build manually.</p>'}
     <progress aria-label="Completed delivery tasks" max="${stats.total || 1}" value="${stats.complete}"></progress>
     <p>${stats.complete} of ${stats.total} complete · ${stats.overdue} overdue · ${stats.changes} changes awaiting a separate quote</p>
     <p>${stats.hours.toFixed(1)} build hours logged (7 per costed day)${p.plan ? ' · ' + p.plan.hours + ' estimated' : ''}</p>

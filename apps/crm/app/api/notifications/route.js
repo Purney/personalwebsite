@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { deploymentHealth } from '../../../../../packages/crm/server/deployment-health.js';
 import { notifyBrief, notifyOwner } from '../../../../../packages/crm/server/inbox.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
 import { dailyReviews } from '../../../../../packages/crm/server/live-sales.js';
@@ -25,7 +26,8 @@ export async function GET(request) {
   try {
     const db = recordDatabase();
     const results = await Promise.allSettled([
-      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), dailyReviews(db, sendAlert), syncWorkspace(db),
+      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), syncWorkspace(db),
+      deploymentHealth(db).finally(() => dailyReviews(db, sendAlert)),
     ]);
 
     if (results.some((result) => result.status === 'rejected')) {
