@@ -169,6 +169,52 @@ function pay(invoice) {
 }
 
 describe('live billing controls with simulated Stripe responses', () => {
+  it('rechecks a matched deposit and invalidates replaced, consumed and withdrawn grants', async () => {
+    const { clientAccounts, issueCode } = await import('./client-area.js');
+    const { invitationDigest } = await import('./invitations.js');
+    const { projectVersion, saveProject } = await import('./live-project.js');
+    const records = db.collection('opportunities');
+    const read = () => records.findOne({ _id: id });
+    const accounts = clientAccounts(db);
+    const verified = { issuer: 'https://test.invalid/', subject: 'one', email: person.email };
+    const invite = async () => issueCode(db, 'owner', id, new URLSearchParams({
+      action: 'invite', version: projectVersion(await read()), confirm: 'yes',
+    }));
+
+    try {
+      for (const [name, value] of Object.entries({ ...env, PORTAL_LIVE: 'enabled', PORTAL_TEST_SIGNIN: 'disabled',
+        PORTAL_TEST_PIN: '', PORTAL_CEDAR_PIN: '' })) {
+        vi.stubEnv(name, value);
+      }
+
+      await submit('deposit');
+      await records.updateOne({ _id: id }, { $set: { project: { hash, terms, revision: 1, inputs: [] } } });
+      await expect(invite()).rejects.toThrow();
+      await deliver('invoice.paid', pay(invoices.in_0));
+      const first = await invite();
+      const second = await invite();
+      const token = invitationDigest(second.code);
+      expect(JSON.stringify(await read())).not.toContain(second.code);
+      await expect(accounts.redeem(invitationDigest(first.code), verified)).rejects.toThrow();
+      await expect(accounts.redeem(token, { ...verified, email: 'wrong@example.invalid' })).rejects.toThrow();
+      const redeem = () => accounts.redeem(token, verified);
+      const results = await Promise.allSettled([redeem(), redeem()]);
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      const resolve = () => accounts.identity(verified.issuer, verified.subject);
+      const original = await resolve();
+      expect(original.active).toBe(true);
+      await saveProject(db, 'owner', id, new URLSearchParams({
+        action: 'withdraw', confirmed: 'yes', version: projectVersion(await read()),
+      }));
+      expect(await resolve()).toBeNull();
+      const replacement = await invite();
+      await accounts.redeem(invitationDigest(replacement.code), verified);
+      expect((await resolve())._id).not.toBe(original._id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects preview, sandbox secrets, forged deliveries and wrong account or recipient', async () => {
     expect(liveConfigured({ ...env, VERCEL_ENV: 'preview' })).toBe(false);
     expect(liveConfigured({ ...env, CRM_STRIPE_LIVE_KEY: 'rk_test_example' })).toBe(false);
