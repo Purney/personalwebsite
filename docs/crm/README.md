@@ -1,5 +1,17 @@
 # CRM delivery tracker
 
+## 19 December 2026 · Local implementation through Phase 14
+
+**Next step is [Phase 15 release and sign-off](15-release-signoff.md).** This entry supersedes older implementation checklists for the local branch. The last recorded hosted release is b8c2d14. The customer portal is still a test pilot. No backups, external sends, live payment actions or production changes in this batch.
+
+- 64c4c81 and 9610662 add gated invitation redemption, reviewed client submissions, private PDF delivery and access withdrawal. d6388fa covers the route boundary. Account enrolment and recovery still require provider verification. One active client identity per project.
+- 054ff31 adds the delivery board, separately approved scope estimates, reviewed demo excerpts and version-specific decisions.
+- d652d89 adds printable handover records and failed renewal drafts for manual review.
+- da06639 and 3126af9 add reviewed support conversations, service summaries and checks for operator-configured Vercel builds.
+- bbe8b8f adds intake filters, conversion meters, churn and capacity planning. Recommendations stay local. Existing agreements and prices are unchanged.
+
+Local checks passed for the private CRM production build, scoped ESLint and offline interface checks at 360px and 1280px. The CRM and portal suite passed 204 tests in 25 files. A subsequent focused run passed all 18 project tests including the added route test. These runs overlap. Hosted sign-in, real file transfer, real payments, client delivery and provider callbacks still require the controlled steps in Phase 15.
+
 ## 19 December 2026 · Workspace activation
 
 **Live and verified at 15:55 UTC.** Vercel promoted b8c2d14. The scheduler wrote both workspace-gmail and workspace-drive checks to production at 15:55:23 UTC. Both signed-out pages returned HTTP 200 with private, no-store caching. Five integration tests and scoped ESLint passed. There were zero started projects awaiting folders and no messages in the label during the read-only check. Verify the first real draft and first private folder when eligible records arrive.
