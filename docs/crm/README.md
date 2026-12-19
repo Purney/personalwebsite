@@ -1,5 +1,21 @@
 # CRM delivery tracker
 
+## 19 December 2026 · Delivery through reporting
+
+- Phase 11 (8b56865) adds delivery plans, deadlines, estimate comparisons and version-bound reviewed demo IDs.
+- Phase 12 (aabaff3) checks signed Stripe evidence again during production handover. Record training, monthly service, review and publication decisions separately.
+- Phase 13 (396ef59) adds a support queue, response drafts, ticket replies, allowance reservations and overage approvals.
+- Phase 14 (7dedb3b) separates cash from service forecasts and estimates contribution and workload. Figures depend on complete owner-entered costs.
+- Phase 10 follow-up adds input assignments, copyable reminders and project checks in the existing daily owner digest. No real client invitation, support ingestion or client email is enabled.
+
+### Phase 15 · Remaining work in order
+
+1. Confirm owner MFA, second test passkey enrolment, removal of the temporary exception, account isolation, logout and verified recovery. Public portal remains a read-only pilot.
+2. Review one authorised Fathom discovery call and the signed terms. Demo IDs currently record references only. No automatic imports. Keep manual sales replies, owner-entered research and manual signing.
+3. Verify a real approved quote, deposit, final balance and client-authorised subscription. Test with signed-version evidence. Review reversals before access changes. Existing external agreements need a migration decision.
+4. Before real portal launch, connect restricted Drive permissions, invitation redemption and published records, client approvals and ticket writes. Verify access expiry and withdrawal. Provide client-specific hosting targets and decide on mailbox access before automated monitoring and intake. Current checks use recorded health and manually entered tickets.
+5. Check cost completeness, capacity when known, offboarding, cancellation and export with the owner. Backups deferred. No automatic payment or service changes from the report.
+
 **19 December 2026 · Owner workspace and test portal** — The [CRM](https://www.william-purnell.com/crm) links to sales reviews, briefs, notifications, project reviews and payment evidence. A signed project shows the matched deposit separately from manual checks. Open a started project and choose **Portal preview** to draft short updates, review the client layout and remove entries. Only explicitly entered titles appear in this private preview. No publishing, file permissions, invitations or email delivery result from editing it.
 
 The [portal](https://www.william-purnell.com/portal) now has a passkey pilot for approved test identities only. This supersedes older notes about a 404. Document titles are references to files held separately. Real invitations and account recovery remain pending. Backups remain deferred.

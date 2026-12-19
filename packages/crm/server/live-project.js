@@ -147,7 +147,16 @@ export function applyProject(row, form, now) {
       : ['requested', 'rejected'].includes(item.status) && ['received', 'waived'].includes(action)));
     item.reason = ['waived', 'rejected'].includes(action) ? field('reason') : null;
     item.status = action;
+    item.owner = action === 'received' ? 'William' : 'Client';
     item.at = now;
+  } else if (action === 'assign-input') {
+    const item = p.inputs[Number(field('index'))];
+    const owner = field('owner');
+    const due = Date.parse(field('due') + 'Z');
+    check(!p.ready && item && !['approved', 'waived'].includes(item.status) &&
+      ['Client', 'William'].includes(owner) && Number.isFinite(due) && due > now && due <= now + 365 * day);
+    item.owner = owner;
+    item.due = due;
   } else if (action === 'cost') {
     const value = field('value');
     const date = field('date');

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
+import { projectReviewDue } from './live-sales.js';
 import { applyProject, portalDraft, projectVersion, settlement } from './live-project.js';
 import { depositStatus, projectRoute } from '../../../apps/crm/app/client-project.js';
 import { businessReport } from '../../../apps/crm/app/reports/live.js';
@@ -19,6 +20,21 @@ it('plans once, tracks work and binds reviewed references to the latest demo', (
   expect(() => act('demo-source', { hash: 'old', recording: '123' })).toThrow();
   act('demo-source', { hash, recording: '123' });
   expect(row.project.milestones[0].recording).toBe('123');
+});
+
+it('schedules input reviews and excludes internal assignments from client reminders', async () => {
+  const { row, act } = projectCase();
+  const task = { index: 0, due: '2027-02-03T12:00', owner: 'William' };
+  act('assign-input', task);
+  expect(projectReviewDue(row.project, Date.UTC(2027, 1, 1))).toBe(false);
+  expect(projectReviewDue(row.project, Date.UTC(2027, 1, 4))).toBe(true);
+  const db = { collection: () => ({ findOne: async () => row }) };
+  const html = await (await projectRoute({ method: 'GET' }, row._id, db, 'owner')).text();
+  const reminder = html.split('Review client reminder')[1].split('</details>')[0];
+  expect(reminder).not.toContain('Issue sheets');
+  expect(reminder).toContain('Drawing register');
+  act('waived', { index: 0, reason: 'Not applicable' });
+  expect(() => act('assign-input', task)).toThrow();
 });
 
 export function projectCase() {
@@ -79,14 +95,14 @@ it('limits the preview to documents after service and closes it at expiry', () =
 
 it('distinguishes a matched deposit from a checklist, wrong amount, reversal or another client', () => {
   const { row } = projectCase();
-  const entry = { agreement: digest('one'), stage: 'deposit', state: 'Matched', amount: 137500 };
+  const entry = { agreement: digest('one'), stage: 'deposit', state: 'Matched', amount: 137500, quoteHash: row.project.hash };
   expect(depositStatus(row, [entry])).not.toContain('Deposit matched');
   Object.assign(row.quote, {
     id: 'one', signature: { hash: row.quote.approval.hash }, terms: { deposit: 137500 },
   });
   expect(depositStatus(row, [entry])).toContain('Deposit matched');
 
-  for (const change of [{ amount: 1 }, { agreement: digest('two') }, { state: 'Refund review' }, { stage: 'balance' }]) {
+  for (const change of [{ quoteHash: 'old' }, { amount: 1 }, { agreement: digest('two') }, { state: 'Refund review' }, { stage: 'balance' }]) {
     expect(depositStatus(row, [{ ...entry, ...change }])).toContain('unconfirmed');
   }
 });

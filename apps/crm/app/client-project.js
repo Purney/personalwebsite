@@ -60,7 +60,8 @@ export function depositStatus(row, rows) {
   const deposits = rows.filter((entry) => entry.stage === 'deposit' && entry.agreement === digest(quote.id));
   const deposit = deposits[0];
 
-  if (deposits.length !== 1 || deposit.state !== 'Matched' || deposit.amount !== quote.terms?.deposit) {
+  if (deposits.length !== 1 || deposit.state !== 'Matched' || deposit.quoteHash !== quote.signature.hash ||
+      !Number.isSafeInteger(deposit.amount) || deposit.amount !== quote.terms?.deposit) {
     return 'Deposit unconfirmed. Review the payment evidence before sharing access.';
   }
 
@@ -90,20 +91,27 @@ function onboarding(p, form) {
       <p>This records your check only. No portal, payment status or invitation changes.</p></section>`;
   }
 
-  const list = p.inputs.map(({ title, status, reason, due }, i) => {
+  const outstanding = p.inputs.filter((item) => ['requested', 'rejected'].includes(item.status) && item.owner !== 'William');
+  const reminder = outstanding.length ? `<details><summary>Review client reminder</summary>
+    <p>To keep your project moving, please add the following to your restricted project folder and let me know when they’re ready.</p>
+    <ul>${outstanding.map((item) => '<li>' + escape(item.title) + '</li>').join('')}</ul>
+    <p>Please leave sensitive documents out of email. If anything is unavailable, let me know so we can agree an alternative.</p>
+    <small>Copy after review. Nothing is sent automatically.</small></details>` : '';
+  const list = p.inputs.map(({ title, status, reason, due, owner }, i) => {
     const index = `<input type="hidden" name="index" value="${i}">`;
     const explain = index + '<label>Reason<input name="reason" required maxlength="300"></label>';
     const controls = status === 'received' ? form('approved', 'Approve input', index) + form('rejected', 'Reject input and record reason', explain)
       : form('received', 'Mark input received', index) + form('waived', 'Waive requirement and record reason', explain);
 
     return `<details><summary>${escape(title)} · ${status}${status === 'requested' && due < Date.now() ? ' · overdue' : ''}</summary>
-      <p>Client input · Review by ${time(due)} UK. ${escape(reason || '')}</p>
-      ${['approved', 'waived'].includes(status) ? '' : controls}</details>`;
+      <p>Responsible · ${escape(owner || (status === 'received' ? 'William' : 'Client'))} · Review by ${time(due)} UK. ${escape(reason || '')}</p>
+      ${['approved', 'waived'].includes(status) ? '' : controls + form('assign-input', 'Update responsibility and deadline',
+        index + select('owner', 'Responsible party', ['Client', 'William']) + input('due', 'New deadline (UTC)', 'datetime-local'))}</details>`;
   }).join('');
   const complete = p.inputs.every((item) => ['approved', 'waived'].includes(item.status));
 
   return `<section id="onboarding"><h2>Client inputs</h2><p>${p.inputs.filter((item) => ['approved', 'waived'].includes(item.status)).length} of ${p.inputs.length} reviewed.
-    Keep files in the restricted Workspace folder. Record status only.</p>${list}
+    Keep files in the restricted Workspace folder. Record status only.</p>${reminder}${list}
     ${p.ready ? `<p>Ready ${time(p.ready.at)} UK ${p.ready.target ? '· Target ' + time(p.ready.target) : ''}</p>`
       : complete ? form('ready', 'Confirm access, scope and acceptance tests') : ''}</section>`;
 }

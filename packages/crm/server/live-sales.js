@@ -200,6 +200,24 @@ export async function salesAction(db, actor, id, submitted, action) {
   }));
 }
 
+export function projectReviewDue(project, now) {
+  if (!project) {
+    return false;
+  }
+
+  if (project.end && project.end <= now) {
+    return !project.exit || (project.revokeDue <= now && !project.revocation);
+  }
+
+  return project.deployment?.health === 'down' || !!project.usage?.some((item) => item.status === 'failed') ||
+    !!project.inputs?.some((item) => !['approved', 'waived'].includes(item.status) && item.due <= now) ||
+    !!project.tasks?.some((item) => !item.done && item.due <= now) ||
+    !!project.tickets?.some((item) => item.status === 'draft' ||
+      (item.status === 'open' && !item.replies?.length && item.due <= now)) ||
+    (!project.review && project.reviewDue <= now) ||
+    (!project.finalAccepted && !!project.ready?.target && project.ready.target <= now);
+}
+
 export async function dailyReviews(db, send, now = new Date()) {
   const stamp = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
@@ -214,11 +232,17 @@ export async function dailyReviews(db, send, now = new Date()) {
   }
 
   const cursor = db.collection('opportunities').find({
-    status: { $ne: 'cancelled' }, outcome: { $nin: ['client', 'unsuccessful'] }, salesHold: null,
-  }, { projection: { sales: 1, review: 1, kind: 1, start: 1, createdAt: 1, status: 1 } });
+    status: { $ne: 'cancelled' }, outcome: { $ne: 'unsuccessful' }, salesHold: null,
+  }, { projection: {
+    sales: 1, review: 1, kind: 1, start: 1, createdAt: 1, status: 1, outcome: 1,
+    'project.deployment.health': 1, 'project.usage.status': 1, 'project.inputs.status': 1, 'project.inputs.due': 1,
+    'project.tasks.done': 1, 'project.tasks.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
+    'project.tickets.replies.at': 1, 'project.review.at': 1, 'project.reviewDue': 1, 'project.ready.target': 1,
+    'project.finalAccepted.at': 1, 'project.end': 1, 'project.exit.at': 1, 'project.revokeDue': 1, 'project.revocation.at': 1,
+  } });
 
   for await (const row of cursor) {
-    if (salesView(row, +now).due) {
+    if (row.outcome === 'client' ? projectReviewDue(row.project, +now) : salesView(row, +now).due) {
       const claim = await settings.updateOne(ready, { $set: { reviewDate: date, reviewMail: 'review' } });
 
       if (!claim.modifiedCount) {
@@ -226,7 +250,8 @@ export async function dailyReviews(db, send, now = new Date()) {
       }
 
       await send('hello@william-purnell.com', 'Your CRM reviews are due',
-        'Review outstanding actions in your private workspace.\n\nhttps://www.william-purnell.com/crm#reviews');
+        'Review your sales and client actions in the private CRM.\n\nSales reviews\nhttps://www.william-purnell.com/crm#reviews' +
+        '\n\nProjects and support\nhttps://www.william-purnell.com/crm?report=overview#projects');
       await settings.updateOne({ _id: 'owner', reviewDate: date }, { $set: { reviewMail: 'sent' } });
 
       return true;
