@@ -43,6 +43,19 @@ async function payments(report, db) {
 
 export async function businessReport(db, now = Date.now()) {
   const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
+  let workspace = 'Google support and folder sync is off.';
+
+  if (process.env.VERCEL_ENV === 'production' && process.env.CRM_WORKSPACE_SYNC === 'true') {
+    const prefs = db.collection('preferences');
+    const [mail, drive, held] = await Promise.all([
+      prefs.findOne({ _id: 'workspace-gmail' }), prefs.findOne({ _id: 'workspace-drive' }),
+      prefs.countDocuments({ _id: /^workspace-email:/, review: true }),
+    ]);
+    const status = (record) => record?.checked && now - Number(record.checked) < 900000 ? 'recently checked' : 'check connection';
+    workspace = 'Gmail · ' + status(mail) + '. Drive · ' + status(drive) +
+      '. Emails left for manual matching since activation · ' + held + '. Check CRM Support in Gmail.';
+  }
+
   const cohorts = new Map();
   let outstanding = 0;
   let recurringCash = 0;
@@ -158,10 +171,10 @@ export async function businessReport(db, now = Date.now()) {
       if (ticket.status !== 'closed' && (!p.end || now < p.end)) {
         openTickets++;
         unanswered += Number(!ticket.replies?.length);
-        late += Number(!ticket.replies?.length && ticket.due <= now);
+        late += Number(!ticket.replies?.length && !!ticket.due && ticket.due <= now);
         const priority = ticket.replies?.length ? 'Reply recorded' : ticket.due <= now ? 'Overdue' : 'Awaiting reply';
         queue.push({ due: ticket.due, html: `<p><a href="/crm?project=${row._id}#support">${escape(p.terms.customer)} · ${escape(ticket.tag)}</a>
-          · ${priority} · ${new Date(ticket.due).toUTCString()}</p>` });
+          · ${ticket.due ? priority + ' · ' + new Date(ticket.due).toUTCString() : 'Review sender and set deadline'}</p>` });
       }
     }
 
@@ -214,7 +227,7 @@ export async function businessReport(db, now = Date.now()) {
     <section id="payments">${await payments(report, db)}
     <p>To prepare a payment request, open the client’s signed quote.</p>
     <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></section></aside></div>
-    <section id="support"><h2>Support queue · ${openTickets}</h2>
+    <section id="support"><h2>Support queue · ${openTickets}</h2><p>${workspace}</p>
     <p>${unanswered} awaiting reply · ${late} overdue · ${responded ? (responseHours / responded).toFixed(1) + 'h average to first recorded reply' : 'No reply history yet'}</p>
     ${queue.sort((a, b) => a.due - b.due).map((item) => item.html).join('') || '<p>No active tickets.</p>'}</section>
     <h2 id="conversion">Bookings by CRM intake month</h2><p>Includes cancellations. Each recorded stage counts once per booking.

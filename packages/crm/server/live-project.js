@@ -242,6 +242,11 @@ export function applyProject(row, form, now) {
     p.tickets ??= [];
     check(Number.isFinite(due) && !p.tickets.some((ticket) => ticket.ref === ref));
     p.tickets.push({ title, ref, due, tag: supportTag(title), at: now, status: 'draft' });
+  } else if (action === 'reject-mail') {
+    const index = Number(field('index'));
+    const ticket = p.tickets?.[index];
+    check(Number.isInteger(index) && index >= 0 && ticket?.gmail && ticket.status === 'draft' && (!p.end || now < p.end));
+    p.tickets.splice(index, 1);
   } else if (action === 'response-hours') {
     const hours = Number(field('hours'));
     check(p.handover && !p.end && Number.isInteger(hours) && hours >= 0 && hours <= 744);
@@ -257,6 +262,15 @@ export function applyProject(row, form, now) {
 
     if (action === 'open') {
       check(!p.end || now < p.end);
+      if (ticket.gmail) {
+        check(field('verified') === 'yes');
+
+        if (!ticket.due) {
+          ticket.due = Date.parse(field('due') + 'Z');
+          check(Number.isFinite(ticket.due));
+        }
+      }
+
       const tag = field('tag');
       check(['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'].includes(tag));
       Object.assign(ticket, { tag, status: 'open', reviewed: now });

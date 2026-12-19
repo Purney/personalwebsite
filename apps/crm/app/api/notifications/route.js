@@ -3,6 +3,7 @@ import { notifyBrief, notifyOwner } from '../../../../../packages/crm/server/inb
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
 import { dailyReviews } from '../../../../../packages/crm/server/live-sales.js';
 import { recordDatabase } from '../../workspace.js';
+import { syncWorkspace } from '../../../../../packages/crm/server/workspace-sync.js';
 
 export async function GET(request) {
   const secret = process.env.CRON_SECRET;
@@ -24,7 +25,7 @@ export async function GET(request) {
   try {
     const db = recordDatabase();
     const results = await Promise.allSettled([
-      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), dailyReviews(db, sendAlert),
+      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), dailyReviews(db, sendAlert), syncWorkspace(db),
     ]);
 
     if (results.some((result) => result.status === 'rejected')) {

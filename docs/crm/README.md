@@ -1,5 +1,9 @@
 # CRM delivery tracker
 
+## 19 December 2026 · Google Workspace rollout
+
+The five approved commits through 729d7ac reached production. The private Vercel project now holds the business label, Drive folder and parent IDs. [Workspace activation](workspace-sync.md) supersedes earlier mailbox instructions. Activation still needs business Google consent. Backups remain deferred.
+
 ## 19 December 2026 · Delivery through reporting
 
 - Phase 11 (8b56865) adds delivery plans, deadlines, estimate comparisons and version-bound reviewed demo IDs.

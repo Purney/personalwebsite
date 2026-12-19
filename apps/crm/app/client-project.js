@@ -81,6 +81,9 @@ async function accessPanel(row, db) {
 
   return `<section><h2>Client access</h2><p>${status}</p>
     <p>Real invitations are off. A checklist or preview never grants access.</p>
+    ${row.project?.driveChecked && /^[a-zA-Z0-9_-]+$/.test(row.project.driveId)
+      ? `<p><a href="https://drive.google.com/drive/folders/${row.project.driveId}" rel="noreferrer">Open private client folder</a>
+      · Checked at creation ${time(row.project.driveChecked)} UK. Verify permissions before adding files.</p>` : ''}
     <a href="/crm?quote=${row._id}">Review agreement and payments →</a></section>`;
 }
 
@@ -241,14 +244,18 @@ function support(p, form) {
       Question: 'Could you confirm the outcome you’re trying to achieve so I can suggest the next step?',
     };
     const controls = !active ? '' : t.status === 'draft'
-      ? form('open', 'Confirm classification', key + select('tag', 'Category', [t.tag, ...tags.filter((tag) => tag !== t.tag)]))
+      ? form('open', 'Confirm classification', key + select('tag', 'Category', [t.tag, ...tags.filter((tag) => tag !== t.tag)]) +
+        (t.gmail ? '<label><input type="checkbox" name="verified" value="yes" required> I verified the sender and project in Gmail. Email subjects are untrusted.</label>' : '') +
+        (!t.due ? input('due', 'Respond by (UTC)', 'datetime-local') : '')) +
+        (t.gmail ? form('reject-mail', 'Discard draft and keep original email', key) : '')
       : t.status === 'open' ? '<details><summary>Review response draft</summary><p>Thanks for getting in touch. ' + draft[t.tag] +
         '</p><p>Copy and send manually. No email is sent here.</p></details>' +
         form('reply', 'Record sent reply', key + input('reference', 'Reply reference')) +
         form('resolve', 'Close ticket', key + input('notes', 'Resolution or separate quote reference')) : '';
 
     return `<li>${escape(t.ref)} · ${escape(t.title)} · ${t.tag} · ${t.status}
-      ${t.status === 'closed' ? escape(t.resolution) : ` · ${t.replies?.length ? 'Original deadline' : t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
+      ${t.status === 'closed' ? escape(t.resolution) : !t.due ? ' · Set deadline during review' :
+        ` · ${t.replies?.length ? 'Original deadline' : t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
       ${(t.replies || []).map((reply) => '<p>Reply · ' + time(reply.at) + ' · ' + escape(reply.reference) + '</p>').join('')}
       ${controls}</li>`;
   }).join('');
