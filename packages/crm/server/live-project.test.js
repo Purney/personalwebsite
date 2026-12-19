@@ -5,6 +5,22 @@ import { depositStatus, projectRoute } from '../../../apps/crm/app/client-projec
 import { businessReport } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
 
+it('plans once, tracks work and binds reviewed references to the latest demo', () => {
+  const { row, act } = projectCase();
+  row.project.ready = { acceptance: 'Search' };
+  const fields = { days: 10, hours: 25 };
+  act('plan', fields);
+  expect(row.project.tasks).toHaveLength(5);
+  expect(() => act('plan', fields)).toThrow();
+  act('begin', { index: 0 });
+  expect(() => act('begin', { index: 0 })).toThrow();
+  act('demo', { title: 'MVP', build: 'one', decision: 'Review' });
+  const hash = row.project.milestones[0].hash;
+  expect(() => act('demo-source', { hash: 'old', recording: '123' })).toThrow();
+  act('demo-source', { hash, recording: '123' });
+  expect(row.project.milestones[0].recording).toBe('123');
+});
+
 export function projectCase() {
   const terms = {
     agreement: 'one', customer: '<Company>', offer: 'detail', hourly: 5000, daily: 35000,

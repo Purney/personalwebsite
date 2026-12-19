@@ -1,4 +1,4 @@
-import { allowance, portalDraft, portalSections, projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
+import { allowance, deliverySummary, planSteps, portalDraft, portalSections, projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
 import { overviewStyles, portalOverview } from '../../portal/app/onboarding/overview.js';
 import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-live.js';
 import { digest } from '../../../packages/crm/server/commercial.js';
@@ -117,16 +117,34 @@ function select(key, label, options) {
 }
 
 function delivery(p, form) {
-  const tasks = (p.tasks || []).map((task, index) => `<li>${task.kind} · ${escape(task.title)}
+  const now = Date.now();
+  const stats = deliverySummary(p, now);
+  const latest = p.milestones?.at(-1);
+  const planner = p.plan || p.finalAccepted ? '' : `<details><summary>Plan delivery from the signed offer</summary>
+    <p>Add these five blocking tasks once. Estimates use calendar days from today and do not change the signed target.</p>
+    <ol>${planSteps(p.terms.offer).map((step) => '<li>' + step + '</li>').join('')}</ol>
+    ${form('plan', 'Add delivery plan', '<label>Estimated hours<input name="hours" type="number" min="1" max="10000" required></label><label>Calendar days<input name="days" type="number" min="5" max="730" required></label>')}</details>`;
+  const tasks = (p.tasks || []).map((task, index) => `<li><strong>${task.kind}</strong> · ${escape(task.title)}
+    ${task.due ? ' · ' + (task.due < now && !task.done ? 'Overdue ' : 'Target ') + time(task.due) : ''}
+    ${task.blocking && !task.done ? task.started ? ' · In progress' : form('begin', 'Start task',
+      '<input type="hidden" name="index" value="' + index + '">') : ''}
     ${task.done ? ' · Closed' : form('done', task.blocking ? 'Mark complete' : 'Close request without authorising work',
       `<input type="hidden" name="index" value="${index}">`)}</li>`).join('');
   const demos = (p.milestones || []).map((m) =>
-    `<li>v${m.version} · ${escape(m.label)} · ${escape(m.demo)} · ${escape(m.notes)}</li>`).join('');
+    `<li>v${m.version} · ${escape(m.label)} · ${escape(m.demo)} · ${escape(m.notes)}
+    ${m.recording ? ' · Fathom recording ' + escape(m.recording) : ''}</li>`).join('');
   const costs = (p.costs || []).map((c) => `<li>${c.date} · ${escape(c.ref)} · ${c.kind} · £${(c.amount / 100).toFixed(2)}</li>`).join('');
 
-  return `<section id="delivery"><h2>Delivery</h2><ul>${tasks}</ul><p>Quote changes separately. Closing a request does not approve new work.</p>
+  return `<section id="delivery"><h2>Delivery</h2>
+    <progress aria-label="Completed delivery tasks" max="${stats.total || 1}" value="${stats.complete}"></progress>
+    <p>${stats.complete} of ${stats.total} complete · ${stats.overdue} overdue · ${stats.changes} changes awaiting a separate quote</p>
+    <p>${stats.hours.toFixed(1)} build hours logged (7 per costed day)${p.plan ? ' · ' + p.plan.hours + ' estimated' : ''}</p>
+    ${planner}<ul>${tasks}</ul><p>Quote changes separately. Closing a request does not approve new work.</p>
     ${p.finalAccepted ? '' : form('task', 'Add task', select('kind', 'Classification', ['Build', 'Defect', 'Change request']) + input('title', 'Task'))}
     <h3>Reviewed demos</h3><ol>${demos}</ol>
+    ${latest && !latest.recording ? form('demo-source', 'Attach reviewed reference only',
+      input('recording', 'Fathom recording ID for v' + latest.version + ' (digits only, no import)') +
+      '<input type="hidden" name="hash" value="' + latest.hash + '">') : ''}
     ${p.finalAccepted ? '' : form('demo', 'Record demo', input('title', 'Milestone') + input('build', 'Build reference') + input('decision', 'Reviewed decision'))}
     <h3>Deployment</h3><p>${escape(p.deployment?.version || 'No build recorded')} · ${escape(p.deployment?.health || 'Unchecked')} · Rollback ${escape(p.deployment?.rollback || 'Unavailable')}</p>
     ${form('release', 'Record build status', input('build', 'Release label only') + select('health', 'Health', ['healthy', 'down']))}</section>

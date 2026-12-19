@@ -1,5 +1,7 @@
 # 11 · Implementation management
 
+Ready projects can generate five offer-specific tasks once, with owner estimates, elapsed-day targets, start and completion controls, change counts and costed hours. A day is seven hourly cost equivalents. Reviewed Fathom IDs attach to the latest demo hash only. No transcript fetch, external publishing or client acceptance occurs here.
+
 **Owner workflow** — Ready projects support private tasks, change requests, versioned demo decisions, build health, rollback references and costs. Record only reviewed notes. No automatic publication, client acceptance or deployment change.
 
 ## Implementation checkpoint · fictional workspace

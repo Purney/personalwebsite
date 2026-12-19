@@ -28,6 +28,28 @@ export function portalDraft(project, now) {
   return overview;
 }
 
+export function deliverySummary(p, now) {
+  const tasks = (p.tasks || []).filter((task) => task.blocking);
+  const complete = tasks.filter((task) => task.done).length;
+  const hours = (p.costs || []).reduce((sum, cost) =>
+    sum + (cost.kind === 'day' ? 7 : cost.kind === 'hours' ? cost.minutes / 60 : 0), 0);
+
+  return {
+    complete, total: tasks.length, hours,
+    overdue: tasks.filter((task) => !task.done && task.due && task.due < now).length,
+    changes: (p.tasks || []).filter((task) => !task.blocking && !task.done).length,
+  };
+}
+
+export function planSteps(offer) {
+  return [
+    ...(offer === 'detail'
+      ? ['Validate issue sheets and permissions', 'Map drawing paths and index descriptions', 'Test search against sample drawings']
+      : ['Validate workflow and access', 'Build the approved automation', 'Test exceptions and manual recovery']),
+    'Review MVP against acceptance criteria', 'Resolve feedback and demonstrate final build',
+  ];
+}
+
 export function allowance(p, now) {
   return cycle({ subscription: { started: p.handover.at }, usage: p.usage }, now);
 }
@@ -114,6 +136,28 @@ export function applyProject(row, form, now) {
     const ledger = { costs: p.costs, terms: { hourly: 5000, daily: 35000 } };
     logCost(ledger, { kind: field('kind'), value, date, ref: field('ref') });
     p.costs = ledger.costs;
+  } else if (action === 'plan') {
+    const hours = Number(field('hours'));
+    const days = Number(field('days'));
+    check(p.ready && !p.plan && !p.finalAccepted && Number.isInteger(days) && days >= 5 && days <= 730 &&
+      Number.isInteger(hours) && hours > 0 && hours <= 10000);
+    const steps = planSteps(terms.offer);
+    p.plan = { hours, days, at: now };
+    p.tasks ??= [];
+
+    steps.forEach((title, index) => {
+      p.tasks.push({ kind: 'Build', title, blocking: true, at: now,
+        due: now + Math.ceil(days * (index + 1) / steps.length) * day });
+    });
+  } else if (action === 'begin') {
+    const task = p.tasks?.[Number(field('index'))];
+    check(task?.blocking && !task.started && !task.done && !p.finalAccepted);
+    task.started = now;
+  } else if (action === 'demo-source') {
+    const demo = p.milestones?.at(-1);
+    const recording = field('recording');
+    check(demo && !demo.recording && demo.hash === field('hash') && /^\d{1,18}$/.test(recording));
+    demo.recording = recording;
   } else if (action === 'task') {
     const kind = field('kind');
     check(p.ready && !p.finalAccepted && ['Build', 'Defect', 'Change request'].includes(kind));
