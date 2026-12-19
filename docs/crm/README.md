@@ -1,5 +1,14 @@
 # CRM delivery tracker
 
+## Phase 15 · Pilot release verification
+
+This release keeps the public portal restricted to the two test identities. See [release sign-off](15-release-signoff.md) for the remaining device, provider and real-client checks. After deployment run `node scripts/crm-release-check.mjs` while the pilot remains active. Check both Vercel deployments against the pushed commit. The script reads four public pages without credentials and checks private caching and sign-in boundaries.
+
+- Phases 5–8 cover invalidated sessions, owner-only brief estimates, duplicate follow-up approvals and concurrent requests for a single authorised transcript.
+- Phases 9–12 separate unresolved renewal failures from successful retries, exercise the real invitation functions with simulated receipts and retain the demo decision requirement when a client identity is withdrawn.
+- Phases 13–14 add scheduled membership cleanup in client mode and reconcile open renewal amounts, approved estimates and support replies. The portal denies access at expiry even if cleanup runs late. File retention, export and Stripe cancellation remain separate operator actions.
+- The offline fictional journey passed at 360 and 1280 pixels. Signed provider fixtures and local MongoDB tests do not certify an external Stripe sandbox transaction or a real client onboarding. No live client activation or backup changes are part of this release.
+
 ## 19 December 2026 · Local implementation through Phase 14
 
 **Next step is [Phase 15 release and sign-off](15-release-signoff.md).** This entry supersedes older implementation checklists for the local branch. The last recorded hosted release is b8c2d14. The customer portal is still a test pilot. No backups, external sends, live payment actions or production changes in this batch.
