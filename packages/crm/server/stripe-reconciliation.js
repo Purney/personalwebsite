@@ -104,6 +104,7 @@ export function reconcilePayments(bindings, receipts) {
       invoice, stage: matched ? plan.stage : null, agreement: matched ? plan.agreement : null,
       quoteHash: matched ? plan.quoteHash : null,
       reason: evidence.billingReason, amount: evidence.amountPence, state, refunded,
+      unpaidRenewal: matched && state === 'Renewal review' && !paid.length && !voided,
       received: Math.max(...events.concat(changes).map((row) => row.received.getTime())),
     });
   }

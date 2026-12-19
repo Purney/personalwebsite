@@ -80,6 +80,7 @@ it('keeps failed renewals in review even after a successful retry', () => {
   for (const events of [[failure], [renewal, failure], [failure, renewal]]) {
     const result = reconcileSandbox([plan], events);
     expect(result.rows[0].state).toBe('Renewal review');
+    expect(result.rows[0].unpaidRenewal).toBe(events.length === 1);
     expect(result.matchedPence).toBe(0);
   }
 });

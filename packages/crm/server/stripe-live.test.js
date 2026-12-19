@@ -266,6 +266,7 @@ describe('live billing controls with simulated Stripe responses', () => {
 
       if (key === 'in_renew') {
         expect(await deliver('invoice.payment_failed', item)).toBe(204);
+        expect((await liveReport(db)).rows.filter((entry) => entry.unpaidRenewal)).toHaveLength(1);
       }
 
       expect(await deliver('invoice.paid', pay(item))).toBe(204);
@@ -274,5 +275,6 @@ describe('live billing controls with simulated Stripe responses', () => {
     const result = await liveReport(db);
     expect(result.matchedPence).toBe(310000);
     expect(result.rows.some((entry) => entry.state === 'Renewal review')).toBe(true);
+    expect(result.rows.some((entry) => entry.unpaidRenewal)).toBe(false);
   });
 });
