@@ -15,7 +15,7 @@ export function economics(row, report) {
     total + (task.approval ? task.estimates.at(-1).hours : 0), 0);
   const cash = sum(matched);
   const recurring = sum(matched.filter((item) => item.stage === 'monthly'));
-  const pending = sum(receipts.filter((item) => ['Pending', 'Payment failed'].includes(item.state)));
+  const pending = sum(receipts.filter((item) => item.unpaidRenewal || ['Pending', 'Payment failed'].includes(item.state)));
   const review = receipts.some((item) => !['Matched', 'Void', 'Pending'].includes(item.state));
   const contribution = !cash || !entries.length || review || report?.unmatchedReversals ? null : cash - costs;
 

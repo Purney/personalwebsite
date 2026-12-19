@@ -207,7 +207,7 @@ export async function businessReport(db, now = Date.now(), selected) {
 
       if (ticket.status !== 'closed' && (!p.end || now < p.end)) {
         openTickets++;
-        unanswered += Number(!ticket.replies?.length);
+        unanswered += Number(ticket.needsReview || !ticket.replies?.length);
         late += Number(!ticket.replies?.length && !!ticket.due && ticket.due <= now);
         const priority = ticket.needsReview ? 'New client reply' : ticket.replies?.length ? 'Reply recorded'
           : ticket.due <= now ? 'Overdue' : 'Awaiting reply';
@@ -216,7 +216,8 @@ export async function businessReport(db, now = Date.now(), selected) {
       }
     }
 
-    if (p.tickets?.some((item) => item.status === 'draft' || (item.status === 'open' && !item.replies?.length && item.due <= now))) {
+    if (p.tickets?.some((item) => item.needsReview || item.status === 'draft' ||
+      (item.status === 'open' && !item.replies?.length && item.due && item.due <= now))) {
       flags.push('Review support');
     }
 
