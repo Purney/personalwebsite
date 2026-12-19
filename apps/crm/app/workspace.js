@@ -123,12 +123,14 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
           return stripeReview(request, connect(), actor);
         }
 
-        if (post || query.get('report') !== 'overview') {
+        const selected = /^overview(?:-(20\d\d-(?:0[1-9]|1[0-2])))?$/.exec(query.get('report'));
+
+        if (post || !selected) {
           return new Response(null, { status: 404, headers: privateHeaders });
         }
 
         const { businessReport } = await import('./reports/live.js');
-        return businessReport(connect());
+        return businessReport(connect(), Date.now(), selected[1]);
       }
 
       if (query.has('project')) {

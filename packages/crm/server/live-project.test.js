@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { projectReviewDue } from './live-sales.js';
 import { applyProject, portalDraft, projectVersion, settlement } from './live-project.js';
 import { depositStatus, projectRoute, paymentDraft } from '../../../apps/crm/app/client-project.js';
-import { businessReport } from '../../../apps/crm/app/reports/live.js';
+import { businessReport, serviceTrend } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
 
 it('plans once, tracks work and binds reviewed references to the latest demo', () => {
@@ -249,6 +249,11 @@ it('separates recurring forecasts from payments and counts each conversion once'
   const html = await (await businessReport(db, now)).text();
   expect(html).toContain('1 booked · 1 attended · 1 qualified · 1 proposed · 1 won');
   expect(html).toContain('£350.00 per month');
+  const filtered = await (await businessReport(db, now, '2026-01')).text();
+  expect(filtered).not.toContain('1 booked');
+  expect(filtered).toContain('£350.00 per month');
+  const services = [{ start: now, fee: 35000, end: now + 32 * day }, { start: now, fee: 45000 }];
+  expect(serviceTrend(services, now + 34 * day)[0]).toMatchObject({ opening: 2, churn: '50%', lostFees: 35000 });
   expect(html).toContain('Costs missing');
   expect(html).toContain('&lt;Company&gt;');
   expect(html).toContain('paid conversion are unavailable');

@@ -11,6 +11,8 @@ export function economics(row, report) {
     : [];
   const matched = receipts.filter((item) => item.state === 'Matched');
   const sum = (items) => items.reduce((total, item) => total + item.amount, 0);
+  const approved = (project?.tasks || []).reduce((total, task) =>
+    total + (task.approval ? task.estimates.at(-1).hours : 0), 0);
   const cash = sum(matched);
   const recurring = sum(matched.filter((item) => item.stage === 'monthly'));
   const pending = sum(receipts.filter((item) => ['Pending', 'Payment failed'].includes(item.state)));
@@ -23,7 +25,7 @@ export function economics(row, report) {
     margin: contribution === null ? null : Math.round(contribution * 100 / cash),
     hourly: labour && contribution !== null ? Math.round(cash * 60 / labour) : null,
     remaining: project?.plan && !project.finalAccepted
-      ? Math.max(0, project.plan.hours - entries.reduce((hours, item) =>
+      ? Math.max(0, project.plan.hours + approved - entries.reduce((hours, item) =>
         hours + (item.kind === 'day' ? 7 : item.kind === 'hours' ? item.minutes / 60 : 0), 0)) : null,
   };
 }
