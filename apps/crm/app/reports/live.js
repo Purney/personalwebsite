@@ -39,6 +39,7 @@ async function payments(db) {
 export async function businessReport(db, now = Date.now()) {
   const cohorts = new Map();
   const projects = [];
+  const queue = [];
   let recurring = 0;
   let ended = 0;
   let costs = 0;
@@ -49,6 +50,7 @@ export async function businessReport(db, now = Date.now()) {
     'project.terms.monthly': 1, 'project.costs.amount': 1, 'project.deployment.health': 1,
     'project.inputs.status': 1, 'project.inputs.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
     'project.usage.from': 1, 'project.usage.included': 1, 'project.handover.at': 1, 'project.end': 1,
+    'project.tickets.tag': 1, 'project.tickets.replies.at': 1, 'project.usage.status': 1,
     'project.reviewDue': 1, 'project.review.at': 1, 'project.exit.at': 1, 'project.revokeDue': 1,
     'project.revocation.at': 1, 'project.ready.target': 1, 'project.finalAccepted.at': 1,
   } }).sort({ createdAt: -1 });
@@ -97,7 +99,19 @@ export async function businessReport(db, now = Date.now()) {
       flags.push('Delivery target reached');
     }
 
-    if (p.tickets?.some((item) => item.status === 'draft' || (item.status === 'open' && item.due <= now))) {
+    if (p.usage?.some((item) => item.status === 'failed')) {
+      flags.push('Check failed issue sheet and rollback');
+    }
+
+    for (const ticket of p.tickets || []) {
+      if (ticket.status !== 'closed' && (!p.end || now < p.end)) {
+        const priority = ticket.replies?.length ? 'Reply recorded' : ticket.due <= now ? 'Overdue' : 'Awaiting reply';
+        queue.push({ due: ticket.due, html: `<p><a href="/crm?project=${row._id}#support">${escape(p.terms.customer)} · ${escape(ticket.tag)}</a>
+          · ${priority} · ${new Date(ticket.due).toUTCString()}</p>` });
+      }
+    }
+
+    if (p.tickets?.some((item) => item.status === 'draft' || (item.status === 'open' && !item.replies?.length && item.due <= now))) {
       flags.push('Review support');
     }
 
@@ -135,6 +149,8 @@ export async function businessReport(db, now = Date.now()) {
     <section id="payments">${await payments(db)}
     <p>To prepare a payment request, open the client’s signed quote.</p>
     <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></section></aside></div>
+    <section id="support"><h2>Support queue · ${queue.length}</h2>
+    ${queue.sort((a, b) => a.due - b.due).map((item) => item.html).join('') || '<p>No active tickets.</p>'}</section>
     <h2>Bookings by CRM intake month</h2><p>Includes cancellations. Each recorded stage counts once per booking.
     ${enquiries} separate enquiries excluded.</p>${breakdown.join('') || '<p>No synced bookings yet.</p>'}</div>`, '', 'Business overview');
 }

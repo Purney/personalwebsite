@@ -195,25 +195,61 @@ async function handover(row, form, db) {
   return `<section id="handover"><h2>Handover</h2>${body}</section>`;
 }
 
+function issueUpdates(p, form, now) {
+  const { remaining, from } = allowance(p, now);
+  const fields = input('ref', 'Unique update reference') + input('minutes', 'Total minutes', 'number');
+  const extra = p.extra;
+  const history = (p.usage || []).map((item, index) => {
+    const states = item.status === 'failed' ? ['reverted'] : ['applied', 'failed'];
+    const record = ['applied', 'reverted'].includes(item.status) ? '' :
+      form('update-status', 'Save update outcome', '<input type="hidden" name="index" value="' + index + '">' +
+        select('status', 'Outcome', states) + input('reference', 'Version or rollback evidence'));
+
+    return `<li>v${index + 1} · ${escape(item.ref)} · ${item.minutes ?? item.included} min · ${item.status || 'Reserved'}
+      ${(item.history || []).map((entry) => escape(entry.reference)).join(' · ')}${record}</li>`;
+  });
+
+  return `<h3>Issue sheets</h3><p>${remaining} of 120 minutes left. Unused minutes expire.</p>
+    <meter min="0" max="120" value="${remaining}" aria-label="Remaining minutes"></meter>
+    ${extra ? `<p>Quote ${escape(extra.ref)} · ${extra.minutes - extra.included} extra minutes · £${(extra.price / 100).toFixed(2)}.
+      No work reserved or billed.</p>
+      ${from === extra.from ? form('authorise', 'Reserve approved work', input('evidence', 'External approval reference')) : 'Cycle changed. Discard and recalculate.'}
+      ${form('discard', 'Discard estimate')}` : form('minutes', 'Reserve included time', fields) +
+      '<details><summary>Estimate work above the allowance</summary>' + form('estimate', 'Calculate extra fee', fields) + '</details>'}
+    <ol>${history.join('')}</ol>`;
+}
+
 function support(p, form) {
   const now = Date.now();
   const active = !p.end || now < p.end;
   const tags = ['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'];
   const tickets = (p.tickets || []).map((t, i) => {
     const key = `<input type="hidden" name="index" value="${i}">`;
-    const controls = t.status === 'draft' && active
+    const draft = {
+      'New work': 'I’ll check the scope and send a separate estimate for approval before starting.',
+      Defect: 'Please share the steps to reproduce the issue and what you expected. Leave out confidential data.',
+      Hosting: 'I’ll check service availability and update you with my findings.',
+      'Issue sheet': 'Please place the latest issue sheet in your restricted folder. I’ll check your remaining allowance before processing.',
+      Question: 'Could you confirm the outcome you’re trying to achieve so I can suggest the next step?',
+    };
+    const controls = !active ? '' : t.status === 'draft'
       ? form('open', 'Confirm classification', key + select('tag', 'Category', [t.tag, ...tags.filter((tag) => tag !== t.tag)]))
-      : t.status === 'open' ? form('resolve', 'Close ticket', key + input('notes', 'Resolution or separate quote reference')) : '';
+      : t.status === 'open' ? '<details><summary>Review response draft</summary><p>Thanks for getting in touch. ' + draft[t.tag] +
+        '</p><p>Copy and send manually. No email is sent here.</p></details>' +
+        form('reply', 'Record sent reply', key + input('reference', 'Reply reference')) +
+        form('resolve', 'Close ticket', key + input('notes', 'Resolution or separate quote reference')) : '';
 
     return `<li>${escape(t.ref)} · ${escape(t.title)} · ${t.tag} · ${t.status}
-      ${t.status === 'closed' ? escape(t.resolution) : ` · ${t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
+      ${t.status === 'closed' ? escape(t.resolution) : ` · ${t.replies?.length ? 'Original deadline' : t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
+      ${(t.replies || []).map((reply) => '<p>Reply · ' + time(reply.at) + ' · ' + escape(reply.reference) + '</p>').join('')}
       ${controls}</li>`;
   }).join('');
   const service = active ? `<p>Response terms · ${escape(p.terms.response)}. Quote new work separately.</p>
-    ${form('ticket', 'Draft ticket', input('ref', 'Ticket reference') + input('title', 'Short summary') +
-      input('due', 'Respond by (UTC)', 'datetime-local'))}
-    <h3>Issue sheets</h3><p>${allowance(p, now).remaining} minutes left. Quote excess first. Unused minutes expire.</p>
-    ${form('minutes', 'Record included time', input('ref', 'Unique update reference') + input('minutes', 'Minutes', 'number'))}` : '';
+    ${p.end ? '' : '<details><summary>Set response clock</summary>Use only for continuous hours agreed with this client. Use manual dates for working hours.' +
+      form('response-hours', 'Save for future tickets', input('hours', 'Elapsed hours (0 restores manual dates)', 'number')) + '</details>'}
+    ${form('ticket', 'Draft ticket', input('ref', 'Ticket or message reference') + input('title', 'Short summary') +
+      (p.responseHours ? '<p>Due ' + p.responseHours + ' hours after entry.</p>' : input('due', 'Respond by (UTC)', 'datetime-local')))}
+    ${issueUpdates(p, form, now)}` : '';
   const exit = !p.end ? form('notice', 'Record notice today',
     '<label><input type="checkbox" required name="confirmed" value="yes"> One calendar month’s notice received today</label>')
     : `<p>Service ends ${time(p.end)} UK. Revoke document access by ${time(p.revokeDue)} UK.</p>

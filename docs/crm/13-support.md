@@ -1,5 +1,7 @@
 # 13 · Support and offboarding
 
+The owner can set an agreed elapsed-hour response clock or enter each UTC deadline manually. Ticket classifications suggest copyable replies. Record replies by reference. Reserve included minutes, estimate excess at the signed rate and record separate approval before reserving excess. Failed versions retain rollback history. Gmail, external hosting checks, file operations and client submissions remain disconnected.
+
 **Owner workflow** — Log a ticket with a unique reference and explicit response deadline. Review its suggested category and close with evidence. Record included minutes within the handover cycle. Excess work needs a separate quote. Record notice, external export and cancellation, then access removal after the documents window. No automated mailbox, payment or file actions.
 
 ## Implementation checkpoint · fictional workspace

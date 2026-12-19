@@ -228,13 +228,23 @@ export function applyProject(row, form, now) {
   } else if (p.handover && (!p.end || now < p.end) && action === 'ticket') {
     const title = field('title');
     const ref = field('ref');
-    const due = Date.parse(field('due') + 'Z');
+    const deadline = form.get('due');
+    const due = deadline ? Date.parse(field('due') + 'Z') : p.responseHours ? now + p.responseHours * 3600000 : NaN;
     p.tickets ??= [];
     check(Number.isFinite(due) && !p.tickets.some((ticket) => ticket.ref === ref));
     p.tickets.push({ title, ref, due, tag: supportTag(title), at: now, status: 'draft' });
+  } else if (action === 'response-hours') {
+    const hours = Number(field('hours'));
+    check(p.handover && !p.end && Number.isInteger(hours) && hours >= 0 && hours <= 744);
+    p.responseHours = hours || null;
+  } else if (action === 'reply') {
+    const ticket = p.tickets?.[Number(field('index'))];
+    check(ticket?.status === 'open' && (!p.end || now < p.end));
+    ticket.replies ??= [];
+    ticket.replies.push({ at: now, reference: field('reference') });
   } else if (action === 'open' || action === 'resolve') {
     const ticket = p.tickets?.[Number(field('index'))];
-    check(ticket && ticket.status === (action === 'open' ? 'draft' : 'open'));
+    check(ticket && (!p.end || now < p.end) && ticket.status === (action === 'open' ? 'draft' : 'open'));
 
     if (action === 'open') {
       check(!p.end || now < p.end);
@@ -244,13 +254,40 @@ export function applyProject(row, form, now) {
     } else {
       Object.assign(ticket, { status: 'closed', resolved: now, resolution: field('notes') });
     }
+  } else if (action === 'estimate') {
+    const minutes = Number(field('minutes'));
+    const ref = field('ref');
+    check(p.handover && (!p.end || now < p.end) && !p.extra && Number.isInteger(minutes) && minutes <= 1440 &&
+      !p.usage?.some((item) => item.ref === ref));
+    const { from, remaining } = allowance(p, now);
+    check(minutes > remaining && Number.isSafeInteger(terms.hourly) && terms.hourly > 0);
+    p.extra = { minutes, ref, from, included: remaining, price: Math.ceil((minutes - remaining) * terms.hourly / 60) };
+  } else if (action === 'discard' || action === 'authorise') {
+    check(p.extra && (!p.end || now < p.end));
+
+    if (action === 'authorise') {
+      const { from, remaining } = allowance(p, now);
+      check(from === p.extra.from && remaining === p.extra.included);
+      p.usage ??= [];
+      p.usage.push({ ...p.extra, at: now, evidence: field('evidence') });
+    }
+
+    p.extra = null;
+  } else if (action === 'update-status') {
+    const item = p.usage?.[Number(field('index'))];
+    const status = field('status');
+    check(item && (!p.end || now < p.end) &&
+      (item.status === 'failed' ? status === 'reverted' : !item.status && ['applied', 'failed'].includes(status)));
+    item.status = status;
+    item.history ??= [];
+    item.history.push({ status, at: now, reference: field('reference') });
   } else if (action === 'minutes') {
     check(p.handover && (!p.end || now < p.end));
     const { from, remaining } = allowance(p, now);
     const minutes = Number(field('minutes'));
     const ref = field('ref');
     p.usage ??= [];
-    check(Number.isSafeInteger(minutes) && minutes > 0 && minutes <= remaining && !p.usage.some((item) => item.ref === ref));
+    check(!p.extra && Number.isSafeInteger(minutes) && minutes > 0 && minutes <= remaining && !p.usage.some((item) => item.ref === ref));
     p.usage.push({ from, included: minutes, ref, at: now });
   } else {
     throw new Error('Unknown project action');

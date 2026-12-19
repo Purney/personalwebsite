@@ -171,6 +171,26 @@ it('reviews support tags, blocks overages and respects the month-end notice boun
   act('revoke', { evidence: 'Checked' }, row.project.end + 60 * day);
 });
 
+it('requires an agreed clock and reserves excess only after approval in the same cycle', () => {
+  const { row, act, now } = handoverCase();
+  const ticket = { ref: 'id', title: 'Issue sheet' };
+  expect(() => act('ticket', ticket)).toThrow();
+  act('response-hours', { hours: 12 });
+  act('ticket', ticket);
+  expect(row.project.tickets[0].due).toBe(now + day / 2);
+  act('open', { tag: 'Issue sheet', index: 0 });
+  act('reply', { index: 0, reference: 'reply' });
+  act('minutes', { ref: 'A', minutes: 85 });
+  act('estimate', { ref: 'B', minutes: 65 });
+  expect(row.project.extra.price).toBe(2500);
+  expect(() => act('authorise', { evidence: 'Q' }, now + 32 * day)).toThrow();
+  act('authorise', { evidence: 'Q' });
+  expect(row.project.usage[1].included).toBe(35);
+  act('update-status', { index: 1, status: 'failed', reference: 'v2' });
+  act('update-status', { index: 1, status: 'reverted', reference: 'v1' });
+  expect(row.project.usage[1].history).toHaveLength(2);
+});
+
 it('records a checked handover without fabricating a provider subscription', () => {
   const { row, now } = handoverCase();
   expect(row.project.reviewDue).toBe(now + 30 * day);
