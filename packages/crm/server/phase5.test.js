@@ -734,6 +734,22 @@ it('requires attendance confirmation, tracks copy-only approval and withdraws on
   expect(await db.collection('audit').countDocuments({ action: 'pipeline-reply' })).toBe(1);
 });
 
+it('approves a missed-call draft once across tabs and stops on a manual reply', async () => {
+  const id = 'booking:' + event.id;
+  await receive({ ...event, start: Date.now() - 3600000 });
+  const view = async () => salesView(await db.collection('opportunities').findOne({ _id: id }));
+  expect(await salesAction(db, 'owner', id, (await view()).version, 'missed')).toBe(true);
+  const { version } = await view();
+  const approve = () => salesAction(db, 'owner', id, version, 'approve');
+  expect((await Promise.all([approve(), approve()])).filter(Boolean)).toHaveLength(1);
+  expect(await salesAction(db, 'owner', id, (await view()).version, 'reply')).toBe(true);
+  expect(await approve()).toBe(false);
+  const after = await view();
+  expect(after.lead.approvals).toHaveLength(1);
+  expect(after.draft).toBeNull();
+  expect(after.tasks.map((task) => task.kind)).toEqual(['reply']);
+});
+
 it('holds outdated drafts on rebooking and suppresses linked and future work after an opt-out', async () => {
   const id = 'booking:' + event.id;
   await receive({ ...event, start: Date.now() - 3600000 });
