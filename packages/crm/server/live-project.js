@@ -3,6 +3,7 @@ import { validSource } from './live-research.js';
 import { logCost, milestone, release } from './costs.js';
 import { nextMonth } from './billing.js';
 import { cycle, supportTag } from './usage.js';
+import { liveConfigured, liveReport } from './stripe-live.js';
 
 export const portalSections = Object.freeze({
   inputs: 'Onboarding checklist',
@@ -48,6 +49,24 @@ export function planSteps(offer) {
       : ['Validate workflow and access', 'Build the approved automation', 'Test exceptions and manual recovery']),
     'Review MVP against acceptance criteria', 'Resolve feedback and demonstrate final build',
   ];
+}
+
+export function settlement(row, report) {
+  const terms = projectTerms(row);
+  const agreement = row.quote?.id && digest(row.quote.id);
+  const linked = report?.rows.filter((entry) => entry.agreement === agreement) || [];
+  const missing = ['deposit', 'balance', 'monthly'].filter((stage) => {
+    const evidence = linked.filter((entry) => entry.stage === stage);
+
+    return !terms || !Number.isSafeInteger(terms[stage]) || !row.quote?.signature?.hash || !agreement || !evidence.length || (stage !== 'monthly' && evidence.length !== 1) ||
+      evidence.some((item) => item.state !== 'Matched' || item.amount !== terms[stage] || item.quoteHash !== row.quote.signature?.hash);
+  });
+
+  if (report?.unmatchedReversals) {
+    missing.push('reversal review');
+  }
+
+  return missing;
 }
 
 export function allowance(p, now) {
@@ -192,6 +211,10 @@ export function applyProject(row, form, now) {
   } else if (action === 'review') {
     check(p.handover && !p.review);
     p.review = { at: now, notes: field('notes') };
+  } else if (action === 'permission') {
+    check(p.review && !p.end && ['granted', 'refused', 'withdrawn'].includes(field('decision')));
+    p.permissions ??= [];
+    p.permissions.push({ at: now, decision: form.get('decision'), reference: field('reference') });
   } else if (action === 'notice') {
     check(p.handover && !p.end && field('confirmed') === 'yes');
     p.end = nextMonth(now);
@@ -246,6 +269,12 @@ export async function saveProject(db, actor, id, form) {
     const rows = db.collection('opportunities');
     const row = await rows.findOne({ _id: id }, { session });
     const project = applyProject(row, form, Date.now());
+
+    if (form.get('action') === 'handover' && (liveConfigured() || process.env.VERCEL_ENV === 'production')) {
+      check(liveConfigured() && !settlement(row, await liveReport(db, session)).length);
+      project.handover.reconciled = true;
+    }
+
     const result = await rows.updateOne({ _id: id }, { $set: { project } }, { session });
     check(result.modifiedCount === 1);
 

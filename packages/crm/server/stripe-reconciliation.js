@@ -102,6 +102,7 @@ export function reconcilePayments(bindings, receipts) {
 
     rows.push({
       invoice, stage: matched ? plan.stage : null, agreement: matched ? plan.agreement : null,
+      quoteHash: matched ? plan.quoteHash : null,
       reason: evidence.billingReason, amount: evidence.amountPence, state, refunded,
       received: Math.max(...events.concat(changes).map((row) => row.received.getTime())),
     });

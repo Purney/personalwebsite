@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { applyProject, portalDraft, projectVersion } from './live-project.js';
+import { applyProject, portalDraft, projectVersion, settlement } from './live-project.js';
 import { depositStatus, projectRoute } from '../../../apps/crm/app/client-project.js';
 import { businessReport } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
@@ -24,7 +24,7 @@ it('plans once, tracks work and binds reviewed references to the latest demo', (
 export function projectCase() {
   const terms = {
     agreement: 'one', customer: '<Company>', offer: 'detail', hourly: 5000, daily: 35000,
-    monthly: 35000, setup: 275000, balance: 137500, acceptance: 'Search', response: 'One day',
+    monthly: 35000, setup: 275000, deposit: 137500, balance: 137500, acceptance: 'Search', response: 'One day',
   };
   const hash = digest(terms);
   const row = {
@@ -103,6 +103,23 @@ function readyCase() {
   act('ready');
   return state;
 }
+
+it('requires three version-bound payments and tracks permission separately', () => {
+  const { row, act } = handoverCase();
+  row.quote.id = 'abc';
+  row.quote.signature = row.quote.approval;
+  const terms = row.project.terms;
+  const rows = ['deposit', 'balance', 'monthly'].map((stage) => ({
+    stage, agreement: digest('abc'), amount: terms[stage], state: 'Matched', quoteHash: row.project.hash,
+  }));
+  expect(settlement(row, { rows })).toEqual([]);
+  rows[1].quoteHash = 'old';
+  rows[2].state = 'Refund review';
+  expect(settlement(row, { rows })).toEqual(['balance', 'monthly']);
+  act('review', { notes: 'Good' });
+  act('permission', { decision: 'withdrawn', reference: 'client reply' });
+  expect(row.project.permissions[0].decision).toBe('withdrawn');
+});
 
 function handoverCase() {
   const state = readyCase();

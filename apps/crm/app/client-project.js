@@ -1,4 +1,4 @@
-import { allowance, deliverySummary, planSteps, portalDraft, portalSections, projectTerms, projectVersion, saveProject } from '../../../packages/crm/server/live-project.js';
+import { allowance, deliverySummary, planSteps, portalDraft, portalSections, projectTerms, projectVersion, saveProject, settlement } from '../../../packages/crm/server/live-project.js';
 import { overviewStyles, portalOverview } from '../../portal/app/onboarding/overview.js';
 import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-live.js';
 import { digest } from '../../../packages/crm/server/commercial.js';
@@ -153,15 +153,35 @@ function delivery(p, form) {
       select('kind', 'Basis', ['hours', 'day', 'hosting', 'provider', 'fees', 'processing']) + input('value', 'Hours, 1 for a day, or GBP for expenses'))}</section>`;
 }
 
-function handover(p, form) {
+async function handover(row, form, db) {
+  const p = row.project;
   const demo = p.milestones?.at(-1);
   let body = '<p>Complete blockers and record a healthy build matching the latest demo reference.</p>';
 
   if (p.handover) {
     body = `<p>Handed over ${time(p.handover.at)} UK · ${escape(p.handover.training)} · ${escape(p.handover.support)}</p>
-      <p>Monthly service · £${(p.terms.monthly / 100).toFixed(2)} · External collection</p>
+      <p>Monthly service · £${(p.terms.monthly / 100).toFixed(2)} · ${p.handover.reconciled ? 'Matched at handover' : 'External collection'}</p>
+      <details><summary>Handover note to copy</summary><p>Your project is now live on build ${escape(p.finalAccepted.build)}.
+      We covered ${escape(p.handover.training)}. For help, contact ${escape(p.handover.support)}.
+      We’ll review progress on ${time(p.reviewDue)} UK.</p></details>
+      ${p.review ? `<details><summary>Testimonial request and consent record</summary>
+        <p>What has changed for your team since launch? If you’re happy to share a short quote, please confirm exactly what I can publish and how to credit you.</p>
+        <p>Last recorded decision · ${escape(p.permissions?.at(-1)?.decision || 'No permission recorded')}</p>
+        ${p.end ? '' : form('permission', 'Record decision only', select('decision', 'Publication permission', ['refused', 'granted', 'withdrawn']) +
+          input('reference', 'Evidence reference for exact wording and credit'))}</details>` : ''}
       ${p.review ? `<p>Reviewed · ${escape(p.review.notes)}</p>` : `<p>Review due ${time(p.reviewDue)} UK</p>${form('review', 'Record review', input('notes', 'Review outcome'))}`}`;
   } else if (p.finalAccepted) {
+    if (liveConfigured() || process.env.VERCEL_ENV === 'production') {
+      const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
+      const missing = settlement(row, report);
+
+      if (missing.length) {
+        return `<section id="handover"><h2>Handover on hold</h2><p>Check Stripe evidence for ${missing.join(', ')}.
+          Use the signed quote to prepare the final invoice and subscription checkout. Wait for matched payments.</p>
+          <a href="/crm?quote=${row._id}">Review billing</a></section>`;
+      }
+    }
+
     body = `<p>Final acceptance recorded. Confirm the £${(p.terms.balance / 100).toFixed(2)} balance externally before handover.</p>
       ${form('handover', 'Record handover now', input('training', 'Setup and training completed') +
         input('support', 'Support contact role') + input('evidence', 'External verification reference only') +
@@ -248,7 +268,7 @@ export async function projectRoute(request, id, db, actor) {
     ${await accessPanel(row, db)}
     ${onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}
-    ${p?.ready ? handover(p, form) : ''}
+    ${p?.ready ? await handover(row, form, db) : ''}
     ${p?.handover ? support(p, form) : ''}
     ${p ? previewPanel(p, form) : ''}
     </div>`, styles, 'Client project');

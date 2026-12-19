@@ -40,10 +40,10 @@ export async function liveApi(env, transport = fetch) {
   return request;
 }
 
-export async function liveReport(db) {
+export async function liveReport(db, session) {
   const records = await db.collection('preferences').find({
     _id: { $regex: '^live-(binding|receipt):[a-f0-9]{64}$' },
-  }).limit(5001).toArray();
+  }, { session }).limit(5001).toArray();
   check(records.length <= 5000);
 
   return reconcilePayments(records.filter((row) => row._id.startsWith('live-binding:')),

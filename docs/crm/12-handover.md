@@ -1,5 +1,7 @@
 # 12 · Handover and subscriptions
 
+Production handover checks the signed version, agreement, exact deposit, balance and monthly receipts again inside the project transaction. Complete client-authorised Checkout before recording the handover. Unmatched reversals block release for review. A private copyable handover summary and testimonial request are separate from recording permission. No automatic client messages.
+
 **Owner workflow** — Match the latest demo reference to the healthy build and resolve blocking tasks. Record external final acceptance, then verify balance, payment authority and subscription externally. Record training and support arrangements at actual handover. A 30-day review appears on the project. No invoice, debit, subscription or testimonial is sent.
 
 ## Implementation checkpoint · fictional workspace
