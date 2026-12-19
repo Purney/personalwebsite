@@ -4,6 +4,12 @@
 
 William approved restricted live access for William Purnell Ltd, reviewed draft invoices and individually approved monthly Checkout links. Never send a link, charge a card, change access or sign an agreement on the owner's behalf from this flow. Backups remain deferred.
 
+### Production checkpoint · 19 December 2026
+
+- The private CRM runs `1402a9a` with live receipt handling enabled. Vercel stores the restricted key and webhook signing secret as sensitive production variables. Stripe lists `wp-crm-live-billing` as active with the nine events below and snapshot version `2026-12-16.endive`.
+- Both live and sandbox endpoints rejected unsigned requests with HTTP 400. Stripe showed zero failed deliveries. A signed live delivery remains unverified. The 11 commercial and Stripe tests passed with simulated responses.
+- Resume at step 3 after owner MFA. Check [Business overview](https://www.william-purnell.com/crm?report=overview) for “William Purnell Ltd account verified.” Invoice and Checkout creation remain disabled pending that check. No live transaction was created during setup.
+
 ### Deployment and verification
 
 1. Use only the private CRM project, production environment. Configure a restricted live key as sensitive `CRM_STRIPE_LIVE_KEY`. Customers, Charges and Refunds, Payment Disputes, Prices and Subscriptions need read access. Invoices and Checkout Sessions need write. Confirm the key can retrieve the current account. Do not use full-access keys.
