@@ -67,7 +67,7 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, probe, pilotPin, cedarPin }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, accounts, probe, pilotPin, cedarPin }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
@@ -193,7 +193,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       return allowed ? { _id: subject.slice(0, 32), subject, version: 1 } : null;
     }
 
-    const user = await identities.findOne({ issuer, subject, active: true });
+    const user = !owner && accounts ? await accounts.identity(issuer, subject)
+      : await identities.findOne({ issuer, subject, active: true });
 
     if (
       !user || user.issuer !== issuer || user.subject !== subject || user.active !== true ||
@@ -425,6 +426,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     start,
     finish,
     logout,
+    resolveClient: resolve,
     async signedIn(request) {
       return Boolean(await resolve(request));
     },

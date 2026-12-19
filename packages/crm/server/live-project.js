@@ -123,6 +123,15 @@ export function applyProject(row, form, now) {
 
   if (action === 'start') {
     check(field('confirmed') === 'yes');
+  } else if (action === 'withdraw') {
+    check(field('confirmed') === 'yes' && (p.member || p.invitation));
+    delete p.member;
+    delete p.invitation;
+    delete p.sharedDemo;
+    delete p.published;
+  } else if (action === 'publish') {
+    check(field('confirmed') === 'yes' && portalDraft(p, now) && !p.end);
+    p.published = structuredClone(p.portalDraft || []);
   } else if (action === 'portal-add') {
     const section = field('section');
     const title = field('title');
@@ -329,6 +338,13 @@ export async function saveProject(db, actor, id, form) {
     const rows = db.collection('opportunities');
     const row = await rows.findOne({ _id: id }, { session });
     const project = applyProject(row, form, Date.now());
+
+    if (row.project?.member && !project.member) {
+      const member = row.project.member;
+      await db.collection('preferences').deleteOne({
+        _id: 'client-binding:' + member.binding, member: member.id,
+      }, { session });
+    }
 
     if (form.get('action') === 'handover' && (liveConfigured() || process.env.VERCEL_ENV === 'production')) {
       check(liveConfigured() && !settlement(row, await liveReport(db, session)).length);

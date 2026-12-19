@@ -4,6 +4,7 @@ import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-
 import { digest } from '../../../packages/crm/server/commercial.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
+import { clientMode, issueCode } from '../../../packages/crm/server/client-area.js';
 import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
 
@@ -80,7 +81,7 @@ async function accessPanel(row, db) {
   }
 
   return `<section><h2>Client access</h2><p>${status}</p>
-    <p>Real invitations are off. A checklist or preview never grants access.</p>
+    ${clientMode() ? '<p>Activation requires a verified work email and passkey.</p>' : '<p>Real invitations are off. A checklist or preview never grants access.</p>'}
     ${row.project?.driveChecked && /^[a-zA-Z0-9_-]+$/.test(row.project.driveId)
       ? `<p><a href="https://drive.google.com/drive/folders/${row.project.driveId}" rel="noreferrer">Open private client folder</a>
       · Checked at creation ${time(row.project.driveChecked)} UK. Verify permissions before adding files.</p>` : ''}
@@ -100,13 +101,14 @@ function onboarding(p, form) {
     <ul>${outstanding.map((item) => '<li>' + escape(item.title) + '</li>').join('')}</ul>
     <p>Please leave sensitive documents out of email. If anything is unavailable, let me know so we can agree an alternative.</p>
     <small>Copy after review. Nothing is sent automatically.</small></details>` : '';
-  const list = p.inputs.map(({ title, status, reason, due, owner }, i) => {
+  const list = p.inputs.map(({ title, status, reason, due, owner, clientNote }, i) => {
     const index = `<input type="hidden" name="index" value="${i}">`;
     const explain = index + '<label>Reason<input name="reason" required maxlength="300"></label>';
     const controls = status === 'received' ? form('approved', 'Approve input', index) + form('rejected', 'Reject input and record reason', explain)
       : form('received', 'Mark input received', index) + form('waived', 'Waive requirement and record reason', explain);
 
     return `<details><summary>${escape(title)} · ${status}${status === 'requested' && due < Date.now() ? ' · overdue' : ''}</summary>
+      ${clientNote ? '<p>Client note · ' + escape(clientNote) + '</p>' : ''}
       <p>Responsible · ${escape(owner || (status === 'received' ? 'William' : 'Client'))} · Review by ${time(due)} UK. ${escape(reason || '')}</p>
       ${['approved', 'waived'].includes(status) ? '' : controls + form('assign-input', 'Update responsibility and deadline',
         index + select('owner', 'Responsible party', ['Client', 'William']) + input('due', 'New deadline (UTC)', 'datetime-local'))}</details>`;
@@ -289,6 +291,13 @@ export async function projectRoute(request, id, db, actor) {
       }
 
       const fields = new URLSearchParams(await boundedText(request.body, 12000));
+      if (fields.get('action') === 'invite') {
+        const invitation = await issueCode(db, actor, id, fields);
+        return ownerPage(`<h1>Private invitation</h1><p>Share only with ${escape(invitation.email)} via a verified channel.
+          Open www.william-purnell.com/portal and enter this single-use code within 24 hours.</p>
+          <code>${invitation.code}</code><p><a href="/crm?project=${id}">Return to project</a></p>`);
+      }
+
       await saveProject(db, actor, id, fields);
       const target = fields.get('action').startsWith('portal-') ? '#preview' : '';
       return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?project=' + id + target } });
@@ -322,5 +331,11 @@ export async function projectRoute(request, id, db, actor) {
     ${p?.ready ? await handover(row, form, db) : ''}
     ${p?.handover ? support(p, form) : ''}
     ${p ? previewPanel(p, form) : ''}
+    ${p && clientMode() && !p.end && !p.revocation ? form('publish', 'Replace published updates',
+      '<label><input type="checkbox" required name="confirmed" value="yes">I reviewed the full preview for this client.</label>') +
+      (p.member ? '<p>Active · ' + escape(p.member.email) + '</p>' : form('invite', 'Generate new code',
+        '<label><input type="checkbox" required name="confirm" value="yes">I verified the recipient and authorise access. Replace any previous code.</label>')) : ''}
+    ${p?.member || p?.invitation ? form('withdraw', 'Withdraw client access',
+      '<label><input type="checkbox" required name="confirmed" value="yes">Invalidate the invitation and sessions immediately.</label>') : ''}
     </div>`, styles, 'Client project');
 }

@@ -37,6 +37,39 @@ it('schedules input reviews and excludes internal assignments from client remind
   expect(() => act('assign-input', task)).toThrow();
 });
 
+import { clientChange, clientView, canRedeem, clientMode } from './client-area.js';
+import { clientPanel } from '../../../apps/crm/app/portal/client.js';
+
+it('requires a current grant and isolates active members, drafts and client writes', () => {
+  const { row, act, now } = projectCase();
+  const verified = { email: 'test@example.com', subject: 'test' };
+  expect(clientMode({ VERCEL_ENV: 'production', PORTAL_LIVE: 'enabled' })).toBe(false);
+  row.project.invitation = { hash: row.project.hash, expires: now + day, digest: 'grant', email: verified.email };
+  expect(canRedeem(row, 'grant', verified, now)).toBe(true);
+  expect(canRedeem(row, 'grant', verified, now + day)).toBe(false);
+  expect(canRedeem(row, 'grant', { ...verified, email: 'other' }, now)).toBe(false);
+  row.project.member = { id: 'one', hash: row.project.hash };
+  expect(canRedeem(row, 'grant', verified, now)).toBe(false);
+  act('portal-add', { section: 'documents', title: 'Public' });
+  act('publish', { confirmed: 'yes' });
+  act('portal-add', { section: 'documents', title: 'Private' });
+  const view = () => clientView(row, 'one', now);
+  expect(clientPanel(view())).toContain('Public');
+  expect(clientPanel(view())).not.toContain('Private');
+  expect(() => clientView(row, 'other', now)).toThrow();
+  const fields = new URLSearchParams({ version: view().version, action: 'input', index: '0', text: '<img>' });
+  row.project = clientChange(row, 'one', fields, now);
+  expect(row.project.inputs[0].status).toBe('received');
+  act('publish', { confirmed: 'yes' });
+  expect(() => clientChange(row, 'one', fields, now)).toThrow();
+  row.project.end = now;
+  row.project.revokeDue = now + 90 * day;
+  expect(view().documentsOnly).toBe(true);
+  expect(() => clientView(row, 'one', now + 60 * day)).toThrow();
+  act('withdraw', { confirmed: 'yes' });
+  expect(view).toThrow();
+});
+
 export function projectCase() {
   const terms = {
     agreement: 'one', customer: '<Company>', offer: 'detail', hourly: 5000, daily: 35000,

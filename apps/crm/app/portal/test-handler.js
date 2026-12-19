@@ -8,7 +8,13 @@ const origin = 'https://www.william-purnell.com';
 const issuer = 'https://dev-vuyze785gwn4gtrj.eu.auth0.com/';
 const upstream = 'https://william-purnell-crm.vercel.app';
 const home = origin + '/portal';
+import { clientAccounts, clientMode, clientView, submitClient } from '../../../../packages/crm/server/client-area.js';
+import { boundedText } from '../../../../packages/crm/server/recording-review.js';
+import { clientPanel, welcome } from './client.js';
+
 let auth;
+let liveAuth;
+let recordsDb;
 
 function page(status, message, action, workspace = false) {
   const response = screen('portal', status, message, action, workspace);
@@ -19,7 +25,7 @@ function page(status, message, action, workspace = false) {
   return response;
 }
 
-export async function pilotRequest(request, client, load, clientId) {
+export async function pilotRequest(request, client, load, clientId, records) {
   const url = new URL(request.url);
   const post = request.method === 'POST';
 
@@ -38,6 +44,17 @@ export async function pilotRequest(request, client, load, clientId) {
   });
 
   if (url.pathname === '/portal' && request.method === 'GET' && !url.search) {
+    if (records) {
+      const member = await client.resolveClient(canonical);
+
+      if (!member) {
+        return page(200, welcome, 'start');
+      }
+
+      const row = await records.collection('opportunities').findOne({ 'project.member.id': member });
+      return page(200, clientPanel(clientView(row, member, Date.now())), 'logout', true);
+    }
+
     const company = await client.projectFor(canonical);
 
     if (company !== 'north' && company !== 'cedar') {
@@ -58,6 +75,28 @@ export async function pilotRequest(request, client, load, clientId) {
   }
 
   if (url.pathname === '/portal/auth/start' && post && !url.search) {
+    if (records && request.body) {
+      try {
+        if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+          return page(415, 'Unsupported form.');
+        }
+
+        const fields = new URLSearchParams(await boundedText(request.body, 12000));
+
+        if (fields.has('action')) {
+          await submitClient(records, await client.resolveClient(canonical), fields);
+          return new Response(null, { status: 303, headers: { Location: home, 'Cache-Control': 'no-store' } });
+        }
+
+        if (fields.size) {
+          return fields.size === 1 && fields.has('code') ? client.start(canonical, fields.get('code'))
+            : page(400, 'Check your invitation.');
+        }
+      } catch {
+        return page(409, '<a href="/portal">Reload your project</a> and check the current status before trying again.');
+      }
+    }
+
     return client.start(canonical);
   }
 
@@ -68,7 +107,8 @@ export async function pilotRequest(request, client, load, clientId) {
       return result;
     }
 
-    const denied = page(403, 'Sign-in failed. Please use the approved test passkey.', 'start');
+    const denied = page(403, records ? 'Check your invitation and use the registered passkey.'
+      : 'Sign-in failed. Please use the approved test passkey.', 'start');
 
     for (const cookie of result.headers.getSetCookie()) {
       denied.headers.append('Set-Cookie', cookie);
@@ -101,8 +141,8 @@ export async function portalPilot(request) {
   const pin = env.PORTAL_TEST_PIN;
 
   if (env.VERCEL_ENV !== 'production' || env.PORTAL_PILOT_ENABLED !== 'false' ||
-      env.PORTAL_TEST_SIGNIN !== 'enabled' ||
-      !/^[a-f0-9]{64}$/.test(pin) || env.PORTAL_OIDC_ORIGIN !== origin ||
+      (!clientMode(env) && (env.PORTAL_TEST_SIGNIN !== 'enabled' || !/^[a-f0-9]{64}$/.test(pin))) ||
+      env.PORTAL_OIDC_ORIGIN !== origin ||
       env.PORTAL_OIDC_ISSUER !== issuer || env.PORTAL_OIDC_PASSKEY_ACR !== 'auth0-passkey-v1' ||
       env.PORTAL_OIDC_AUTHORIZATION_ENDPOINT !== issuer + 'authorize' ||
       env.PORTAL_OIDC_TOKEN_ENDPOINT !== issuer + 'oauth/token' ||
@@ -111,6 +151,13 @@ export async function portalPilot(request) {
   }
 
   try {
+    if (clientMode(env)) {
+      recordsDb ??= databaseFor('records', env).db;
+      const records = recordsDb;
+      liveAuth ??= deploymentAuth('portal', databaseFor('portal', env).db, env, undefined, undefined, clientAccounts(records));
+      return await pilotRequest(request, liveAuth, null, env.PORTAL_OIDC_CLIENT_ID, records);
+    }
+
     auth ??= deploymentAuth('portal', databaseFor('portal', env).db, env, undefined, pin);
 
     return await pilotRequest(request, auth, (company) => pilotOverview(env, pin, company), env.PORTAL_OIDC_CLIENT_ID);
