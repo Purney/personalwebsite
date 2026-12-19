@@ -657,6 +657,32 @@ it('allows only owner research, keeps a decision history and invalidates stale r
   expect(await db.collection('audit').countDocuments({ action: 'research-decide' })).toBe(1);
 });
 
+it('keeps intake, private value estimates and the pre-call reminder separate', async () => {
+  const start = Date.now() + 3600000;
+  const id = 'booking:' + event.id;
+  const send = vi.fn();
+  await changeInbox(db, 'owner', 'email', 'on');
+  await receive({ ...event, start });
+  const read = () => db.collection('opportunities').findOne({ _id: id });
+  const form = new URLSearchParams({
+    version: liveBrief(await read()).version, action: 'save', need: 'drawings', pain: 'Missing technical details',
+    role: 'Partner', notes: 'Private comment', website: 'https://example.com',
+    people: '10', times: '100', minutes: '10', reduction: '50', rate: '50',
+  });
+  expect(await saveResearch(db, 'owner', id, form)).toBe(true);
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const html = await (await handle(new Request(origin + '/crm?brief=' + id))).text();
+  expect(html).toContain('£5,800');
+  expect(html).toContain('Private comment');
+  expect(await notifyBrief(db, send, new Date())).toBe(true);
+  expect(await notifyBrief(db, send, new Date())).toBe(false);
+  expect(send).toHaveBeenCalledOnce();
+
+  for (const detail of ['Private comment', '5,800', guest.email]) {
+    expect(JSON.stringify(send.mock.calls)).not.toContain(detail);
+  }
+});
+
 it('claims a generic owner brief once per appointment and suppresses cancelled or expired calls', async () => {
   const now = Date.now();
   const start = now + 25 * 3600000;
