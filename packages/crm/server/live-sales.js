@@ -212,7 +212,7 @@ export function projectReviewDue(project, now) {
   return project.deployment?.health === 'down' || !!project.usage?.some((item) => item.status === 'failed') ||
     !!project.inputs?.some((item) => !['approved', 'waived'].includes(item.status) && item.due <= now) ||
     !!project.tasks?.some((item) => !item.done && item.due <= now) ||
-    !!project.tickets?.some((item) => item.status === 'draft' ||
+    !!project.tickets?.some((item) => item.needsReview || item.status === 'draft' ||
       (item.status === 'open' && !item.replies?.length && item.due <= now)) ||
     (!project.review && project.reviewDue <= now) ||
     (!project.finalAccepted && !!project.ready?.target && project.ready.target <= now);
@@ -237,6 +237,7 @@ export async function dailyReviews(db, send, now = new Date()) {
     sales: 1, review: 1, kind: 1, start: 1, createdAt: 1, status: 1, outcome: 1,
     'project.deployment.health': 1, 'project.usage.status': 1, 'project.inputs.status': 1, 'project.inputs.due': 1,
     'project.tasks.done': 1, 'project.tasks.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
+    'project.tickets.needsReview': 1,
     'project.tickets.replies.at': 1, 'project.review.at': 1, 'project.reviewDue': 1, 'project.ready.target': 1,
     'project.finalAccepted.at': 1, 'project.end': 1, 'project.exit.at': 1, 'project.revokeDue': 1, 'project.revocation.at': 1,
   } });

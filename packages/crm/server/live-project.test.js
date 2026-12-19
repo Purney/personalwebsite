@@ -205,6 +205,25 @@ it('offers a private recovery draft only for a failed renewal on this signed rev
   expect(paymentDraft(row, { rows: [failure], unmatchedReversals: 1 })).toBe('');
 });
 
+it('keeps client replies on their own ticket and reopens owner review', () => {
+  const { row, act, now } = handoverCase();
+  row.project.member = { id: 'one', hash: row.project.hash };
+  const submit = (fields) => {
+    const version = clientView(row, 'one', now).version;
+    row.project = clientChange(row, 'one', new URLSearchParams({ version, ...fields }), now);
+  };
+
+  submit({ action: 'ticket', text: 'Problem' });
+  act('open', { index: 0, due: '2027-02-01T12:00', tag: 'Question' });
+  act('client-reply', { index: 0, message: '<img>', confirmed: 'yes' });
+  expect(clientPanel(clientView(row, 'one', now))).toContain('&lt;img&gt;');
+  submit({ action: 'reply', index: 0, text: 'Thank you' });
+  expect(projectReviewDue(row.project, now)).toBe(true);
+  row.project.member.id = 'two';
+  expect(clientView(row, 'two', now).messages).toEqual([]);
+  expect(() => act('client-reply', { index: 0, message: 'No', confirmed: 'yes' })).toThrow();
+});
+
 function handoverCase() {
   const state = readyCase();
   const { act, row } = state;

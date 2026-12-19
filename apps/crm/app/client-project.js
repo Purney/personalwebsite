@@ -290,6 +290,19 @@ function issueUpdates(p, form, now) {
     <ol>${history.join('')}</ol>`;
 }
 
+function serviceSummary(p, now) {
+  const { from, remaining } = allowance(p, now);
+  const updates = (p.usage || []).filter((item) => item.from === from);
+  const tickets = (p.tickets || []).filter((item) => item.at >= from && item.status !== 'draft');
+  const extra = updates.reduce((total, item) => total + (item.price || 0), 0);
+
+  return `<details><summary>Current service report · review before sharing</summary>
+    <p>Since ${time(from)} UK · ${tickets.length} reviewed requests opened, ${tickets.filter((item) => item.status === 'closed').length} of these resolved.</p>
+    <p>${updates.filter((item) => item.status === 'applied').length} updates applied.
+      ${120 - remaining} included minutes reserved or used · ${remaining} minutes remaining.
+      Approved additional work · £${(extra / 100).toFixed(2)}. Check billing separately.</p></details>`;
+}
+
 function support(p, form) {
   const now = Date.now();
   const active = !p.end || now < p.end;
@@ -317,6 +330,10 @@ function support(p, form) {
       ${t.status === 'closed' ? escape(t.resolution) : !t.due ? ' · Set deadline during review' :
         ` · ${t.replies?.length ? 'Original deadline' : t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
       ${(t.replies || []).map((reply) => '<p>Reply · ' + time(reply.at) + ' · ' + escape(reply.reference) + '</p>').join('')}
+      ${t.needsReview ? '<strong>New client reply</strong>' : ''}
+      ${(t.conversation || []).map((entry) => '<p>' + escape(entry.author) + ' · ' + time(entry.at) + ' · ' + escape(entry.text) + '</p>').join('')}
+      ${active && p.member && t.client === p.member.id && t.status === 'open' ? form('client-reply', 'Publish reply in portal',
+        key + input('message', 'Client-facing reply') + '<label><input type="checkbox" required name="confirmed" value="yes">I reviewed this reply for the active client.</label>') : ''}
       ${controls}</li>`;
   }).join('');
   const service = active ? `<p>Response terms · ${escape(p.terms.response)}. Quote new work separately.</p>
@@ -324,6 +341,7 @@ function support(p, form) {
       form('response-hours', 'Save for future tickets', input('hours', 'Elapsed hours (0 restores manual dates)', 'number')) + '</details>'}
     ${form('ticket', 'Draft ticket', input('ref', 'Ticket or message reference') + input('title', 'Short summary') +
       (p.responseHours ? '<p>Due ' + p.responseHours + ' hours after entry.</p>' : input('due', 'Respond by (UTC)', 'datetime-local')))}
+    ${now >= p.handover.at ? serviceSummary(p, now) : ''}
     ${issueUpdates(p, form, now)}` : '';
   const exit = !p.end ? form('notice', 'Record notice today',
     '<label><input type="checkbox" required name="confirmed" value="yes"> One calendar month’s notice received today</label>')

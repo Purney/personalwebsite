@@ -280,11 +280,21 @@ export function applyProject(row, form, now) {
     const hours = Number(field('hours'));
     check(p.handover && !p.end && Number.isInteger(hours) && hours >= 0 && hours <= 744);
     p.responseHours = hours || null;
+  } else if (action === 'client-reply') {
+    const ticket = p.tickets?.[Number(field('index'))];
+    check(p.member && ticket?.client === p.member.id && ticket.status === 'open' && (!p.end || now < p.end) &&
+      field('confirmed') === 'yes' && (ticket.conversation || []).length < 100);
+    ticket.conversation ??= [];
+    ticket.conversation.push({ author: 'William', at: now, text: field('message') });
+    ticket.replies ??= [];
+    ticket.replies.push({ at: now, reference: 'Portal' });
+    ticket.needsReview = false;
   } else if (action === 'reply') {
     const ticket = p.tickets?.[Number(field('index'))];
     check(ticket?.status === 'open' && (!p.end || now < p.end));
     ticket.replies ??= [];
     ticket.replies.push({ at: now, reference: field('reference') });
+    ticket.needsReview = false;
   } else if (action === 'open' || action === 'resolve') {
     const ticket = p.tickets?.[Number(field('index'))];
     check(ticket && (!p.end || now < p.end) && ticket.status === (action === 'open' ? 'draft' : 'open'));
@@ -293,18 +303,18 @@ export function applyProject(row, form, now) {
       check(!p.end || now < p.end);
       if (ticket.gmail) {
         check(field('verified') === 'yes');
+      }
 
-        if (!ticket.due) {
-          ticket.due = Date.parse(field('due') + 'Z');
-          check(Number.isFinite(ticket.due));
-        }
+      if (!ticket.due) {
+        ticket.due = Date.parse(field('due') + 'Z');
+        check(Number.isFinite(ticket.due));
       }
 
       const tag = field('tag');
       check(['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'].includes(tag));
       Object.assign(ticket, { tag, status: 'open', reviewed: now });
     } else {
-      Object.assign(ticket, { status: 'closed', resolved: now, resolution: field('notes') });
+      Object.assign(ticket, { status: 'closed', resolved: now, resolution: field('notes'), needsReview: false });
     }
   } else if (action === 'estimate') {
     const minutes = Number(field('minutes'));
