@@ -556,6 +556,19 @@ it('discards an authorised draft when the booking changes and refuses stale save
   expect(await db.collection('opportunities').countDocuments({ discovery: { $exists: true } })).toBe(0);
 });
 
+it('reads an approved transcript only once even when submitted from two tabs', async () => {
+  const { get, post, reads, id } = await discovery();
+  await salesAction(db, 'owner', id, '11-0-0', 'attended');
+  const approval = { ticket: await formTicket(await get()), permission: 'yes' };
+  const results = await Promise.all([post(approval), post(approval)]);
+  const pages = await Promise.all(results.map((result) => result.text()));
+  expect(reads()).toBe(1);
+  expect(pages.filter((page) => page.includes('Need issue sheets'))).toHaveLength(1);
+  const row = await db.collection('opportunities').findOne({ _id: id });
+  expect(row.discovery?.notes).toBeFalsy();
+  expect(JSON.stringify(row)).not.toContain('Need issue sheets');
+});
+
 it('reads once, escapes untrusted speech and persists only separately reviewed notes once', async () => {
   const { get, post, reads, id, api } = await discovery();
   await salesAction(db, 'owner', id, '11-0-0', 'attended');
