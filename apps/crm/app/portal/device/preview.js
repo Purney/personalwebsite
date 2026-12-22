@@ -17,7 +17,7 @@ export function previewConfig(env) {
   }
 }
 
-export function previewAccounts(db, { grant, email, linkDigest }, now = Date.now) {
+export function previewAccounts(db, { grant, email, linkDigest, directSetup }, now = Date.now) {
   const table = db.collection('welcome_preview');
   const _id = grant;
 
@@ -45,7 +45,7 @@ export function previewAccounts(db, { grant, email, linkDigest }, now = Date.now
 
     async resolveLink(value) {
       check(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && value === linkDigest);
-      return { grant, name: email };
+      return { grant, name: email, direct: directSetup === true };
     },
 
     async submit(id, fields) {

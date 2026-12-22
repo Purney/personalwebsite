@@ -4,7 +4,8 @@ import { escape } from '../../guidance.js';
 
 const script = `
 let invitationLink;
-const prefix = '#activate=';
+const direct = location.hash.startsWith('#join=');
+const prefix = direct ? '#join=' : '#activate=';
 
 if (location.hash.startsWith(prefix)) {
   invitationLink = location.hash.slice(prefix.length);
@@ -13,7 +14,7 @@ if (location.hash.startsWith(prefix)) {
 
 if ((location.hash === '#activate' || invitationLink !== undefined) && document.getElementById('activate')) {
   const linked = /^[a-f0-9]{64}$/.test(invitationLink);
-  document.getElementById('linked').hidden = !linked;
+  document.getElementById('linked').hidden = !linked || direct;
   document.getElementById('activate').open = !linked;
   document.getElementById('returning').hidden = true;
   document.getElementById('back').textContent = 'Already registered? Sign in';
@@ -33,6 +34,10 @@ const reveal = (id) => {
   document.getElementById(id).focus();
 };
 
+if (direct && /^[a-f0-9]{64}$/.test(invitationLink) && document.getElementById('choose')) {
+  reveal('choose');
+}
+
 async function call(payload) {
   const response = await fetch('/portal/device', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -47,6 +52,20 @@ async function call(payload) {
 }
 
 async function run(input) {
+  if (direct && invitationLink && ['register', 'otp'].includes(input.action)) {
+    const setup = await call({ action: 'setup', link: invitationLink });
+    if (setup.verify) {
+      invitationLink = undefined;
+      reveal('verify');
+      document.querySelector('#verify input').focus();
+      return;
+    }
+
+    if (!setup.choose) {
+      throw new Error();
+    }
+  }
+
   let result = await call(input);
 
   if (result.options) {
@@ -58,20 +77,20 @@ async function run(input) {
     result = await call({ action: login ? 'assert' : 'attest', response: credential.toJSON() });
   }
 
-  if (result.verify) {
+  if (result.change) {
+    document.getElementById('security').hidden = false;
+    document.getElementById('purpose').textContent = result.change;
+    document.querySelector('#security input').focus();
+  } else if (result.verify) {
     invitationLink = undefined;
     reveal('verify');
     document.querySelector('#verify input').focus();
-  } else if (result.name) {
-    document.querySelector('#account').textContent = result.name;
+  } else if (result.name || result.choose) {
     reveal('choose');
   } else if (result.qr) {
     document.querySelector('#qr').src = result.qr;
     document.querySelector('#secret').textContent = result.secret;
     reveal('otp');
-  } else if (result.enrolled) {
-    document.querySelector('#otp').remove();
-    reveal('ready');
   } else {
     location.replace('/portal');
   }
@@ -99,6 +118,10 @@ document.addEventListener('submit', async (event) => {
   } catch {
     if (action === 'linked') {
       statusLine.textContent = 'We couldn’t start setup. Open your newest invitation or enter the details manually. If it has expired, contact William.';
+    } else if (action === 'verify-change') {
+      statusLine.textContent = 'The change was not confirmed. Sign in again and request a new code.';
+    } else if (direct && invitationLink && ['register', 'otp'].includes(action)) {
+      statusLine.textContent = 'Setup didn’t finish. Try again using your latest invitation. If it has expired, contact William.';
     } else {
       statusLine.textContent = action === 'authenticate' || action === 'register' || action === 'add'
         ? 'Passkey not confirmed. Use a current browser and check your device. Restart setup if needed.'
@@ -146,7 +169,7 @@ function entry() {
     <p>Enter the code within five minutes. Keep this tab open while you check your email.</p>
     ${task('verify', 'Continue', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>')}</section>
     <section id="choose" tabindex="-1" data-step hidden><h2>Choose how to sign in</h2>
-    <p>Account · <strong id="account"></strong></p><p>Use your device’s fingerprint, face recognition or PIN.</p>
+    <p>Use your device’s fingerprint, face recognition or PIN. Your project will open after setup.</p>
     ${task('register', 'Create a passkey')}<details><summary>Prefer an authenticator app?</summary>
     ${task('otp', 'Set up password and authenticator')}</details></section>
     <section id="otp" tabindex="-1" data-step hidden><h2>Connect your authenticator</h2>
@@ -154,8 +177,6 @@ function entry() {
     <img id="qr" alt="Authenticator setup QR code" style="max-width:100%">
     <details><summary>Show setup key</summary><code id="secret"></code></details>
     ${task('confirm', 'Save sign-in details', '<label>New password (15–256 characters)<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>' + code)}</section>
-    <section id="ready" tabindex="-1" data-step hidden><h2>Setup complete</h2>
-    <p>Sign in with your new passkey or wait for the next authenticator code.</p><a href="/portal/device">Go to sign-in</a></section>
     <p><a id="back" href="/portal/device">Restart sign-in</a></p>`;
 }
 
@@ -167,7 +188,10 @@ function controls(current) {
       '<input type="hidden" name="id" value="' + escape(id) + '">')) + '</li>');
 
   return task('logout', 'Sign out') + '<details><summary>Manage sign-in</summary>' +
-    '<p>Sign in within the last five minutes to make changes. Changes sign you out everywhere.</p>' +
+    '<p>Changes require a sign-in within the last five minutes and an email code. Confirming signs you out everywhere.</p>' +
+    '<section id="security" hidden><h2>Check your inbox</h2><p>Enter your code to <strong id="purpose"></strong>.</p>' +
+    task('verify-change', 'Confirm change', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>') +
+    '<a href="/portal">Cancel</a></section>' +
     '<ul>' + items.join('') + '</ul>' + (devices.length < 5 ? task('add', 'Add a passkey') : '') +
     task('revoke', 'Sign out on all devices') + '</details>';
 }

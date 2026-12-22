@@ -5,8 +5,8 @@ const font = "Inter,'Helvetica Neue',Helvetica,Arial,sans-serif";
 const table = 'role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"';
 const help = 'hello@william-purnell.com';
 
-export function activationUrl(code) {
-  return home + '=' + activationKey(code);
+export function activationUrl(code, recovery = false) {
+  return (recovery ? home : home.replace('#activate', '#join')) + '=' + activationKey(code);
 }
 
 function portalEmail({ preview, label, heading, emphasis, copy, code, verification, hint, button, url = home }) {
@@ -59,23 +59,24 @@ ${action}
 </td></tr></table></body></html>`;
 }
 
-export function invitationHtml(code, reader = false) {
+export function invitationHtml(code, reader = false, recovery = false) {
   return portalEmail({
     preview: 'Your private invitation is ready. Activate your account within 24 hours.',
-    label: 'Project invitation',
-    heading: 'Welcome to your',
+    label: recovery ? 'Account recovery' : 'Project invitation',
+    heading: recovery ? 'Recover your' : 'Welcome to your',
     emphasis: 'client portal.',
-    copy: (reader ? 'You can follow the updates I publish for your project.' :
+    copy: recovery ? 'Open your recovery link and request a verification code to confirm your email before replacing your sign-in details.' :
+      (reader ? 'You can follow the updates I publish for your project.' :
       'Your project checklist is ready. We’ll use this space to share progress and review demos together.') +
-      '<br><br>Open your private link and select <strong>Send verification code</strong>. We’ll send the code to this inbox.',
-    url: activationUrl(code), button: 'Activate your portal',
+      '<br><br>Choose a passkey or a password with an authenticator app. Once you’ve set it up, your project will open automatically.',
+    url: activationUrl(code, recovery), button: recovery ? 'Recover your account' : 'Activate your portal',
     hint: 'Your invitation is valid for 24 hours. Please don’t forward it.<br><br>If the button doesn’t work, open ' +
       '<a href="' + home + '" style="color:#F8FAFC">manual setup</a> and enter this email address and invitation code:<br>' +
       '<span style="font:15px/24px monospace;overflow-wrap:anywhere;user-select:all;color:#F8FAFC">' + code + '</span>',
   });
 }
 
-export function verificationHtml(code) {
+export function verificationHtml(code, purpose) {
   if (typeof code !== 'string' || !/^[0-9]{8}$/.test(code)) {
     throw new Error('Invalid verification code');
   }
@@ -84,10 +85,12 @@ export function verificationHtml(code) {
     preview: 'Return to the portal to confirm your email within five minutes.',
     label: 'Account verification',
     heading: 'Confirm your',
-    emphasis: 'email address.',
-    copy: 'Enter this code in the portal tab you just opened. It expires in five minutes.',
+    emphasis: purpose ? 'security change.' : 'email address.',
+    copy: purpose ? 'Enter this code in your portal to ' + purpose + '. It expires in five minutes.' :
+      'Enter this code in the portal tab you just opened. It expires in five minutes.',
     code, verification: true,
-    hint: 'If you didn’t start this request, ignore this email. I’ll never ask you to share the code.',
+    hint: purpose ? 'If you didn’t request this change, contact William immediately. Never share this code.' :
+      'If you didn’t start this request, ignore this email. I’ll never ask you to share the code.',
   });
 }
 

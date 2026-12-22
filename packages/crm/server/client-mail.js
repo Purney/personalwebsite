@@ -7,14 +7,15 @@ import { paidProject } from './workspace-sync.js';
 
 const home = 'https://www.william-purnell.com/portal';
 
-export function invitationText(code, reader) {
+export function invitationText(code, reader, recovery = false) {
   return [
     'Welcome to your William Purnell client portal',
     reader ? 'You can follow published updates for your project.' :
       'Your workspace is ready. Start with your onboarding checklist so we can prepare your project together.',
-    'Open this private link within 24 hours and select Send verification code. Do not forward this email.',
-    activationUrl(code),
-    'Check this inbox for an eight-digit verification code. Create a passkey or choose a password and authenticator app.',
+    'Open this private link within 24 hours. Do not forward this email.',
+    activationUrl(code, recovery),
+    recovery ? 'Request an email verification code before replacing your sign-in details.' :
+      'Create a passkey or choose a password and authenticator app. Your project will open automatically.',
     'If the link does not work, open ' + home + '#activate and enter your email address and this invitation code:\n\n' + code,
     'Questions? Contact hello@william-purnell.com.\n\nWilliam Purnell',
   ].join('\n\n');
@@ -22,8 +23,9 @@ export function invitationText(code, reader) {
 
 export { invitationHtml };
 
-export function welcomeEmail(email, code, reader = false, send = sendAlert) {
-  return send(email, 'Welcome to your project | William Purnell', invitationText(code, reader), invitationHtml(code, reader));
+export function welcomeEmail(email, code, reader = false, send = sendAlert, recovery = false) {
+  const subject = recovery ? 'Recover your account | William Purnell' : 'Welcome to your project | William Purnell';
+  return send(email, subject, invitationText(code, reader, recovery), invitationHtml(code, reader, recovery));
 }
 
 export async function sendInvitation(db, actor, id, fields, send = sendAlert) {
@@ -42,7 +44,7 @@ export async function sendInvitation(db, actor, id, fields, send = sendAlert) {
   let delivery = 'review';
 
   try {
-    await welcomeEmail(email, code, fields.has('reader'), send);
+    await welcomeEmail(email, code, fields.has('reader'), send, fields.has('recovery'));
     delivery = 'accepted';
   } catch {
     // Ambiguous provider results require review. Do not retry automatically.

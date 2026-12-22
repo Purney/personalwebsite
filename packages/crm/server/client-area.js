@@ -85,6 +85,7 @@ export async function issueCode(db, actor, id, form) {
     row.project.invitation = {
       digest: invitationDigest(code), email, expires: Date.now() + day, hash: row.project.hash,
       ...(emailDelivery ? { linkDigest: invitationDigest(activationKey(code)) } : {}),
+      ...(emailDelivery && !target ? { directSetup: true } : {}),
       role: reader ? 'reader' : 'primary', approvedBy: actor, issued: Date.now(),
       reminder, delivery: emailDelivery ? 'pending' : 'manual',
       ...(target ? { recovery, callbackVerified: Date.now() } : {}),
@@ -128,7 +129,10 @@ export function clientAccounts(db) {
       const invitation = row?.project?.invitation;
       check(invitation);
 
-      return { grant: invitation.digest, name: invitation.email };
+      return {
+        grant: invitation.digest, name: invitation.email,
+        direct: invitation.directSetup === true && !invitation.recovery && !invitation.callbackVerified,
+      };
     },
 
     async invited(grant, email) {

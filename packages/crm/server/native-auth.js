@@ -160,7 +160,7 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
   }
 
   async function start(input) {
-    const { name, grant } = await invitation(input);
+    const { name, grant, direct } = await invitation(input);
     check(grant && await accounts.invited(grant, name));
 
     const id = mac(['name', name]);
@@ -172,6 +172,10 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
     }
 
     const data = { id, name, grant, subject: random(), previous: previous?.subject };
+
+    if (direct === true && (!previous || space === 'preview')) {
+      return { flow: await save('setup', data), choose: true };
+    }
 
     const code = String(randomInt(10000000, 100000000));
     const flow = await save('email', { data, proof: mac([data.subject, code]) });
@@ -201,10 +205,37 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
     }
 
     await log(user.subject, 'enrolled');
+    return login(user, fields.devices?.[0]?.id || null, '');
+  }
+
+  async function requestChange(input, token) {
+    const current = await session(token);
+    check(current?.fresh);
+    const { user } = current;
+    const { action } = input;
+    const id = action === 'remove' ? input.id : null;
+
+    if (action === 'remove') {
+      check(typeof id === 'string' && user.devices?.some((device) => device.id === id) &&
+        (user.otp || user.devices.length > 1) && id !== current.device);
+    }
+
+    check(action !== 'add' || (user.devices?.length || 0) < 5);
+    await limit(['change', user._id], 5);
+    const member = await accounts.identity(nativeIssuer, user.subject);
+    check(member?.active && mac(['name', member.email]) === user._id);
+    const purpose = { add: 'add a passkey', remove: 'remove a passkey', revoke: 'sign out on all devices' }[action];
+    const code = String(randomInt(10000000, 100000000));
+    const flow = await save('change', {
+      action, id, subject: user.subject, version: user.version, proof: mac(['change', token, action, id, code]),
+    });
+    await send(member.email, 'Confirm your portal security change', 'Enter ' + code + ' to ' + purpose +
+      ' within five minutes. If you didn’t request this, contact William immediately.', verificationHtml(code, purpose));
+    return { flow, change: purpose };
   }
 
   async function act(input, flow, token, source) {
-    const { action } = input;
+    let { action } = input;
     if (action === 'logout') {
       await logout(token);
       return { clear: true };
@@ -212,6 +243,19 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
 
     await limit(['source', source], 60, minute);
     await limit('global', 300, minute);
+
+    if (['add', 'remove', 'revoke'].includes(action)) {
+      return requestChange(input, token);
+    }
+
+    let change;
+    if (action === 'verify-change') {
+      change = await take(flow, 'change');
+      const current = await session(token);
+      check(current?.fresh && current.user.subject === change.subject && current.user.version === change.version &&
+        change.proof === mac(['change', token, change.action, change.id, input.code]));
+      action = change.action;
+    }
 
     if (action === 'setup') {
       return start(input);
@@ -288,14 +332,14 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
       await limit('hash', 12, minute);
       const salt = random();
       const hash = await passwordHash(input.password, salt);
-      await enrol(data, { salt, hash: hash.toString('hex'), otp, last: Math.floor(now() / 30000) + delta });
-      return { enrolled: true };
+      return enrol(data, { salt, hash: hash.toString('hex'), otp, last: Math.floor(now() / 30000) + delta });
     }
 
     if (action === 'register' || action === 'add') {
       const current = action === 'add' ? await session(token) : null;
-      check(action !== 'add' || (current?.fresh && (current.user.devices?.length || 0) < 5));
+      check(action !== 'add' || (change && current?.fresh && (current.user.devices?.length || 0) < 5));
       const data = current ? { subject: current.user.subject, version: current.user.version,
+        verifiedSession: mac(['change', token]),
         name: (await accounts.identity(nativeIssuer, current.user.subject)).email } : await take(flow, 'setup');
       const options = await generateRegistrationOptions({
         rpID, rpName: 'William Purnell', userID: Buffer.from(data.subject, 'hex'), userName: data.name,
@@ -316,12 +360,12 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
       const device = { id, key: Buffer.from(publicKey).toString('base64'), counter, created: now() };
 
       if (!data.version) {
-        await enrol(data, { devices: [device] });
-        return { enrolled: true };
+        return enrol(data, { devices: [device] });
       }
 
       const current = await session(token);
-      check(current?.fresh && current.user.subject === data.subject && current.user.version === data.version);
+      check(current?.fresh && current.user.subject === data.subject && current.user.version === data.version &&
+        data.verifiedSession === mac(['change', token]));
       const update = await users.updateOne({ _id: current.user._id, subject: data.subject, version: data.version,
         'devices.id': { $ne: id } }, { $push: { devices: device }, $inc: { version: 1 } });
       check(update.modifiedCount);
@@ -330,14 +374,14 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
     }
 
     const current = await session(token);
-    check(current?.fresh && ['remove', 'revoke'].includes(action));
+    check(change && current?.fresh && ['remove', 'revoke'].includes(action));
     const { user } = current;
     const changes = { $inc: { version: 1 } };
 
     if (action === 'remove') {
-      check(typeof input.id === 'string' && user.devices?.some((device) => device.id === input.id) &&
-        (user.otp || user.devices.length > 1) && input.id !== current.device);
-      changes.$pull = { devices: { id: input.id } };
+      check(user.devices?.some((device) => device.id === change.id) &&
+        (user.otp || user.devices.length > 1) && change.id !== current.device);
+      changes.$pull = { devices: { id: change.id } };
     }
 
     const changed = await users.updateOne({ _id: user._id, subject: user.subject, version: user.version }, changes);

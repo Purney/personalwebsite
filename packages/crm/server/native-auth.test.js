@@ -56,7 +56,7 @@ it('isolates the invitation and rejects cross-site form submissions', async () =
   expect(act).not.toHaveBeenCalled();
 });
 
-it('keeps linked setup bound to the invited inbox and requires separate verification', async () => {
+it('keeps legacy links bound to the invited inbox and requires separate verification', async () => {
   const db = client.db('linked');
   const link = activationKey(code);
   const accounts = previewAccounts(db, { grant, email, linkDigest: invitationDigest(link) });
@@ -83,6 +83,29 @@ it('keeps linked setup bound to the invited inbox and requires separate verifica
   await accounts.redeem(grant, { issuer: nativeIssuer, subject: 'registered', email });
   await expect(start()).rejects.toThrow();
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('opens new invitations without email, only signing in after successful enrolment', async () => {
+  const db = client.db('direct');
+  const link = activationKey(code);
+  const accounts = previewAccounts(db, { grant, email, linkDigest: invitationDigest(link), directSetup: true });
+  const send = vi.fn();
+  const auth = nativeAuth(db, { space: 'preview', key, accounts, send });
+  await auth.prepare();
+  await db.collection('welcome_preview').insertOne({ _id: grant, expires: Date.now() + 60000 });
+  const start = () => auth.act({ action: 'setup', link }, '', '', 'test');
+  const first = await start();
+  expect(first.choose).toBe(true);
+  expect(first.session).toBeUndefined();
+  expect(await accounts.invited(grant, email)).toBe(true);
+  const otp = await auth.act({ action: 'otp' }, (await start()).flow, '', 'test');
+  const setup = { action: 'confirm', password: 'a fictional password for testing',
+    code: new TOTP({ secret: otp.secret }).generate() };
+  const result = await auth.act(setup, otp.flow, '', 'test');
+  expect((await auth.session(result.session)).member).toBe(grant);
+  expect(send).not.toHaveBeenCalled();
+  await expect(start()).rejects.toThrow();
+  await expect(auth.act(setup, otp.flow, '', 'test')).rejects.toThrow();
 });
 
 it('only purges unlinked live credentials after the grace period', async () => {
@@ -153,7 +176,8 @@ it('verifies invited email, requires both factors, rejects replay and respects i
   const totp = new TOTP({ secret: otp.secret });
   const password = 'test password for a fictional client';
   const login = { action: 'password', email, password, code: totp.generate({ timestamp: time }) };
-  expect(await act({ ...login, action: 'confirm' }, otp.flow)).toEqual({ enrolled: true });
+  const initial = await act({ ...login, action: 'confirm' }, otp.flow);
+  expect((await auth.session(initial.session)).member).toBe('client-one');
   const stored = JSON.stringify(await db.collection('device_live').findOne());
   expect(stored).not.toContain(password);
   expect(stored).not.toContain(otp.secret);
@@ -165,7 +189,16 @@ it('verifies invited email, requires both factors, rejects replay and respects i
   const result = await act(login);
   expect((await auth.session(result.session)).member).toBe('client-one');
   await expect(act(login)).rejects.toThrow();
-  await act({ action: 'revoke' }, '', result.session);
+  const add = await act({ action: 'add' }, '', result.session);
+  expect(add.change).toBe('add a passkey');
+  expect(add.options).toBeUndefined();
+  const addCode = send.mock.calls.at(-1)[2].match(/[0-9]{8}/)[0];
+  await expect(act({ action: 'verify-change', code: addCode }, add.flow, initial.session)).rejects.toThrow();
+  await expect(act({ action: 'verify-change', code: addCode }, add.flow, result.session)).rejects.toThrow();
+  const revoke = await act({ action: 'revoke' }, '', result.session);
+  expect((await auth.session(result.session)).member).toBe('client-one');
+  const revokeCode = send.mock.calls.at(-1)[2].match(/[0-9]{8}/)[0];
+  await act({ action: 'verify-change', code: revokeCode }, revoke.flow, result.session);
   await expect(auth.session(result.session)).rejects.toThrow();
   time += 30000;
   const next = await act({ ...login, code: totp.generate({ timestamp: time }) });

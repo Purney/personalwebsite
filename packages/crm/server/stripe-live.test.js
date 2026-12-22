@@ -252,11 +252,11 @@ describe('live billing controls with simulated Stripe responses', () => {
       const code = send.mock.calls[0][2].match(/^([a-zA-Z0-9_-]{22})$/m)[1];
       expect(send.mock.calls[0][0]).toBe(person.email);
       expect(JSON.stringify(await read())).not.toContain(code);
-      const link = send.mock.calls[0][3].match(/portal#activate=([a-f0-9]{64})"/)[1];
-      expect(send.mock.calls[0][2]).toContain('#activate=' + link);
+      const link = send.mock.calls[0][3].match(/portal#join=([a-f0-9]{64})"/)[1];
+      expect(send.mock.calls[0][2]).toContain('#join=' + link);
       expect(JSON.stringify(await read())).not.toContain(link);
       expect(await accounts.resolveLink(invitationDigest(link))).toEqual({
-        name: person.email, grant: invitationDigest(code),
+        name: person.email, grant: invitationDigest(code), direct: true,
       });
       const later = Date.now() + 13 * 3600000;
       await Promise.all([remindInvitations(db, send, later), remindInvitations(db, send, later)]);
@@ -297,7 +297,11 @@ describe('live billing controls with simulated Stripe responses', () => {
       const suspended = await read();
       expect(() => clientView(suspended, primary.id, Date.now())).toThrow();
       await expect(issueCode(db, 'owner', id, await fields({ recovery: primary.id }))).rejects.toThrow();
-      const replacement = await issueCode(db, 'owner', id, await fields({ recovery: primary.id, callback: 'yes' }));
+      const replacement = await issueCode(db, 'owner', id, await fields({
+        recovery: primary.id, callback: 'yes', delivery: 'email', recipient: person.email,
+      }));
+      const { activationKey } = await import('./invitations.js');
+      expect((await accounts.resolveLink(invitationDigest(activationKey(replacement.code)))).direct).toBe(false);
       const grant = invitationDigest(replacement.code);
       expect(await accounts.invited(grant, reader)).toBe(false);
       expect(await accounts.invited(grant, person.email)).toBe(true);
