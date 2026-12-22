@@ -29,30 +29,38 @@ exports.onExecutePostLogin = async (event, api) => {
     return;
   }
 
-  if (methods.length !== 1) {
-    api.access.deny('Multiple authentication methods were reported.');
-    return;
-  }
+  const timestamps = methods.map((entry) =>
+    typeof entry?.timestamp === 'string' ? Date.parse(entry.timestamp) : NaN
+  );
 
-  const method = methods[0];
-
-  if (method?.name !== 'passkey') {
-    api.access.deny('The authentication method was not a passkey.');
-    return;
-  }
-
-  const at = typeof method.timestamp === 'string' ? Date.parse(method.timestamp) : NaN;
-  const age = Date.now() - at;
-
-  if (!Number.isFinite(age)) {
+  if (!timestamps.every(Number.isFinite)) {
     api.access.deny('The passkey timestamp was missing or invalid.');
     return;
   }
+
+  const at = Math.max(...timestamps);
+  const latest = methods.filter((entry, index) => timestamps[index] === at);
+
+  if (methods.some((entry) => !['passkey', 'pwd', 'mfa'].includes(entry.name)) ||
+      latest.some((entry) => entry.name !== 'passkey')) {
+    api.access.deny('A fresh passkey is required as the final sign-in method.');
+    return;
+  }
+
+  const age = Date.now() - at;
 
   if (age < -30000 || age > 300000) {
     api.access.deny('The passkey timestamp was outside the allowed window.');
     return;
   }
 
-  api.idToken.setCustomClaim('https://www.william-purnell.com/portal/authentication', 'auth0-passkey-v1');
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+
+  if (methods.length > 1) {
+    api.idToken.setCustomClaim(claim, 'auth0-passkey-timed-v2');
+    api.idToken.setCustomClaim(claim + '/at', at);
+    return;
+  }
+
+  api.idToken.setCustomClaim(claim, 'auth0-passkey-v1');
 };

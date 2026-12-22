@@ -26,6 +26,20 @@ it('sets the portal claim only for a fresh interactive passkey login', async () 
   );
 });
 
+it('signs the latest passkey time when older methods remain in the session', async () => {
+  const at = Date.now();
+  const passkey = { name: 'passkey', timestamp: new Date(at).toISOString() };
+  const older = { name: 'pwd', timestamp: new Date(at - 600000).toISOString() };
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+
+  for (const methods of [[older, passkey], [passkey, older], [passkey, passkey]]) {
+    const { deny, setCustomClaim } = await run({ authentication: { methods } });
+    expect(deny).not.toHaveBeenCalled();
+    expect(setCustomClaim).toHaveBeenCalledWith(claim, 'auth0-passkey-timed-v2');
+    expect(setCustomClaim).toHaveBeenCalledWith(claim + '/at', at);
+  }
+});
+
 it('does not modify login for unrelated applications or missing client configuration', async () => {
   for (const settings of [{ client: { client_id: 'other' } }, { secrets: {} }]) {
     const { deny, setCustomClaim } = await run(settings);
@@ -49,6 +63,9 @@ it('denies stale or ambiguous evidence, recovery, silent authentication and unve
       [{ name: 'passkey', timestamp: new Date(Date.now() - 310000).toISOString() }],
       [{ name: 'passkey', timestamp: new Date(Date.now() + 60000).toISOString() }],
       [{ name: 'pwd', timestamp }],
+      [{ name: 'passkey', timestamp }, { name: 'pwd', timestamp }],
+      [{ name: 'passkey', timestamp }, { name: 'pwd', timestamp: new Date(Date.now() + 1000).toISOString() }],
+      [{ name: 'passkey', timestamp }, { name: 'pwd' }],
       [{ name: 'passkey', timestamp }, { name: 'recovery', timestamp }],
     ].map((methods) => ({ authentication: { methods } })),
   ]) {
@@ -58,6 +75,6 @@ it('denies stale or ambiguous evidence, recovery, silent authentication and unve
     expect(setCustomClaim).not.toHaveBeenCalled();
   }
 
-  expect(reasons.size).toBe(8);
+  expect(reasons.size).toBe(7);
   expect([...reasons].join(' ')).not.toContain('person@example.com');
 });

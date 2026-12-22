@@ -182,6 +182,30 @@ it('binds a one-time passkey check to the owner session without creating any por
   expect((await route(new Request('https://www.william-purnell.com/crm/auth/passkey'))).status).toBe(404);
 });
 
+it('requires mixed-session passkey proof to match this challenge and authentication time', async () => {
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+  const pin = createHash('sha256').update([issuer, 'will', email].join('\n')).digest('hex');
+  const guest = (at, changes = {}) => provider('portal', {
+    [claim]: 'auth0-passkey-timed-v2',
+    get [claim + '/at']() {
+      return at === 'current' ? Date.now() : at;
+    },
+    ...changes,
+  }, false, false, undefined, 'auth0-passkey-v1', undefined, pin);
+
+  for (const at of [undefined, Date.now() - 1000, Date.now() + 60000, String(Date.now())]) {
+    const bad = guest(at);
+    expect((await bad.auth.finish(await bad.begin())).status).toBe(403);
+  }
+
+  const mismatched = guest('current', { auth_time: Math.floor(Date.now() / 1000) - 60 });
+  expect((await mismatched.auth.finish(await mismatched.begin())).status).toBe(403);
+
+  const current = guest('current');
+  const callback = await current.begin();
+  expect((await current.auth.finish(callback)).status).toBe(303);
+});
+
 it('restricts the independent test portal to a pinned passkey and ends access on logout', async () => {
   const policy = 'auth0-passkey-v1';
   const claim = 'https://www.william-purnell.com/portal/authentication';

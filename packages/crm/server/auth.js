@@ -260,8 +260,22 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       return denied('setup');
     }
 
-    if (!claims || claims.aud !== audience || (!googleOwner && evidence !== requiredAcr)) {
+    const timedPasskey = auth0Passkey && evidence === 'auth0-passkey-timed-v2';
+
+    if (!claims || claims.aud !== audience || (!googleOwner && !timedPasskey && evidence !== requiredAcr)) {
       return denied('proof');
+    }
+
+    if (timedPasskey) {
+      const at = claims['https://www.william-purnell.com/portal/authentication/at'];
+      const started = attempt.startedAt?.getTime();
+      const now = Date.now();
+
+      if (!Number.isSafeInteger(at) || !Number.isFinite(started) || at < started ||
+          at < now - 300000 || at > now + 30000 || !Number.isSafeInteger(claims.auth_time) ||
+          Math.abs(claims.auth_time * 1000 - at) > 5000) {
+        return denied('freshness');
+      }
     }
 
     if (googleOwner) {
