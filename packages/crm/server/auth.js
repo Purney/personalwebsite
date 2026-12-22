@@ -217,6 +217,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
       if (googleOwner) {
         response.headers.set('X-CRM-Signin', reason);
+      } else if (pilot) {
+        response.headers.set('X-Pilot-Signin', reason);
       }
 
       return response;
@@ -249,17 +251,17 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
       claims = tokens.claims();
     } catch {
-      return denied('exchange');
+      return denied(pilot && url.searchParams.has('error') ? 'provider' : 'exchange');
     }
 
     const evidence = auth0Passkey ? claims?.['https://www.william-purnell.com/portal/authentication'] : claims?.acr;
 
     if (auth0Passkey && claims?.['https://www.william-purnell.com/portal/setup'] !== undefined) {
-      return respond(403, null, [clear]);
+      return denied('setup');
     }
 
     if (!claims || claims.aud !== audience || (!googleOwner && evidence !== requiredAcr)) {
-      return respond(403, null, [clear]);
+      return denied('proof');
     }
 
     if (googleOwner) {
@@ -295,7 +297,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
       if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.email ||
           !Number.isSafeInteger(claims.auth_time) || claims.auth_time < now - 300 || claims.auth_time > now + 30) {
-        return respond(403, null, [clear]);
+        return denied('freshness');
       }
 
       // A probe can attest to one identity only. Never enter the session or invitation paths.
@@ -315,7 +317,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         testSubject = pin === pilotPin ? pilotSubject : pin === cedarPin ? cedarSubject : null;
 
         if (!testSubject) {
-          return respond(403, null, [clear]);
+          return denied('identity');
         }
       }
 
@@ -403,7 +405,13 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       await sessions.deleteOne({ ...context, _id: id });
     }
 
-    return respond(204, null, [cookie(sessionCookie, '', 0)]);
+    const expired = [cookie(sessionCookie, '', 0)];
+
+    if (pilot) {
+      expired.push(cookie(loginCookie, '', 0));
+    }
+
+    return respond(204, null, expired);
   }
 
   if (probe) {

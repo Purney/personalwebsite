@@ -17,6 +17,21 @@ let auth;
 let liveAuth;
 let recordsDb;
 
+const resetForm = `<details><summary>Having trouble signing in?</summary>
+  <p>Clear the portal and Auth0 session in this browser. Your saved passkey stays on your device.
+  When you return, choose Continue with a passkey and select your test account.</p>
+  <form method="post" action="/portal/auth/logout"><button>Reset portal sign-in</button></form></details>`;
+
+const pilotHelp = {
+  challenge: 'This sign-in expired or was replaced. Start again in one tab and finish within five minutes.',
+  provider: 'Auth0 stopped sign-in before it finished. Reset portal sign-in and try your saved passkey again.',
+  exchange: 'The portal couldn’t complete sign-in with Auth0. Start again without refreshing this page.',
+  setup: 'Setup finished without confirming a passkey. Sign in again with the saved passkey.',
+  proof: 'The portal couldn’t verify fresh passkey evidence. Reset portal sign-in and choose your saved passkey.',
+  freshness: 'A recent sign-in with a verified email is required. Reset portal sign-in and try again.',
+  identity: 'The selected account doesn’t match a test account. Choose the passkey saved for your test email.',
+};
+
 function page(status, message, action, workspace = false) {
   const response = screen('portal', status, message, action, workspace);
   response.headers.set('Referrer-Policy', 'no-referrer');
@@ -59,7 +74,7 @@ export async function pilotRequest(request, client, load, clientId, records) {
     const company = await client.projectFor(canonical);
 
     if (company !== 'north' && company !== 'cedar') {
-      return page(200, '<p>Test access only. Choose your saved passkey on the next screen and confirm on your device.</p>', 'start');
+      return page(200, '<p>Test access only. Choose your saved passkey on the next screen and confirm on your device.</p>' + resetForm, 'start');
     }
 
     try {
@@ -112,8 +127,10 @@ export async function pilotRequest(request, client, load, clientId, records) {
       return result;
     }
 
+    const reason = result.headers.get('X-Pilot-Signin');
+    const help = Object.hasOwn(pilotHelp, reason) ? pilotHelp[reason] : 'Sign-in failed. Start again from the portal.';
     const denied = page(403, records ? 'Check your invitation and use the registered passkey.'
-      : 'Sign-in failed. Please use the approved test passkey.', 'start');
+      : '<p>' + help + '</p>' + resetForm, 'start');
 
     for (const cookie of result.headers.getSetCookie()) {
       denied.headers.append('Set-Cookie', cookie);

@@ -195,6 +195,14 @@ it('restricts the independent test portal to a pinned passkey and ends access on
   }
 
   const { auth, login, origin } = pilot();
+  const failed = await pilotRequest(new Request(origin + '/portal/auth/callback?error_description=private-detail'),
+    auth, null, 'test');
+  const errorPage = await failed.text();
+  expect(failed.status).toBe(403);
+  expect(errorPage).toContain('expired or was replaced');
+  expect(errorPage).toContain('Reset portal sign-in');
+  expect(errorPage).not.toContain('private-detail');
+  expect(failed.headers.has('X-Pilot-Signin')).toBe(false);
   expect(auth.agreements).toBeUndefined();
   expect(auth.readOverview).toBeUndefined();
   const original = await login();
