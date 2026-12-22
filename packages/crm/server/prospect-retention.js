@@ -49,12 +49,12 @@ export async function classifyProspect(db, actor, value) {
 export async function retentionReview(db, now = new Date()) {
   const rows = await db.collection('opportunities').aggregate([
     { $project: {
-      contactId: 1, kind: 1, order: 1, review: 1, outcome: 1, retentionVersion: 1,
+      contactId: 1, projectName: 1, kind: 1, order: 1, review: 1, outcome: 1, retentionVersion: 1,
       status: 1, start: 1, createdAt: 1, sales: 1, salesHold: 1, activity: { $max: ['$updatedAt', '$lastContact'] },
     } },
     { $lookup: { from: 'contacts', localField: 'contactId', foreignField: '_id', as: 'person' } },
     { $project: {
-      contactId: 1, kind: 1, order: 1, review: 1, outcome: 1, retentionVersion: 1,
+      contactId: 1, projectName: 1, kind: 1, order: 1, review: 1, outcome: 1, retentionVersion: 1,
       status: 1, start: 1, createdAt: 1, sales: 1, salesHold: 1, activity: 1,
       name: { $first: '$person.name' }, email: { $first: '$person.email' },
     } },

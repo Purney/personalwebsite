@@ -1,6 +1,47 @@
+import { companyName, registeredOffice, registration } from '../../../lib/company.js';
 import { check, digest, revise, approve, sign } from './commercial.js';
 import { liveBrief, validSource } from './live-research.js';
-import { pricingVersion } from './offers.js';
+import { priceGuide, pricingVersion } from './offers.js';
+import { initialiseSales } from './tasks.js';
+
+export function canAddProject(row) {
+  return Boolean(row?.status === 'confirmed' && row.contactId && !row.review && !row.salesHold &&
+    !row.sales?.optedOut && row.outcome !== 'unsuccessful' &&
+    (row.sales?.attendance === 'attended' || row.quote?.signature || row.parentSource));
+}
+
+export async function addProject(db, actor, source, form) {
+  const name = form.get('name')?.trim();
+  const kind = form.get('kind');
+  check(actor && validSource(source) && exact(form, ['name', 'kind', 'revision', 'action']) &&
+    form.get('action') === 'new-project' && ['detail', 'general'].includes(kind) &&
+    name && name.length <= 100 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(name));
+
+  return db.client.withSession((session) => session.withTransaction(async () => {
+    const records = db.collection('opportunities');
+    const original = await records.findOne({ _id: source }, { session });
+    check(canAddProject(original) && quoteContext(original).revision === form.get('revision'));
+    const parentSource = original.parentSource || source;
+    const now = new Date();
+    // Keep the implementation route namespace, without creating a calendar event or attendance.
+    const id = 'booking:' + digest(['additional-project', parentSource, name.toLowerCase()]).slice(0, 32);
+    const row = {
+      _id: id, parentSource, projectName: name, contactId: original.contactId, kind,
+      status: 'confirmed', order: 1, start: null, createdAt: now, updatedAt: now,
+    };
+    const sales = initialiseSales(row, +now);
+    row.sales = { ...sales, stage: 'qualified', attendance: 'none', tasks: [],
+      history: [{ at: +now, label: 'Additional project requested' }] };
+    const guide = priceGuide(kind, null, null);
+    row.research = { revision: 1, decision: {
+      offer: kind, reason: name, suggested: kind, at: +now, version: liveBrief({ ...row, research: { revision: 1 } }).version,
+      pricing: { version: guide.version, fee: guide.suggested, monthly: guide.monthly },
+    } };
+    await records.insertOne(row, { session });
+    await db.collection('audit').insertOne({ actor, action: 'new-project', reference: id, source, at: now }, { session });
+    return id;
+  }));
+}
 
 export const descriptions = {
   customer: 'Contracting business or individual',
@@ -25,7 +66,8 @@ export function quoteContext(row) {
   const revision = digest([binding, latest?.hash, deal?.approval?.hash]);
   let reason = '';
 
-  if (row.status !== 'confirmed' || row.review || row.salesHold || row.sales?.optedOut || row.sales?.attendance !== 'attended' ||
+  if (row.status !== 'confirmed' || row.review || row.salesHold || row.sales?.optedOut ||
+      (!row.parentSource && row.sales?.attendance !== 'attended') ||
       !['attended', 'qualified', 'proposed'].includes(row.sales.stage) ||
       ['client', 'unsuccessful'].includes(row.outcome) || deal?.signature || row.project) {
     reason = 'Quotes require an open, verified booking with attendance confirmed.';
@@ -40,9 +82,44 @@ function exact(form, names) {
   return form.size === names.length && names.every((name) => form.getAll(name).length === 1);
 }
 
+export const customSlots = ['custom1', 'custom2', 'custom3'];
+
+function monthlyServices(form) {
+  const services = [];
+  const add = (id, name) => {
+    const minutes = form.get(id + 'Minutes');
+    check(/^[1-9]\d{0,4}$/.test(minutes) && Number(minutes) <= 44640);
+    check(!services.some((item) => item.name.toLowerCase() === name.toLowerCase()));
+    services.push({ id, name, minutes: Number(minutes) });
+  };
+
+  if (form.has('issue')) {
+    check(form.get('issue') === 'yes');
+    add('issue', 'Issue-sheet processing');
+  }
+
+  for (const id of customSlots) {
+    const name = form.get(id).trim();
+
+    if (name || form.get(id + 'Minutes')) {
+      check(name && name.length <= 80 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(name));
+      check(!/^issue[\s-]*sheets?(?: processing)?$/i.test(name));
+      add(id, name);
+    }
+  }
+
+  return services;
+}
+
 function validated(form) {
   const names = [...Object.keys(descriptions), ...Object.keys(amounts)];
-  check(exact(form, ['revision', 'action', 'reviewed', ...names]) && form.get('reviewed') === 'yes');
+  const options = ['issueMinutes', ...customSlots.flatMap((id) => [id, id + 'Minutes'])];
+
+  if (form.has('issue')) {
+    options.push('issue');
+  }
+
+  check(exact(form, ['revision', 'action', 'reviewed', ...names, ...options]) && form.get('reviewed') === 'yes');
   const fields = {};
 
   for (const name of names) {
@@ -57,7 +134,7 @@ function validated(form) {
     fields[name] = value;
   }
 
-  return { ...fields, tax: 'No VAT charged. Supplier is not VAT registered.' };
+  return { ...fields, services: monthlyServices(form), tax: 'No VAT charged. Supplier is not VAT registered.' };
 }
 
 export async function saveQuote(db, actor, id, form) {
@@ -83,12 +160,20 @@ export async function saveQuote(db, actor, id, form) {
 
       const next = deal.versions.at(-1);
       Object.assign(next.terms, {
+        supplier: { companyName, registration, registeredOffice },
+        supplierSignatory: 'William Purnell',
+        clientSignatureBlock: true,
+        ...(row.parentSource ? { projectName: row.projectName } : {}),
         binding, customer: fields.customer, invoiceDays: 14, preparedAt: now, signing: 'manual',
         outcome: fields.outcome, target: fields.target,
         ownership: 'William Purnell Ltd retains the software and its source code. The client retains ownership of its data.',
-        payment: '50% deposit after signature. Remaining balance before handover.',
-        serviceStart: 'Monthly at handover, collected automatically with client authorisation.',
-        overage: 'Unused issue-sheet hours expire each month. Quote extra processing before work starts.',
+        paymentVersion: 2,
+        payment: 'Once both parties have signed, we’ll invoice you for 50% of the implementation fee. Work starts after we receive the deposit. We’ll invoice the remaining 50% when you approve the final build. Payment is due within 14 days of each invoice date. We’ll hand over the completed system after we receive the balance.',
+        serviceStart: 'The monthly service is required and starts at handover. Before handover, you’ll authorise recurring payments through Stripe. We’ll collect the monthly fee shown in your quote automatically, starting on the handover date and then each month.',
+        services: fields.services,
+        support: 'Your monthly fee covers hosting, security updates and fixes needed to keep the system working as agreed. Your quote lists any additional services included in your monthly fee, such as routine issue-sheet processing, along with the allowance for each service. Unused time expires at the end of each billing month.',
+        overage: 'We’ll quote separately for work beyond those allowances, new features or changes to the agreed scope. We’ll wait for your approval before starting that work.',
+        cancellation: 'You can end the monthly service for an individual project by giving one calendar month’s written notice. Please name the project in your notice. Your other projects will continue under their own agreements. For 60 days after that service ends, you can still view and download documents shared with you for that project.',
       });
       next.hash = digest(next.terms);
     } else if (action === 'record-signature') {

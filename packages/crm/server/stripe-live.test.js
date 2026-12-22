@@ -174,6 +174,76 @@ function pay(invoice) {
 }
 
 describe('live billing controls with simulated Stripe responses', () => {
+  it('requires a separate matched deposit and owner grant before sharing a login across projects', async () => {
+    const { grantExisting, clientAccounts, clientView } = await import('./client-area.js');
+    const { projectVersion, saveProject } = await import('./live-project.js');
+    const { deviceRequest, projectRequest } = await import('../../../apps/crm/app/portal/device/handler.js');
+    const records = db.collection('opportunities');
+    const origin = 'https://www.william-purnell.com';
+    const binding = digest([nativeIssuer, 'returning']);
+    const firstId = 'booking:' + 'a'.repeat(32);
+    const firstTerms = { ...terms, agreement: digest(['implementation', firstId]), projectName: 'Site layout colouring' };
+    const firstHash = digest(firstTerms);
+    const login = { id: 'original', binding, email: person.email, hash: firstHash };
+    const original = { ...row, _id: firstId,
+      quote: { ...row.quote, id: firstTerms.agreement, versions: [{ hash: firstHash, terms: firstTerms }],
+        approval: { hash: firstHash }, signature: { hash: firstHash } },
+      project: { member: login, terms: firstTerms, hash: firstHash, revision: 1, inputs: [],
+        published: [{ section: 'milestones', title: 'Original project only' }] } };
+    const form = new URLSearchParams({ action: 'grant-existing', confirmed: 'yes', login: login.id,
+      version: projectVersion(row), email: person.email });
+    const grant = () => grantExisting(db, 'owner', id, form);
+    const services = { records: db, auth: { session: async () => ({ user: { subject: 'returning' }, member: login.id }) } };
+
+    try {
+      for (const [name, value] of Object.entries({ ...env, PORTAL_LIVE: 'enabled', PORTAL_NATIVE_LIVE: 'enabled',
+        PORTAL_TEST_SIGNIN: 'disabled', PORTAL_TEST_PIN: '', PORTAL_CEDAR_PIN: '', PORTAL_PREVIEW: '' })) {
+        vi.stubEnv(name, value);
+      }
+
+      await records.insertOne(original);
+      await db.collection('preferences').insertOne({ _id: 'client-binding:' + binding, member: login.id });
+      await submit('deposit');
+      await expect(grant()).rejects.toThrow();
+      await deliver('invoice.paid', pay(invoices.in_0));
+      await records.updateOne({ _id: original._id }, { $set: { contactId: 'unrelated' } });
+      await expect(grant()).rejects.toThrow();
+      await records.updateOne({ _id: original._id }, { $set: { contactId: person._id } });
+      await grant();
+      await expect(grant()).rejects.toThrow();
+      const added = await records.findOne({ _id: id });
+      const member = added.project.member.id;
+      expect(member).not.toBe(login.id);
+      const key = digest([member, id]);
+      const get = (value) => deviceRequest(new Request(origin + '/portal?project=' + value), services);
+      const html = await (await get(key)).text();
+      expect(html).toContain('Your projects');
+      expect(html).toContain('Site layout colouring');
+      expect(html).not.toContain('Original project only');
+      expect(await (await get(digest([login.id, original._id]))).text()).toContain('Original project only');
+      await expect(get(digest(['foreign', id]))).rejects.toThrow();
+      const version = clientView(added, member, Date.now()).version;
+      const post = (project) => projectRequest(new Request(origin + '/portal/auth/start', {
+        method: 'POST', headers: { origin }, body: new URLSearchParams({ action: 'input', project, version, index: '0', text: 'Test' }),
+      }), services);
+      await expect(post(digest([login.id, original._id]))).rejects.toThrow();
+      expect((await post(key)).status).toBe(303);
+      await saveProject(db, 'owner', original._id, new URLSearchParams({
+        action: 'suspend-login', member: login.id, version: projectVersion(original), confirmed: 'yes',
+      }));
+      await expect(get(digest([login.id, original._id]))).rejects.toThrow();
+      expect((await get(key)).status).toBe(200);
+      await saveProject(db, 'owner', original._id, new URLSearchParams({
+        action: 'withdraw', version: projectVersion(await records.findOne({ _id: original._id })), confirmed: 'yes',
+      }));
+      expect((await clientAccounts(db).identity(nativeIssuer, 'returning'))._id).toBe(member);
+      expect((await db.collection('preferences').findOne({ _id: 'client-binding:' + binding })).member).toBe(member);
+      await expect(get(digest([login.id, original._id]))).rejects.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('takes a paid invitation through corrections, publication, a demo and verified recovery', async () => {
     const { clientAccounts, clientView, submitClient, issueCode } = await import('./client-area.js');
     const { projectVersion, saveProject } = await import('./live-project.js');

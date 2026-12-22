@@ -1,6 +1,6 @@
 import { escape, time } from './guidance.js';
 import { clientPanel } from './portal/client.js';
-import { available, clientMode, clientView, members } from '../../../packages/crm/server/client-area.js';
+import { available, clientMode, clientView, existingLogin, members } from '../../../packages/crm/server/client-area.js';
 
 const confirm = '<label><input type="checkbox" name="confirmed" value="yes" required>I confirm this change.</label>';
 
@@ -41,8 +41,21 @@ function recoveryControls(person, primary, form) {
 
 export async function management(row, db, form) {
   const p = row.project;
+  const login = !p?.invitation && !p?.end && !p?.revocation && await existingLogin(db, row);
+  const grant = login ? `<section id="existing-login"><h2>Add to existing portal</h2>
+    <p>${escape(row.projectName || row.quote.versions.at(-1).terms.customer)} · ${escape(login.email)}</p>
+    <p>Requires a signed agreement and matched deposit. No email will be sent.</p>
+    ${form('grant-existing', 'Grant project access',
+      '<input type="hidden" name="login" value="' + escape(login.id) + '">' +
+      '<input type="hidden" name="email" value="' + escape(login.email) + '">' +
+      '<label><input type="checkbox" required name="confirmed" value="yes"> I verified this contact can manage this project.</label>')}
+    </section>` : '';
 
   if (!p) {
+    if (login) {
+      return grant;
+    }
+
     if (!clientMode() || process.env.PORTAL_MAIL !== 'enabled' || !process.env.CRM_MAILGUN_KEY) {
       return '';
     }
@@ -102,7 +115,7 @@ export async function management(row, db, form) {
       ' · ' + time(pending.expires) + ' UK · Delivery ' + escape(pending.delivery || 'manual') +
       (pending.followUp ? ' · Reminder ' + escape(pending.followUp) : '') + '</p>' +
       form('cancel-invite', 'Cancel pending invitation', confirm) : ''}
-    ${!p.end && !p.revocation && people.length < 10 ? inviteForm(form, p.member, pending, contact?.email) : ''}
+    ${grant || (!p.end && !p.revocation && people.length < 10 ? inviteForm(form, p.member, pending, contact?.email) : '')}
     ${p.member ? '<details><summary>Suspend access or recover an account</summary><p>Withdraw access before recovery. Verify the authorised contact independently, block the old identity and revoke its credentials before reissuing. Email alone is insufficient.</p>' +
       form('withdraw', 'Withdraw access for everyone', confirm + '<p>Ends access for all contacts and removes published updates and pending invitations.</p>') + '</details>' : ''}
     <details><summary>Recent access activity</summary><ul>${history || '<li>No activity recorded.</li>'}</ul></details>

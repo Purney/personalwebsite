@@ -3,7 +3,7 @@ import { check, day, digest } from './commercial.js';
 import { activationKey, invitationDigest } from './invitations.js';
 import { paidProject } from './workspace-sync.js';
 import { liveConfigured, liveReport } from './stripe-live.js';
-import { applyProject, portalDraft, projectTerms, projectVersion } from './live-project.js';
+import { applyProject, portalDraft, projectTerms, projectVersion, releaseBinding } from './live-project.js';
 import { supportTag } from './usage.js';
 
 export function clientMode(env = process.env) {
@@ -38,6 +38,70 @@ export function memberQuery(id) {
   return { $or: [{ 'project.member.id': id }, { 'project.readers.id': id }] };
 }
 
+export async function existingLogin(db, row, session) {
+  if (!clientMode() || process.env.PORTAL_NATIVE_LIVE !== 'enabled' || row.project?.member || !row.contactId) {
+    return null;
+  }
+
+  const contact = await db.collection('contacts').findOne({ _id: row.contactId }, { session });
+
+  if (!contact?.email) {
+    return null;
+  }
+
+  const candidates = db.collection('opportunities').find({
+    contactId: row.contactId, 'project.member.email': contact.email, _id: { $ne: row._id },
+  }, { session });
+
+  for await (const candidate of candidates) {
+    const member = candidate.project.member;
+
+    if (!member.suspended && member.binding && member.hash === candidate.project.hash && available(candidate, Date.now())) {
+      return member;
+    }
+  }
+
+  return null;
+}
+
+export async function grantExisting(db, actor, id, form) {
+  check(actor && liveConfigured() && form.size === 5 && form.get('action') === 'grant-existing' &&
+    form.get('confirmed') === 'yes');
+
+  await db.client.withSession((session) => session.withTransaction(async () => {
+    const records = db.collection('opportunities');
+    const row = await records.findOne({ _id: id }, { session });
+    check(row && projectVersion(row) === form.get('version') && !row.project?.invitation);
+    const login = await existingLogin(db, row, session);
+    check(login && login.id === form.get('login') && login.email === form.get('email'));
+    const start = !row.project;
+
+    if (start) {
+      row.project = applyProject(row, new URLSearchParams({
+        action: 'start', confirmed: 'yes', version: form.get('version'),
+      }), Date.now());
+    }
+
+    check(available(row, Date.now()) && paidProject(row, await liveReport(db, session)));
+    const linked = await db.collection('preferences').updateOne({
+      _id: 'client-binding:' + login.binding,
+    }, { $inc: { grants: 1 } }, { session });
+    check(linked.matchedCount === 1);
+    row.project.member = {
+      id: randomBytes(16).toString('hex'), binding: login.binding, email: login.email,
+      hash: row.project.hash, activated: Date.now(),
+    };
+    const result = await records.updateOne(start ? { _id: id, project: null } :
+      { _id: id, 'project.revision': row.project.revision }, {
+      $set: { project: { ...row.project, revision: row.project.revision + 1 } },
+    }, { session });
+    check(result.modifiedCount === 1);
+    await db.collection('audit').insertOne({
+      actor, action: 'client-project-granted', reference: id, at: new Date(),
+    }, { session });
+  }));
+}
+
 export async function issueCode(db, actor, id, form) {
   const reader = form.has('reader');
   const emailDelivery = form.get('delivery') === 'email';
@@ -68,6 +132,7 @@ export async function issueCode(db, actor, id, form) {
     }
 
     const target = recovery && members(row.project).find((item) => item.id === recovery);
+    check(reader || recovery || !await existingLogin(db, row, session));
     check(!recovery || (target?.suspended && reader === (target !== row.project.member)));
     check(available(row, Date.now()) && !row.project.end && (target || Boolean(row.project.member) === reader) &&
       paidProject(row, await liveReport(db, session)));
@@ -118,6 +183,24 @@ export function canRedeem(row, grant, verified, now) {
   return Boolean(allowed && available(row, now) && !row.project.end &&
     invitation.hash === row.project.hash && invitation.digest === grant && invitation.expires > now &&
     verified.email === invitation.email && typeof verified.subject === 'string' && verified.subject.length > 0);
+}
+
+export async function accessibleProjects(db, binding, now = Date.now()) {
+  check(typeof binding === 'string' && /^[a-f0-9]{64}$/.test(binding));
+  const rows = db.collection('opportunities').find({
+    $or: [{ 'project.member.binding': binding }, { 'project.readers.binding': binding }],
+  }).sort({ _id: 1 });
+  const projects = [];
+
+  for await (const row of rows) {
+    const member = members(row.project).find((item) => item.binding === binding);
+
+    if (member && !member.suspended && member.hash === row.project.hash && available(row, now)) {
+      projects.push({ row, member });
+    }
+  }
+
+  return projects;
 }
 
 export function clientAccounts(db) {
@@ -187,12 +270,10 @@ export function clientAccounts(db) {
 
     async identity(issuer, subject) {
       const binding = digest([issuer, subject]);
-      const row = await db.collection('opportunities').findOne({
-        $or: [{ 'project.member.binding': binding }, { 'project.readers.binding': binding }],
-      });
-      const member = members(row?.project).find((item) => item.binding === binding);
+      const [first] = await accessibleProjects(db, binding);
+      const member = first?.member;
 
-      if (!member || member.suspended || member.hash !== row.project.hash || !available(row, Date.now())) {
+      if (!member) {
         return null;
       }
 
@@ -294,9 +375,7 @@ export async function expireClientAccess(db, env = process.env, now = Date.now()
 
       const p = row.project;
       for (const member of members(p)) {
-        await db.collection('preferences').deleteOne({
-          _id: 'client-binding:' + member.binding, member: member.id,
-        }, { session });
+        await releaseBinding(db, row, member, session);
       }
 
       delete p.member;

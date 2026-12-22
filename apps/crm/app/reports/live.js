@@ -106,7 +106,8 @@ export async function businessReport(db, now = Date.now(), selected) {
   let enquiries = 0;
   const records = db.collection('opportunities').find({}, { projection: {
     createdAt: 1, kind: 1, status: 1, 'sales.history.label': 1, 'project.terms.customer': 1,
-    'project.deployment.observed': 1,
+    'project.deployment.observed': 1, parentSource: 1, projectName: 1,
+    'project.terms.services': 1, 'project.usage.service': 1,
     'project.terms.monthly': 1, 'project.costs.amount': 1, 'project.deployment.health': 1,
     'project.inputs.status': 1, 'project.inputs.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
     'project.usage.from': 1, 'project.usage.included': 1, 'project.handover.at': 1, 'project.end': 1,
@@ -128,7 +129,7 @@ export async function businessReport(db, now = Date.now(), selected) {
     const intake = period(row.createdAt);
     periods.add(intake);
     const key = month.format(row.createdAt) + ' · ' + offers[row.kind];
-    const group = cohorts.get(key) || { booked: 0, attended: 0, qualified: 0, proposed: 0, won: 0, paid: 0 };
+    const group = (!row.parentSource && cohorts.get(key)) || { booked: 0, attended: 0, qualified: 0, proposed: 0, won: 0, paid: 0 };
     const stats = economics(row, report);
     group.paid += Number(stats.paid);
     const history = new Set(row.sales?.history?.map((entry) => entry.label));
@@ -140,7 +141,7 @@ export async function businessReport(db, now = Date.now(), selected) {
       }
     }
 
-    if (!selected || selected === intake) {
+    if (!row.parentSource && (!selected || selected === intake)) {
       cohorts.set(key, group);
     }
     const p = row.project;
@@ -247,7 +248,7 @@ export async function businessReport(db, now = Date.now(), selected) {
       }
     }
 
-    projects.push(`<article><a href="/crm?project=${row._id}">${escape(p.terms.customer)}</a>
+    projects.push(`<article><a href="/crm?project=${row._id}">${escape(p.terms.customer)}${row.projectName ? ' · ' + escape(row.projectName) : ''}</a>
       <p>${money(spent)} costs · ${flags.join(' · ') || 'No pending checks'}</p>
       ${report ? `<p>${money(stats.cash - stats.recurring)} setup collected · ${money(stats.recurring)} service collected · ${money(stats.pending)} pending or failed</p>
       <p>${stats.contribution === null ? 'Contribution unavailable. Check receipts, costs and exceptions.' :

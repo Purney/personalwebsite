@@ -447,6 +447,9 @@ it.each(['sign', 'revise'])('binds approved quotes to attended calls and exact f
   }))).status;
   const fields = {
     action: 'revise', reviewed: 'yes', customer: 'Example', outcome: 'Search', target: 'May',
+    issueMinutes: '90', custom1: 'Data checks', custom1Minutes: '45',
+    custom2: '', custom2Minutes: '', custom3: '', custom3Minutes: '',
+    ...(step === 'sign' ? { issue: 'yes' } : {}),
     scope: '<script>test</script>', inputs: 'Sheets', exclusions: 'Images', acceptance: 'Demo',
     response: 'One working day', setup: '2750.01', monthly: '350', hourly: '50', daily: '350',
   };
@@ -466,8 +469,30 @@ it.each(['sign', 'revise'])('binds approved quotes to attended calls and exact f
   expect(await choose('detail')).toBe(true);
   expect(await render()).toContain('Edit scope and fees');
   fields.revision = quoteContext(await read()).revision;
+  const separate = { action: 'new-project', revision: fields.revision, kind: 'general', name: 'Site layout colouring' };
+  expect(await post(separate)).toBe(303);
+  expect(await post(separate)).toBe(409);
+  const additional = await db.collection('opportunities').findOne({ parentSource: id });
+  expect(additional.contactId).toBe((await read()).contactId);
+  expect(additional.start).toBeNull();
+  expect(additional.sales.tasks).toEqual([]);
+  expect(quoteContext(additional).reason).toBe('');
+  const extraUrl = url.replace(id, additional._id);
+  const response = await handle(new Request(extraUrl, {
+    method: 'POST', headers: { origin }, body: new URLSearchParams({
+      ...fields, revision: quoteContext(additional).revision,
+    }),
+  }));
+  expect(response.status).toBe(303);
+  const other = await db.collection('opportunities').findOne({ _id: additional._id });
+  expect(other.quote.versions[0].terms.projectName).toBe(separate.name);
+  expect(await render()).toContain(separate.name);
+  expect(await (await handle(new Request(extraUrl))).text()).toContain('Other projects for this client');
+  expect((await read()).quote).toBeUndefined();
   expect(await post(fields, 'https://example.com')).toBe(403);
   expect(await post({ ...fields, monthly: '349.99' })).toBe(409);
+  expect(await post({ ...fields, custom1Minutes: '' })).toBe(409);
+  expect(await post({ ...fields, issue: 'yes', issueMinutes: '-1' })).toBe(409);
   expect(await post({ ...fields, tax: 'override' })).toBe(409);
   expect(await post({ ...fields, setup: '2749.99' })).toBe(409);
   expect(await Promise.all([post(fields), post(fields)]).then((codes) => codes.sort())).toEqual([303, 409]);
@@ -477,13 +502,44 @@ it.each(['sign', 'revise'])('binds approved quotes to attended calls and exact f
   expect(latest.terms.expires - latest.terms.preparedAt).toBe(14 * 86400000);
   const html = await render();
   expect(html).toContain('£1,375.01');
+  expect(latest.terms.payment).toContain('Work starts after we receive the deposit.');
+  expect(latest.terms.payment).toContain('when you approve the final build.');
+  expect(html).toContain(latest.terms.payment);
+  expect(latest.terms.serviceStart).toContain('Before handover, you’ll authorise recurring payments through Stripe.');
+  expect(latest.terms.serviceStart).toContain('starting on the handover date and then each month.');
+  expect(html).toContain(latest.terms.serviceStart);
+  expect(latest.terms.cancellation).toContain('one calendar month’s written notice');
+  expect(latest.terms.cancellation).toContain('For 60 days after that service ends');
+  expect(html).toContain(latest.terms.cancellation);
+  expect(latest.terms.supplier).toEqual({
+    companyName: 'William Purnell Ltd',
+    registration: 'Registered in England and Wales under company number 17356424.',
+    registeredOffice: 'Flat 10 Abbey Court, Macleod Street, London, England, SE17 3HA',
+  });
+  expect(html).toContain(latest.terms.supplier.registration);
+  expect(html).toContain('Registered office at ' + latest.terms.supplier.registeredOffice);
+  expect(latest.terms.supplierSignatory).toBe('William Purnell');
+  expect(latest.terms.clientSignatureBlock).toBe(true);
+  expect(html).not.toContain('class="signatory"');
+  expect(html).not.toContain('One month’s notice to end service.');
+  expect(html).toContain('hosting, security updates and fixes');
+  expect(html).toContain('Data checks · 45 minutes per billing month');
+  expect(html.includes('Issue-sheet processing · 90 minutes per billing month')).toBe(step === 'sign');
   expect(html).toContain('No VAT charged');
   expect(html).not.toContain('<script>');
   const approval = { action: 'approve', hash: latest.hash, revision };
   expect(await post({ ...approval, hash: 'other' })).toBe(409);
   expect(await post(approval)).toBe(303);
   expect(await post(approval)).toBe(409);
-  expect(await render()).toContain('Approved internally');
+  const approvedHtml = await render();
+  expect(approvedHtml).toContain('Approved internally');
+  expect(approvedHtml).toContain('Signed on behalf of William Purnell Ltd');
+  expect(approvedHtml).toContain('Name: William Purnell</p>');
+  expect(approvedHtml).toContain('Signed on behalf of Example</h3>');
+  expect(approvedHtml).toContain('Full name: <span></span>');
+  expect(approvedHtml).toContain('Role: <span></span>');
+  expect(approvedHtml.match(/Signature: <span><\/span>/g)).toHaveLength(2);
+  expect(approvedHtml.match(/Date: <span><\/span>/g)).toHaveLength(2);
 
   const signature = {
     action: 'record-signature', hash: latest.hash, revision: quoteContext(await read()).revision,

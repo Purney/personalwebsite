@@ -1,9 +1,11 @@
-import { nativeAuth, nativeOrigin } from '../../../../../packages/crm/server/native-auth.js';
+import { nativeAuth, nativeIssuer, nativeOrigin } from '../../../../../packages/crm/server/native-auth.js';
 import { databaseFor } from '../../../../../packages/crm/server/setup.js';
 import { previewAccounts, previewConfig } from './preview.js';
 import { boundedText } from '../../../../../packages/crm/server/recording-review.js';
-import { check } from '../../../../../packages/crm/server/commercial.js';
-import { clientAccounts, clientMode, clientView, memberQuery, submitClient } from '../../../../../packages/crm/server/client-area.js';
+import { check, digest } from '../../../../../packages/crm/server/commercial.js';
+import { accessibleProjects, clientAccounts, clientMode, clientView, submitClient } from '../../../../../packages/crm/server/client-area.js';
+import { escape } from '../../guidance.js';
+import { offers } from '../../../../../packages/crm/server/research.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
 import { downloadPdf } from '../../../../../packages/crm/server/client-documents.js';
 import { clientPanel } from '../client.js';
@@ -51,6 +53,19 @@ function connect(env) {
   return { auth, preview, accounts, records };
 }
 
+async function selectedProject(records, current, key) {
+  check(current?.user?.subject && current.member);
+  const binding = digest([nativeIssuer, current.user.subject]);
+  const projects = await accessibleProjects(records, binding);
+  const choices = projects.map(({ row, member }) => ({
+    row, member, key: digest([member.id, row._id]),
+    name: row.project.terms.projectName || offers[row.project.terms.offer] || 'Client project',
+  }));
+  const selected = key ? choices.find((entry) => entry.key === key) : choices[0];
+  check(selected);
+  return { selected, choices };
+}
+
 export async function deviceRequest(request, services) {
   const { auth, preview, accounts, records } = services;
   const token = read(request, cookieName);
@@ -66,8 +81,14 @@ export async function deviceRequest(request, services) {
       return devicePage(current, clientPanel(await accounts.project(current.member)));
     }
 
-    const row = await records.collection('opportunities').findOne(memberQuery(current.member));
-    return devicePage(current, clientPanel(clientView(row, current.member, Date.now())));
+    const key = new URL(request.url).searchParams.get('project');
+    const { selected, choices } = await selectedProject(records, current, key);
+    const view = clientView(selected.row, selected.member.id, Date.now());
+    const navigation = choices.length > 1 ? `<nav aria-label="Your projects"><strong>Your projects</strong>
+      <ul>${choices.map((item) => `<li><a href="/portal?project=${item.key}"${item === selected ? ' aria-current="page"' : ''}>
+        ${escape(item.name)}${item === selected ? ' · Current project' : ''}</a></li>`).join('')}</ul></nav>` :
+      selected.row.project.terms.projectName ? `<strong>${escape(selected.name)}</strong>` : '';
+    return devicePage(current, navigation + clientPanel({ ...view, projectKey: selected.key }));
   }
 
   check(request.method === 'POST' && request.headers.get('origin') === nativeOrigin &&
@@ -93,8 +114,18 @@ export async function deviceRequest(request, services) {
 export async function projectRequest(request, { auth, preview, accounts, records }) {
   check(request.method === 'POST' && request.headers.get('origin') === nativeOrigin &&
     request.headers.get('content-type')?.split(';')[0] === 'application/x-www-form-urlencoded');
-  const resolve = async () => (await auth.session(read(request, cookieName)))?.member;
   const fields = new URLSearchParams(await boundedText(request.body, 12000));
+  const key = fields.get('project');
+
+  if (!preview) {
+    check(fields.getAll('project').length === 1 && /^[a-f0-9]{64}$/.test(key));
+    fields.delete('project');
+  }
+
+  const resolve = async () => {
+    const current = await auth.session(read(request, cookieName));
+    return preview ? current?.member : (await selectedProject(records, current, key)).selected.member.id;
+  };
   const member = await resolve();
   check(member);
 
@@ -106,12 +137,20 @@ export async function projectRequest(request, { auth, preview, accounts, records
     await submitClient(records, member, fields);
   }
 
-  return new Response(null, { status: 303, headers: { ...baseHeaders, Location: nativeOrigin + '/portal' } });
+  const path = preview ? '/portal' : '/portal?project=' + key;
+  return new Response(null, { status: 303, headers: { ...baseHeaders, Location: nativeOrigin + path } });
 }
 
 export async function handleDevice(request) {
   const url = new URL(request.url);
   const env = process.env;
+
+  const project = url.searchParams.get('project');
+
+  if (project && request.method === 'GET' && url.pathname === '/portal' && nativeLive(env) &&
+      url.searchParams.getAll('project').length === 1 && /^[a-f0-9]{64}$/.test(project)) {
+    url.searchParams.delete('project');
+  }
 
   if ((!previewConfig(env) && !nativeLive(env)) ||
       ![nativeOrigin, 'https://william-purnell-crm.vercel.app'].includes(url.origin) ||

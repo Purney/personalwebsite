@@ -5,7 +5,7 @@ export async function workspace(db) {
       { $limit: 50 },
       { $lookup: { from: 'contacts', localField: 'contactId', foreignField: '_id', as: 'contact' } },
       { $project: {
-        contactId: 1, outcome: 1, salesHold: 1, 'sales.stage': 1, 'sales.attendance': 1, 'sales.optedOut': 1,
+        contactId: 1, projectName: 1, outcome: 1, salesHold: 1, 'sales.stage': 1, 'sales.attendance': 1, 'sales.optedOut': 1,
         'quote.id': 1, 'quote.contact': 1, 'quote.hold': 1, 'quote.approval.hash': 1, 'quote.signature.hash': 1,
         'quote.versions': { $slice: [{ $ifNull: ['$quote.versions', []] }, -1] },
         'project.hash': 1, 'project.ready': 1, 'project.end': 1, 'project.revocation': 1, 'project.member.id': 1,

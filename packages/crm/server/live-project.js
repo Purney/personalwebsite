@@ -78,8 +78,24 @@ export function settlement(row, report) {
   return missing;
 }
 
-export function allowance(p, now) {
-  return cycle({ subscription: { started: p.handover.at }, usage: p.usage }, now);
+export function allowance(p, now, service) {
+  const plans = p.terms?.services ?? [{ id: 'issue', name: 'Issue-sheet processing', minutes: 120 }];
+  const subscription = { started: p.handover.at };
+  const { from } = cycle({ subscription }, now);
+  const services = plans.map((item) => {
+    const usage = p.usage?.filter((entry) => (entry.service ?? 'issue') === item.id);
+    return { ...item, ...cycle({ subscription, usage }, now, item.minutes) };
+  });
+
+  if (service !== undefined) {
+    const selected = services.find((item) => item.id === service);
+    check(selected);
+    return selected;
+  }
+
+  const remaining = services.reduce((sum, item) => sum + item.remaining, 0);
+  const minutes = services.reduce((sum, item) => sum + item.minutes, 0);
+  return { from, remaining, minutes, services };
 }
 
 export function projectTerms(row) {
@@ -368,14 +384,15 @@ export function applyProject(row, form, now) {
     const ref = field('ref');
     check(p.handover && (!p.end || now < p.end) && !p.extra && Number.isInteger(minutes) && minutes <= 1440 &&
       !p.usage?.some((item) => item.ref === ref));
-    const { from, remaining } = allowance(p, now);
+    const service = terms.services ? field('service') : 'issue';
+    const { from, remaining } = allowance(p, now, service);
     check(minutes > remaining && Number.isSafeInteger(terms.hourly) && terms.hourly > 0);
-    p.extra = { minutes, ref, from, included: remaining, price: Math.ceil((minutes - remaining) * terms.hourly / 60) };
+    p.extra = { service, minutes, ref, from, included: remaining, price: Math.ceil((minutes - remaining) * terms.hourly / 60) };
   } else if (action === 'discard' || action === 'authorise') {
     check(p.extra && (!p.end || now < p.end));
 
     if (action === 'authorise') {
-      const { from, remaining } = allowance(p, now);
+      const { from, remaining } = allowance(p, now, p.extra.service ?? 'issue');
       check(from === p.extra.from && remaining === p.extra.included);
       p.usage ??= [];
       p.usage.push({ ...p.extra, at: now, evidence: field('evidence') });
@@ -392,12 +409,13 @@ export function applyProject(row, form, now) {
     item.history.push({ status, at: now, reference: field('reference') });
   } else if (action === 'minutes') {
     check(p.handover && (!p.end || now < p.end));
-    const { from, remaining } = allowance(p, now);
+    const service = terms.services ? field('service') : 'issue';
+    const { from, remaining } = allowance(p, now, service);
     const minutes = Number(field('minutes'));
     const ref = field('ref');
     p.usage ??= [];
     check(!p.extra && Number.isSafeInteger(minutes) && minutes > 0 && minutes <= remaining && !p.usage.some((item) => item.ref === ref));
-    p.usage.push({ from, included: minutes, ref, at: now });
+    p.usage.push({ service, from, included: minutes, ref, at: now });
   } else {
     throw new Error('Unknown project action');
   }
@@ -406,6 +424,19 @@ export function applyProject(row, form, now) {
   p.revision++;
   p.updated = now;
   return p;
+}
+
+export async function releaseBinding(db, row, member, session) {
+  const key = { _id: 'client-binding:' + member.binding, member: member.id };
+  const other = await db.collection('opportunities').findOne({
+    _id: { $ne: row._id }, 'project.member.binding': member.binding,
+  }, { session, projection: { 'project.member.id': 1 } });
+
+  if (other) {
+    await db.collection('preferences').updateOne(key, { $set: { member: other.project.member.id } }, { session });
+  } else {
+    await db.collection('preferences').deleteOne(key, { session });
+  }
 }
 
 export async function saveProject(db, actor, id, form) {
@@ -420,9 +451,7 @@ export async function saveProject(db, actor, id, form) {
     const retained = [project.member, ...(project.readers || [])].filter(Boolean);
 
     for (const member of previous.filter((item) => !retained.some((entry) => entry.id === item.id))) {
-      await db.collection('preferences').deleteOne({
-        _id: 'client-binding:' + member.binding, member: member.id,
-      }, { session });
+      await releaseBinding(db, row, member, session);
     }
 
     if (form.get('action') === 'handover' && (liveConfigured() || process.env.VERCEL_ENV === 'production')) {

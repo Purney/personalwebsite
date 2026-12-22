@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { projectReviewDue } from './live-sales.js';
-import { applyProject, portalDraft, projectVersion, settlement } from './live-project.js';
+import { allowance, applyProject, portalDraft, projectVersion, settlement } from './live-project.js';
 import { depositStatus, projectRoute, paymentDraft } from '../../../apps/crm/app/client-project.js';
 import { businessReport, serviceTrend } from '../../../apps/crm/app/reports/live.js';
 import { day, digest } from './commercial.js';
@@ -70,8 +70,9 @@ it('requires a current grant and isolates active members, drafts and client writ
   expect(view).toThrow();
 });
 
-export function projectCase() {
+export function projectCase(services) {
   const terms = {
+    ...(services ? { services } : {}),
     agreement: 'one', customer: '<Company>', offer: 'detail', hourly: 5000, daily: 35000,
     monthly: 35000, setup: 275000, deposit: 137500, balance: 137500, acceptance: 'Search', response: 'One day',
   };
@@ -131,7 +132,7 @@ it('distinguishes a matched deposit from a checklist, wrong amount, reversal or 
   const entry = { agreement: digest('one'), stage: 'deposit', state: 'Matched', amount: 137500, quoteHash: row.project.hash };
   expect(depositStatus(row, [entry])).not.toContain('Deposit matched');
   Object.assign(row.quote, {
-    id: 'one', signature: { hash: row.quote.approval.hash }, terms: { deposit: 137500 },
+    id: 'one', signature: { hash: row.quote.approval.hash },
   });
   expect(depositStatus(row, [entry])).toContain('Deposit matched');
 
@@ -183,8 +184,8 @@ it('ties changes and client approval to the exact version', () => {
   expect(row.project.finalAccepted.hash).toBe(hash);
 });
 
-function readyCase() {
-  const state = projectCase();
+function readyCase(services) {
+  const state = projectCase(services);
   const { act, row } = state;
 
   for (const index of row.project.inputs.keys()) {
@@ -289,8 +290,8 @@ it('rejects unsigned client project updates and cross-origin requests', async ()
   await expect(post(origin)).rejects.toThrow();
 });
 
-function handoverCase() {
-  const state = readyCase();
+function handoverCase(services) {
+  const state = readyCase(services);
   const { act, row } = state;
   act('release', { build: 'v1', health: 'healthy' });
   act('demo', { build: 'v1', title: 'Review', decision: 'Accepted' });
@@ -379,6 +380,26 @@ it('reviews support tags, blocks overages and respects the month-end notice boun
   act('exit', { evidence: 'Checked' }, row.project.end);
   expect(() => act('revoke', { evidence: 'Checked' }, row.project.end)).toThrow();
   act('revoke', { evidence: 'Checked' }, row.project.end + 60 * day);
+});
+
+it('keeps each contracted service separate and resets its minutes each billing month', () => {
+  const { row, act, now } = handoverCase([
+    { id: 'issue', name: 'Issue-sheet processing', minutes: 90 },
+    { id: 'custom1', name: 'Data checks', minutes: 30 },
+  ]);
+  act('minutes', { ref: 'A', service: 'issue', minutes: 75 });
+  expect(allowance(row.project, now).remaining).toBe(45);
+  expect(allowance(row.project, now, 'custom1').remaining).toBe(30);
+  expect(() => act('minutes', { ref: 'B', service: 'issue', minutes: 16 })).toThrow();
+  act('estimate', { ref: 'B', service: 'issue', minutes: 45 });
+  expect(row.project.extra.price).toBe(2500);
+  act('authorise', { evidence: 'signed' });
+  expect(allowance(row.project, now, 'issue').remaining).toBe(0);
+  expect(allowance(row.project, now + 32 * day, 'issue').remaining).toBe(90);
+
+  const standard = handoverCase([]);
+  expect(allowance(standard.row.project, now).remaining).toBe(0);
+  expect(() => standard.act('minutes', { ref: 'C', service: 'issue', minutes: 1 })).toThrow();
 });
 
 it('requires an agreed clock and reserves excess only after approval in the same cycle', () => {

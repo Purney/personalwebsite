@@ -78,6 +78,7 @@ async function holdLinked(db, email, exclude, reason, session) {
 
   if (exclude) {
     filter._id = { $ne: exclude };
+    filter.parentSource = { $exists: false };
     filter.salesHold = { $ne: 'Opted out' };
     filter.outcome = { $nin: ['client', 'unsuccessful'] };
     filter.status = { $ne: 'cancelled' };

@@ -37,7 +37,7 @@ function opportunity(item, activities, report) {
 
   return `<article class="opportunity">
     <div><b>${contact(item)}</b> ${badge}
-      <span>${service[item.kind]} · ${escape(step.label)}</span>
+      <span>${escape(item.projectName || service[item.kind])} · ${escape(step.label)}</span>
       ${item.start && item.start > new Date() ? '<span>' + ukDate.format(item.start) + '</span>' : ''}</div>
     <a class="open" href="${escape(step.href)}" aria-label="${escape(step.action)} for ${contact(item)}">${escape(step.action)} →</a>
     <details><summary>Contact and activity</summary>
@@ -75,7 +75,8 @@ function retentionPanel(groups) {
       const upcoming = item.status === 'confirmed' && item.start > new Date();
       const button = (action, text) => `<button name="retention" value="${token}:${action}">${text}</button>`;
 
-      const title = service[item.kind] + ' · ' + (item.status === 'enquiry' ? 'Enquiry' : 'Call');
+      const title = item.projectName ? escape(item.projectName) + ' · Project' :
+        service[item.kind] + ' · ' + (item.status === 'enquiry' ? 'Enquiry' : 'Call');
 
       return `<form method="post" action="/crm" aria-label="${escape(person.name)} · ${title}">
         <p>${title} · ${escape(outcome)} · Last activity ${item.activity ? ukDate.format(item.activity) : 'unknown'}</p>

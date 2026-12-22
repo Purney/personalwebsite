@@ -6,6 +6,7 @@ import { offers } from '../../../packages/crm/server/research.js';
 import { escape, impact, money, pricing, time } from './guidance.js';
 import { ownerPage } from './dashboard.js';
 import { discoveryPanel } from './recordings.js';
+import { newProjectForm } from './quote.js';
 import { salesAction, salesView } from '../../../packages/crm/server/live-sales.js';
 
 const styles = `
@@ -134,9 +135,9 @@ function render(row, person, path, report) {
   const evidence = guest.evidence.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('');
   const conflict = differences.map((key) => ownerLabels[key] || 'Primary need').join(', ');
 
-  return ownerPage(`<strong>Call brief</strong><h1>${escape(person.name)}</h1>
+  return ownerPage(`<strong>${row.parentSource ? 'Project brief' : 'Call brief'}</strong><h1>${escape(person.name)}</h1>
     <p>${escape(person.suppliedCompany || 'Company not supplied')} · ${escape(person.email)}<br>
-    ${offers[row.kind]} · ${row.start ? time(row.start) + ' UK' : 'Contact enquiry'}</p>
+    ${offers[row.kind]} · ${row.projectName ? escape(row.projectName) : row.start ? time(row.start) + ' UK' : 'Contact enquiry'}</p>
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
     ${actionBar(row, report)}
@@ -146,7 +147,8 @@ function render(row, person, path, report) {
       ${row._id.startsWith('booking:') ? `<a href="/crm?quote=${escape(row._id)}">Quote and billing</a>` : ''}
     </nav>
     <div class="grid brief"><div>
-    ${discoveryPanel(row)}
+    ${newProjectForm(row)}
+    ${row.parentSource ? '' : discoveryPanel(row)}
     ${row.quote?.approval && row.outcome === 'client' ? `<section><h2>Client project</h2>
       <a href="/crm?project=${escape(row._id)}">Open project →</a></section>` : ''}
     ${row._id.startsWith('booking:') ? `<section><h2>Implementation quote</h2>

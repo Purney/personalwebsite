@@ -13,7 +13,7 @@ export function access(deal, now) {
   return 'active';
 }
 
-export function cycle(deal, now) {
+export function cycle(deal, now, limit = 120) {
   const start = deal.subscription.started;
   check(now >= start);
   const date = new Date(now);
@@ -26,7 +26,7 @@ export function cycle(deal, now) {
 
   const from = nextMonth(start, months);
   const used = (deal.usage ?? []).filter((entry) => entry.from === from).reduce((sum, entry) => sum + entry.included, 0);
-  return { from, remaining: 120 - used };
+  return { from, remaining: limit - used };
 }
 
 export function reserve(deal, now, minutes, ref, approval = null) {

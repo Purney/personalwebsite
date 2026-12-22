@@ -85,9 +85,10 @@ function projectFocus(view, respond) {
 }
 
 export function clientPanel(view) {
+  const project = view.projectKey ? `<input type="hidden" name="project" value="${escape(view.projectKey)}">` : '';
   const hasUpdates = ['inputs', 'tickets', 'documents', 'milestones', 'meetings'].some((key) => view[key]?.length);
   const overview = (hasUpdates ? portalOverview(view, true) : '') + (view.downloads || []).map(({ ref, label }) =>
-    `<form method="post" action="/portal/auth/start">
+    `<form method="post" action="/portal/auth/start">${project}
       <button name="download" value="${escape(ref)}">Download PDF · ${escape(label)}</button></form>`).join('');
 
   if (view.reader) {
@@ -99,7 +100,7 @@ export function clientPanel(view) {
   }
 
   function form(action, label, index, choices) {
-    return `<form action="/portal/auth/start" method="post">
+    return `<form action="/portal/auth/start" method="post">${project}
       <input type="hidden" name="version" value="${view.version}">
       <input type="hidden" name="action" value="${action}">
       ${index === undefined ? '' : '<input type="hidden" name="index" value="' + escape(index) + '">'}

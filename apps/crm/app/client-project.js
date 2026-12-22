@@ -4,7 +4,8 @@ import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-
 import { digest } from '../../../packages/crm/server/commercial.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import { boundedText, matchRecording, excerpts } from '../../../packages/crm/server/recording-review.js';
-import { clientMode, issueCode } from '../../../packages/crm/server/client-area.js';
+import { clientMode, grantExisting, issueCode } from '../../../packages/crm/server/client-area.js';
+import { newProjectForm } from './quote.js';
 import { sendInvitation } from '../../../packages/crm/server/client-mail.js';
 import { management } from './client-management.js';
 import { publishPdf } from '../../../packages/crm/server/client-documents.js';
@@ -99,9 +100,10 @@ export function depositStatus(row, rows) {
 
   const deposits = rows.filter((entry) => entry.stage === 'deposit' && entry.agreement === digest(quote.id));
   const deposit = deposits[0];
+  const signed = quote.versions?.find((version) => version.hash === quote.signature.hash)?.terms || quote.terms;
 
   if (deposits.length !== 1 || deposit.state !== 'Matched' || deposit.quoteHash !== quote.signature.hash ||
-      !Number.isSafeInteger(deposit.amount) || deposit.amount !== quote.terms?.deposit) {
+      !Number.isSafeInteger(deposit.amount) || deposit.amount !== signed?.deposit) {
     return 'Deposit unconfirmed. Review the payment evidence before sharing access.';
   }
 
@@ -299,22 +301,24 @@ async function handover(row, form, db) {
   return `<section id="handover"><h2>Handover</h2>${body}</section>`;
 }
 
-function issueUpdates(p, form, now) {
-  const { from } = allowance(p, now);
-  const fields = input('ref', 'Unique update reference') + input('minutes', 'Total minutes', 'number');
+function serviceUpdates(p, form, { from, services }) {
+  const picker = p.terms.services ? '<label>Service<select name="service">' + services.map((item) =>
+    `<option value="${item.id}">${escape(item.name)} · ${item.remaining} min left</option>`).join('') + '</select></label>' : '';
+  const fields = picker + input('ref', 'Unique update reference') + input('minutes', 'Total minutes', 'number');
   const extra = p.extra;
+  const serviceName = (entry) => escape(services.find((item) => item.id === (entry.service ?? 'issue')).name);
   const history = (p.usage || []).map((item, index) => {
     const states = item.status === 'failed' ? ['reverted'] : ['applied', 'failed'];
     const record = ['applied', 'reverted'].includes(item.status) ? '' :
       form('update-status', 'Save update outcome', '<input type="hidden" name="index" value="' + index + '">' +
         select('status', 'Outcome', states) + input('reference', 'Version or rollback evidence'));
 
-    return `<li>v${index + 1} · ${escape(item.ref)} · ${item.minutes ?? item.included} min · ${item.status || 'Reserved'}
+    return `<li>v${index + 1} · ${serviceName(item)} · ${escape(item.ref)} · ${item.minutes ?? item.included} min · ${item.status || 'Reserved'}
       ${(item.history || []).map((entry) => escape(entry.reference)).join(' · ')}${record}</li>`;
   });
 
-  return `<h3 id="issue-time">Issue sheet processing</h3><p>Unused minutes expire. Quote any extra time before starting.</p>
-    ${extra ? `<p>Quote ${escape(extra.ref)} · ${extra.minutes - extra.included} extra minutes · £${(extra.price / 100).toFixed(2)}.
+  return `<h3 id="issue-time">Monthly allowances</h3><p>Unused minutes expire. Quote any extra time before starting.</p>
+    ${extra ? `<p>Quote ${escape(extra.ref)} · ${serviceName(extra)} · ${extra.minutes - extra.included} extra minutes · £${(extra.price / 100).toFixed(2)}.
       No work reserved or billed.</p>
       ${from === extra.from ? form('authorise', 'Reserve approved work', input('evidence', 'External approval reference')) : 'Cycle changed. Discard and recalculate.'}
       ${form('discard', 'Discard estimate')}` : form('minutes', 'Reserve included time', fields) +
@@ -323,7 +327,7 @@ function issueUpdates(p, form, now) {
 }
 
 function serviceSummary(p, now) {
-  const { from, remaining } = allowance(p, now);
+  const { from, remaining, minutes } = allowance(p, now);
   const updates = (p.usage || []).filter((item) => item.from === from);
   const tickets = (p.tickets || []).filter((item) => item.at >= from && item.status !== 'draft');
   const extra = updates.reduce((total, item) => total + (item.price || 0), 0);
@@ -331,7 +335,7 @@ function serviceSummary(p, now) {
   return `<details><summary>Current service report · review before sharing</summary>
     <p>Since ${time(from)} UK · ${tickets.length} reviewed requests opened, ${tickets.filter((item) => item.status === 'closed').length} of these resolved.</p>
     <p>${updates.filter((item) => item.status === 'applied').length} updates applied.
-      ${120 - remaining} included minutes reserved or used · ${remaining} minutes remaining.
+      ${minutes - remaining} included minutes reserved or used · ${remaining} minutes remaining.
       Approved additional work · £${(extra / 100).toFixed(2)}. Check billing separately.</p></details>`;
 }
 
@@ -362,7 +366,8 @@ function support(p, form) {
   const queue = (p.tickets || []).map((t, i) => ({ t, i, rank: priority(t, now) }))
     .sort((a, b) => a.rank - b.rank || (a.t.due || Infinity) - (b.t.due || Infinity));
   const pending = queue.filter(({ t }) => t.status !== 'closed');
-  const remaining = active && now >= p.handover.at ? allowance(p, now).remaining : null;
+  const plan = active && now >= p.handover.at ? allowance(p, now) : null;
+  const issue = plan?.services.find((item) => item.id === 'issue');
 
   function ticketCard({ t, i, rank }) {
     const key = `<input type="hidden" name="index" value="${i}">`;
@@ -370,7 +375,8 @@ function support(p, form) {
       'New work': 'I’ll check the scope and send a separate estimate for approval before starting.',
       Defect: 'Please share the steps to reproduce the issue and what you expected. Leave out confidential data.',
       Hosting: 'I’ll check service availability and update you with my findings.',
-      'Issue sheet': 'Please place the latest issue sheet in your restricted folder. I’ll check your remaining allowance before processing.',
+      'Issue sheet': issue?.remaining ? 'Please place the latest issue sheet in your restricted folder. I’ll check your remaining allowance before processing.' :
+        'I’ll send a separate quote for your approval before processing the issue sheet.',
       Question: 'Could you confirm the outcome you’re trying to achieve so I can suggest the next step?',
     };
     const portal = active && p.member && t.client === p.member.id && t.status === 'open';
@@ -391,7 +397,8 @@ function support(p, form) {
         <details><summary>Resolve ticket</summary>${form('resolve', 'Close ticket', key +
           input('notes', 'Resolution or separate quote reference'))}</details>` : '';
     const coverage = t.tag === 'New work' ? 'Separate quote required' : t.tag === 'Issue sheet' ?
-      'Uses issue sheet allowance' : t.tag === 'Defect' ? 'Included within agreed scope' : 'Service support';
+      (issue?.remaining ? 'Uses issue sheet allowance' : 'Separate quote required') :
+      t.tag === 'Defect' ? 'Included within agreed scope' : 'Service support';
     const label = ['Escalated', 'Overdue', 'New client reply', 'Review draft', 'Awaiting reply', 'Replied', 'Closed'][rank];
     const history = [...(t.conversation || []), ...(t.replies || []).filter((entry) => entry.reference !== 'Portal')]
       .sort((a, b) => a.at - b.at);
@@ -413,7 +420,7 @@ function support(p, form) {
     ${p.end ? '' : '<details><summary>Set response clock</summary>Use only for continuous hours agreed with this client. Use manual dates for working hours.' +
       form('response-hours', 'Save for future tickets', input('hours', 'Elapsed hours (0 restores manual dates)', 'number')) + '</details>'}
     ${now >= p.handover.at ? serviceSummary(p, now) : ''}
-    ${remaining !== null ? issueUpdates(p, form, now) : ''}` : '';
+    ${plan?.minutes ? serviceUpdates(p, form, plan) : ''}` : '';
   const exit = !p.end ? form('notice', 'Record notice today',
     '<label><input type="checkbox" required name="confirmed" value="yes"> One calendar month’s notice received today</label>')
     : `<p>Service ends ${time(p.end)} UK. Revoke document access by ${time(p.revokeDue)} UK.</p>
@@ -421,12 +428,12 @@ function support(p, form) {
       ${p.exit && !p.revocation && now >= p.revokeDue ? form('revoke', 'Record revocation', input('evidence', 'Access removal reference')) : ''}`;
 
   return `<section id="support"><h2>Support · ${pending.length} active</h2><div class="support-grid"><div>
-    ${remaining !== null ? `<p>Issue sheets · <b>${remaining} of 120 minutes left</b>
-      <meter min="0" max="120" value="${remaining}" aria-label="Remaining minutes"></meter></p>` : ''}
+    ${plan?.services.map((item) => `<p>${escape(item.name)} · <b>${item.remaining} of ${item.minutes} minutes left</b>
+      <meter min="0" max="${item.minutes}" value="${item.remaining}" aria-label="${escape(item.name)} minutes left"></meter></p>`).join('') ?? ''}
     ${active ? '<div class="service-links"><details><summary>New ticket</summary>' +
       form('ticket', 'Draft ticket', input('ref', 'Ticket or message reference') + input('title', 'Short summary') +
         (p.responseHours ? '<p>Due ' + p.responseHours + ' hours after entry.</p>' : input('due', 'Respond by (UTC)', 'datetime-local'))) + '</details>' +
-      (remaining !== null ? '<a href="#issue-time">Manage allowance</a>' : '') + '</div>' : ''}
+      (plan?.minutes ? '<a href="#issue-time">Manage allowance</a>' : '') + '</div>' : ''}
     <ol class="queue">${pending.map(ticketCard).join('')}</ol>
     ${closed.length ? '<details><summary>Resolved · ' + closed.length + '</summary><ol class="queue">' +
       closed.map(ticketCard).join('') + '</ol></details>' : ''}
@@ -496,7 +503,11 @@ export async function projectRoute(request, id, db, actor) {
           <code>${invitation.code}</code><p><a href="/crm?project=${id}">Return to project</a></p>`);
       }
 
-      await saveProject(db, actor, id, fields);
+      if (fields.get('action') === 'grant-existing') {
+        await grantExisting(db, actor, id, fields);
+      } else {
+        await saveProject(db, actor, id, fields);
+      }
       const action = fields.get('action');
       const target = action.startsWith('portal-') ? '#preview' :
         ['open', 'reply', 'ticket', 'client-reply', 'resolve', 'escalate', 'deescalate', 'reject-mail', 'response-hours'].includes(action)
@@ -521,8 +532,9 @@ export async function projectRoute(request, id, db, actor) {
 
   const report = await paymentEvidence(db, [row]);
 
-  return ownerPage(`<div class="project"><a href="/crm?brief=${id}">← Call brief</a>
-    <h1>${escape(terms.customer)}</h1><strong>Private project · Quote v${terms.version}</strong>
+  return ownerPage(`<div class="project"><a href="/crm?brief=${id}">← ${row.parentSource ? 'Project' : 'Call'} brief</a>
+    <h1>${escape(terms.customer)}</h1><strong>${escape(terms.projectName || 'Private project')} · Quote v${terms.version}</strong>
+    ${newProjectForm(row)}
     ${actionBar(row, report)}
     <nav class="jump" aria-label="Project workflow"><a href="/crm?quote=${id}">Signed fees and billing</a>
       ${p ? '<a href="#contacts">Manage contacts</a><a href="#onboarding">Client inputs</a><a href="#preview">Portal preview</a>' : ''}
