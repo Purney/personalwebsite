@@ -38,7 +38,10 @@ try {
     await auth.prepare();
     const services = { auth, preview: true, accounts };
 
-    const context = await browser.newContext({ viewport: { width, height: 840 }, serviceWorkers: 'block' });
+    const context = await browser.newContext({
+      viewport: { width, height: 840 }, serviceWorkers: 'block',
+      ...(fallback ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' } : {}),
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror', (error) => { console.error(error.message); });
@@ -100,9 +103,18 @@ try {
     let app;
 
     if (fallback) {
+      await page.getByText(/Save your passkey in Apple Passwords/).waitFor();
+      await page.evaluate(() => {
+        navigator.credentials.create = async () => {
+          throw new DOMException('Cancelled', 'NotAllowedError');
+        };
+      });
+      await click('Create a passkey');
+      await page.getByText(/Try again with Apple Passwords/).waitFor();
+      assert.equal(await accounts.invited(grant, email), true);
       await page.getByText('Prefer an authenticator app?').click();
       await click('Set up password and authenticator');
-      await page.getByText('Show setup key').click();
+      await page.locator('#otp summary').filter({ hasText: 'Show setup key' }).click();
       app = new TOTP({ secret: await page.locator('#secret').textContent() });
       await page.locator('#otp input[name=password]').fill(password);
       await page.locator('#otp input[name=code]').fill(app.generate({ timestamp: time }));

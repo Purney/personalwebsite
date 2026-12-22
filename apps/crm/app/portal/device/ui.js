@@ -28,6 +28,14 @@ if (location.hash === '#activate' && returning) {
 }
 
 const statusLine = document.querySelector('#status');
+const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+if (appleMobile && returning) {
+  document.getElementById('passkey-guide').textContent =
+    'Save your passkey in Apple Passwords and confirm with Face ID, Touch ID or your device passcode. For Microsoft Authenticator, use the password option below.';
+}
+
 const reveal = (id) => {
   for (const item of document.querySelectorAll('[data-step]')) {
     item.hidden = item.id !== id;
@@ -73,9 +81,27 @@ async function run(input) {
 
   if (result.options) {
     const login = input.action === 'authenticate';
-    const credential = login
-      ? await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(result.options) })
-      : await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(result.options) });
+    let credential;
+    try {
+      credential = login
+        ? await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(result.options) })
+        : await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(result.options) });
+    } catch {
+      if (login) {
+        statusLine.textContent = 'Passkey sign-in didn’t finish. Choose the password manager where you saved your passkey.';
+      } else if (input.action === 'verify-change') {
+        statusLine.textContent = 'No passkey was added. Request a new code and choose a compatible password manager.';
+      } else if (direct && invitationLink) {
+        statusLine.textContent = appleMobile
+          ? 'Passkey setup didn’t finish. Try again with Apple Passwords, or use Microsoft Authenticator for six-digit codes below.'
+          : 'Passkey setup didn’t finish. Try another password manager or use the authenticator app option below.';
+      } else {
+        statusLine.textContent = 'Passkey setup didn’t finish. Reopen your invitation to restart verification and choose a different sign-in method.';
+      }
+
+      statusLine.focus();
+      return;
+    }
 
     result = await call({ action: login ? 'assert' : 'attest', response: credential.toJSON() });
   }
@@ -182,11 +208,12 @@ function entry() {
     <p>Enter the code within five minutes. Keep this tab open while you check your email.</p>
     ${task('verify', 'Continue', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>')}</section>
     <section id="choose" tabindex="-1" data-step hidden><h2>Set up your<br><em>account.</em></h2>
-    <p>Create a passkey using your face, fingerprint or device PIN. You’ll use it to sign in next time.</p>
+    <p id="passkey-guide">Create a passkey using your face, fingerprint or device PIN. You’ll use it to sign in next time.</p>
     ${task('register', 'Create a passkey')}<details><summary>Prefer an authenticator app?</summary>
+    <p>Use a password and a six-digit code from Microsoft Authenticator or another authenticator app.</p>
     ${task('otp', 'Set up password and authenticator')}</details></section>
     <section id="otp" tabindex="-1" data-step hidden><h2>Connect your authenticator</h2>
-    <p>Scan this private QR code in your app or enter the setup key. Complete this step within five minutes.</p>
+    <p>Scan the QR code with your authenticator app. On the same phone, choose <strong>Show setup key</strong> and enter it manually in the app. Finish within five minutes.</p>
     <img id="qr" alt="Authenticator setup QR code" style="max-width:100%">
     <details><summary>Show setup key</summary><code id="secret"></code></details>
     ${task('confirm', 'Save sign-in details', '<label>New password (15–256 characters)<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>' + code)}</section>
