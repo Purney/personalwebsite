@@ -1,11 +1,11 @@
-export async function workspace(db) {
-  const [opportunities, unread, preferences, pending, failed] = await Promise.all([
-    db.collection('opportunities').aggregate([
+export function opportunitiesFor(db, directory = false) {
+  return db.collection('opportunities').aggregate([
       { $sort: { updatedAt: -1 } },
-      { $limit: 50 },
+      ...(directory ? [] : [{ $limit: 50 }]),
       { $lookup: { from: 'contacts', localField: 'contactId', foreignField: '_id', as: 'contact' } },
       { $project: {
         contactId: 1, projectName: 1, outcome: 1, salesHold: 1, 'sales.stage': 1, 'sales.attendance': 1, 'sales.optedOut': 1,
+        manual: 1, parentSource: 1, updatedAt: 1, createdAt: 1, 'project.terms.customer': 1,
         'quote.id': 1, 'quote.contact': 1, 'quote.hold': 1, 'quote.approval.hash': 1, 'quote.signature.hash': 1,
         'quote.versions': { $slice: [{ $ifNull: ['$quote.versions', []] }, -1] },
         'project.hash': 1, 'project.ready': 1, 'project.end': 1, 'project.revocation': 1, 'project.member.id': 1,
@@ -16,7 +16,12 @@ export async function workspace(db) {
         name: { $first: '$contact.name' }, company: { $first: '$contact.suppliedCompany' },
         email: { $first: '$contact.email' }, status: 1, prepared: 1, review: 1, kind: 1, start: 1, briefReminder: 1,
       } },
-    ]).toArray(),
+    ]).toArray();
+}
+
+export async function workspace(db) {
+  const [opportunities, unread, preferences, pending, failed] = await Promise.all([
+    opportunitiesFor(db),
     db.collection('inbox').find({ read: false }).sort({ createdAt: -1 }).limit(50).toArray(),
     db.collection('preferences').findOne({ _id: 'owner' }),
     db.collection('inbox').countDocuments({ mail: 'pending' }),

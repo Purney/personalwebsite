@@ -277,7 +277,7 @@ export async function quoteRoute(request, id, db, actor) {
   const headers = { 'Cache-Control': 'private, no-store' };
   const missing = () => new Response(null, { status: 404, headers });
 
-  if (!actor || !validSource(id) || !id.startsWith('booking:')) {
+  if (!actor || !validSource(id) || (!id.startsWith('booking:') && request.method !== 'POST')) {
     return missing();
   }
 
@@ -292,6 +292,10 @@ export async function quoteRoute(request, id, db, actor) {
       if (form.get('action') === 'new-project') {
         const project = await addProject(db, actor, id, form);
         return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?quote=' + project } });
+      }
+
+      if (!id.startsWith('booking:')) {
+        return missing();
       }
 
       if (form.get('action') === 'billing' && form.getAll('action').length === 1) {
@@ -323,6 +327,7 @@ export async function quoteRoute(request, id, db, actor) {
 
   const family = row.parentSource || id;
   const siblings = canAddProject(row) ? await db.collection('opportunities').find({
+    manual: { $ne: 'client' },
     contactId: row.contactId, _id: { $ne: id }, $or: [{ _id: family }, { parentSource: family }],
   }, { projection: { projectName: 1, kind: 1, 'quote.signature.hash': 1 } }).sort({ createdAt: -1 }).toArray() : [];
 

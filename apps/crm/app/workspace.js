@@ -119,7 +119,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return screen('crm', post ? 403 : 200, message, 'start');
     }
 
-    if (['brief', 'recordings', 'quote', 'project', 'report'].some((name) => url.searchParams.has(name))) {
+    if (['brief', 'recordings', 'quote', 'project', 'report', 'clients'].some((name) => url.searchParams.has(name))) {
       const query = new URLSearchParams(url.searchParams);
 
       if (query.getAll('host').length === 1 && query.get('host') === 'www.william-purnell.com') {
@@ -128,6 +128,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
       if (rehearsal || query.size !== 1) {
         return new Response(null, { status: 404, headers: privateHeaders });
+      }
+
+      if (query.has('clients')) {
+        const { clientDirectory } = await import('./directory.js');
+        return clientDirectory(request, query.get('clients'), connect(), actor);
       }
 
       if (query.has('report')) {

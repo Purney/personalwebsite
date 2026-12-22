@@ -66,6 +66,96 @@ function receive(data, timestamp, key = secret) {
   return receiveEvent(request, () => db, secret);
 }
 
+it('creates an existing client and two independent project drafts without a booking or portal grant', async () => {
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const fields = { request: 'a'.repeat(32), name: 'Jamie', company: 'Studio', email: 'jamie@example.invalid',
+    kind: 'general', note: '<script>private</script>' };
+  const send = (path, values, from = origin) => handle(new Request(origin + '/crm?' + path, values ? {
+    method: 'POST', headers: { origin: from }, body: new URLSearchParams(values),
+  } : {}));
+  expect((await send('clients=client', fields, 'https://other.invalid')).status).toBe(403);
+  const result = await send('clients=client', fields);
+  expect(result.status).toBe(303);
+  const target = result.headers.get('location').split('?')[1];
+  const profile = await (await send(target)).text();
+  expect(profile).toContain('New project for this client');
+  expect(profile).toContain('&lt;script&gt;private');
+  expect(profile).not.toContain('Grant project access');
+  const records = db.collection('opportunities');
+  const parent = await records.findOne({ manual: 'client' });
+  expect(parent.project).toBeUndefined();
+  expect(parent.quote).toBeUndefined();
+
+  for (const [name, kind] of [['Drawing library', 'detail'], ['Site colouring', 'general']]) {
+    const project = await send('quote=' + parent._id, {
+      revision: quoteContext(parent).revision, action: 'new-project', name, kind,
+    });
+    expect(project.status).toBe(303);
+    const html = await (await send(project.headers.get('location').split('?')[1])).text();
+    expect(html).toContain('Save private draft');
+    expect(html).not.toContain('Create Stripe draft');
+  }
+
+  const html = await (await send('clients=all', { search: 'colouring', stage: 'Qualified' })).text();
+  expect(html).toContain('Site colouring');
+  expect(html).not.toContain('Drawing library');
+  expect(await records.countDocuments({ contactId: parent.contactId })).toBe(3);
+  expect(await db.collection('contacts').countDocuments()).toBe(1);
+  expect(await db.collection('inbox').countDocuments()).toBe(0);
+  expect(await (await send('')).text()).toContain('Site colouring');
+});
+
+it('records previous calls in UK time and protects repeated, ambiguous and opted-out entries', async () => {
+  const { addManual, pastCall } = await import('./manual-intake.js');
+  const data = { request: 'b'.repeat(32), kind: 'detail', name: 'Sam', email: 'sam@example.invalid',
+    company: 'Fiction', start: '2025-06-02T12:00', attended: 'yes' };
+  const insert = (mode, change = {}) => addManual(db, 'owner', mode, new URLSearchParams({ ...data, ...change }));
+
+  expect(pastCall('2025-03-30T01:30')).toBeNull();
+  expect(pastCall('2025-10-26T01:30')).toBeNull();
+  const id = await insert('prospect');
+  expect(await insert('prospect')).toBe(id);
+  expect(await insert('history', { request: 'c'.repeat(32) })).toBe(id);
+  await expect(insert('history', { name: 'Another' })).rejects.toThrow();
+  await expect(insert('history', { attended: 'no' })).rejects.toThrow();
+  await expect(insert('history', { start: '2099-01-01T10:00' })).rejects.toThrow();
+  const records = db.collection('opportunities');
+  const logged = await records.findOne({ manual: 'history' });
+  expect(logged.sales.attendance).toBe('attended');
+  expect(logged.start.toISOString()).toBe('2025-06-02T11:00:00.000Z');
+  expect(logged.briefReminder).toBeUndefined();
+  expect(await records.countDocuments()).toBe(2);
+  await db.collection('match_locks').updateMany({}, { $set: { optedOut: true } });
+  await expect(insert('client')).rejects.toThrow();
+});
+
+it('requires owner approval and signs the exact booking once without exposing scheduling credentials', async () => {
+  const { schedule } = await import('./manual-intake.js');
+  const { isOwnerBooking } = await import('../../../lib/scheduling/owner-request.js');
+  const start = Date.now() + 86400000;
+  const fields = new URLSearchParams({ start, request: 'd'.repeat(32), name: 'Sam', kind: 'general',
+    email: 'sam@example.invalid', company: 'Fiction', topic: 'Meeting' });
+  const transport = vi.fn(async (url, options) => {
+    expect(url).toBe(origin + '/api/booking');
+    const headers = new Headers(options.headers);
+    const body = JSON.parse(options.body);
+    expect(isOwnerBooking(headers, body)).toBe(true);
+    expect(isOwnerBooking(headers, { ...body, email: 'other@example.invalid' })).toBe(false);
+    expect(isOwnerBooking(new Headers(), body)).toBe(false);
+    expect(isOwnerBooking(headers, body, { ...process.env, VERCEL_ENV: 'preview' })).toBe(false);
+    headers.set('x-owner-time', String(Date.now() - 120000));
+    expect(isOwnerBooking(headers, body)).toBe(false);
+    return Response.json({ status: 'confirmed', start });
+  });
+
+  await expect(schedule(db, 'owner', fields, transport)).rejects.toThrow();
+  fields.set('confirm', 'yes');
+  expect(await schedule(db, 'owner', fields, transport)).toBe('confirmed');
+  await expect(schedule(db, 'owner', fields, transport)).rejects.toThrow();
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(await db.collection('opportunities').countDocuments()).toBe(0);
+});
+
 it('removes expired client access once without certifying external cancellation or deleting files', async () => {
   const { expireClientAccess } = await import('./client-area.js');
   const env = { VERCEL_ENV: 'production', PORTAL_LIVE: 'enabled', PORTAL_TEST_SIGNIN: 'disabled' };

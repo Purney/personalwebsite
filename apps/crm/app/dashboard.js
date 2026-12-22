@@ -29,6 +29,14 @@ function contact(item) {
   return [item.name, item.company].filter(Boolean).map(escape).join(' · ');
 }
 
+export function quickActions() {
+  return `<nav aria-label="Add a record">
+    <a href="/crm?clients=prospect">Add prospect</a>
+    <a href="/crm?clients=schedule">Schedule call</a>
+    <a href="/crm?clients=history">Log previous call</a>
+    <a href="/crm?clients=client">Add existing client</a></nav>`;
+}
+
 function opportunity(item, activities, report) {
   const step = nextStep(item, report);
   const history = activities.filter((event) => event.source === item._id);
@@ -37,11 +45,12 @@ function opportunity(item, activities, report) {
 
   return `<article class="opportunity">
     <div><b>${contact(item)}</b> ${badge}
-      <span>${escape(item.projectName || service[item.kind])} · ${escape(step.label)}</span>
+      <span>${item.manual === 'client' ? '' : escape(item.projectName || service[item.kind]) + ' · '}${escape(step.label)}</span>
       ${item.start && item.start > new Date() ? '<span>' + ukDate.format(item.start) + '</span>' : ''}</div>
     <a class="open" href="${escape(step.href)}" aria-label="${escape(step.action)} for ${contact(item)}">${escape(step.action)} →</a>
     <details><summary>Contact and activity</summary>
-    <div class="history"><a href="/crm?brief=${escape(item._id)}">Open call brief</a><p>${escape(item.email)}</p>
+    <div class="history"><a href="/crm?clients=${escape(item.contactId)}">View contact and projects</a>
+    ${item.manual === 'client' ? '' : '<a href="/crm?brief=' + escape(item._id) + '">Open brief</a>'}<p>${escape(item.email)}</p>
     ${item.briefReminder?.state === 'review' ? '<p>Check reminder delivery before retrying.</p>' : ''}
     <p>${item.prepared ? 'Preparation received. See the private briefing email.' : ''}</p>
     <h3>Activity received</h3>${timeline ? '<ol>' + timeline + '</ol>' : '<p>No recent updates.</p>'}</div>
@@ -135,6 +144,7 @@ export function dashboard(data) {
 
   return ownerPage(`<div class="desk"><h1>Owner workspace</h1>
 <p>UK time · Up to 50 recent items per list</p>
+${data.rehearsal ? '' : quickActions()}
 <nav class="summary-links" aria-label="Workspace shortcuts">
 ${data.retention ? `<a href="#reviews"><b>${due}</b>Sales reviews due</a>` : ''}
 <a href="#opportunities"><b>${data.opportunities.length}</b>Recent opportunities</a>
@@ -251,7 +261,7 @@ main .project form+form{border-top:1px solid var(--line);padding-top:.75rem}
 ${navigation ? `<nav aria-label="Owner navigation">
 <a href="/crm"${title === 'Workspace' ? ' aria-current="page"' : ''}>Workspace</a>
 <a href="/crm?report=overview"${title === 'Business overview' ? ' aria-current="page"' : ''}>Business overview</a>
-<a href="/crm?report=overview#projects">Client projects</a>
+<a href="/crm?clients=all"${title === 'Client projects' ? ' aria-current="page"' : ''}>Client projects</a>
 <a href="/crm?report=overview#payments">Payments</a>
 <a href="/crm?security=manage">Owner passkey</a></nav>` : ''}
 <form method="post" action="/crm/auth/logout"><button>Sign out</button></form></header>

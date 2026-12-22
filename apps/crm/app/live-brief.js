@@ -138,6 +138,8 @@ function render(row, person, path, report) {
   return ownerPage(`<strong>${row.parentSource ? 'Project brief' : 'Call brief'}</strong><h1>${escape(person.name)}</h1>
     <p>${escape(person.suppliedCompany || 'Company not supplied')} · ${escape(person.email)}<br>
     ${offers[row.kind]} · ${row.projectName ? escape(row.projectName) : row.start ? time(row.start) + ' UK' : 'Contact enquiry'}</p>
+    <a href="/crm?clients=${escape(row.contactId)}">Contact and projects</a>
+    ${row.note ? '<p class="reminder">Private notes · ' + escape(row.note) + '</p>' : ''}
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
     ${actionBar(row, report)}

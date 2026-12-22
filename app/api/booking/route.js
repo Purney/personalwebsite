@@ -9,6 +9,7 @@ import { checkActive, database, lookup, reserve, reserved, throttle } from '@/li
 import { availableTimes } from '@/lib/scheduling/times';
 import { processCall } from '@/lib/scheduling/worker';
 import { sendPreparation } from '@/lib/scheduling/preparation';
+import { isOwnerBooking } from '@/lib/scheduling/owner-request';
 
 export const maxDuration = 60;
 
@@ -103,7 +104,10 @@ async function execute(request) {
     guest = readGuest(body);
     requireBooking(!body.website && Number.isSafeInteger(body.start));
     await throttle(db, 'create:' + ip, 10);
-    await verifyHuman(body.captcha);
+    if (!isOwnerBooking(request.headers, body)) {
+      await verifyHuman(body.captcha);
+    }
+
     await throttle(db, 'guest:' + guest.email, 5);
     id = digest('request:' + body.requestId).slice(0, 32);
   } else {

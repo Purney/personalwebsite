@@ -59,7 +59,7 @@ export async function createRecordIndexes(db) {
   );
 }
 
-async function matchContact(db, event, session) {
+export async function matchContact(db, event, session) {
   const match = event.company.toLowerCase().replace(/\s+/g, ' ');
   const contacts = db.collection('contacts');
   const companies = db.collection('companies');

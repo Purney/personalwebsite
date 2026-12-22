@@ -104,7 +104,7 @@ export async function businessReport(db, now = Date.now(), selected) {
   let costs = 0;
   let minutes = 0;
   let enquiries = 0;
-  const records = db.collection('opportunities').find({}, { projection: {
+  const records = db.collection('opportunities').find({ manual: { $ne: 'client' } }, { projection: {
     createdAt: 1, kind: 1, status: 1, 'sales.history.label': 1, 'project.terms.customer': 1,
     'project.deployment.observed': 1, parentSource: 1, projectName: 1,
     'project.terms.services': 1, 'project.usage.service': 1,

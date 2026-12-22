@@ -5,9 +5,9 @@ import { priceGuide, pricingVersion } from './offers.js';
 import { initialiseSales } from './tasks.js';
 
 export function canAddProject(row) {
-  return Boolean(row?.status === 'confirmed' && row.contactId && !row.review && !row.salesHold &&
+  return Boolean((row?.status === 'confirmed' || row?.manual === 'client') && row.contactId && !row.review && !row.salesHold &&
     !row.sales?.optedOut && row.outcome !== 'unsuccessful' &&
-    (row.sales?.attendance === 'attended' || row.quote?.signature || row.parentSource));
+    (row.manual === 'client' || row.sales?.attendance === 'attended' || row.quote?.signature || row.parentSource));
 }
 
 export async function addProject(db, actor, source, form) {

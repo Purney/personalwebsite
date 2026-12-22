@@ -32,6 +32,10 @@ export function nextStep(row, report, now = Date.now()) {
   const stage = row.sales?.stage;
   const step = (label, action, href) => ({ label, action, href });
 
+  if (row.manual === 'client') {
+    return step('Existing client', 'View client', '/crm?clients=' + row.contactId);
+  }
+
   if (row.review || row.salesHold || row.sales?.optedOut) {
     return step('Review required', 'Check contact status', sales);
   }
