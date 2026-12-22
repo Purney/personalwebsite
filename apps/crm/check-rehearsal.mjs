@@ -50,13 +50,7 @@ if (process.env.VERCEL_ENV === 'production' && process.env.PORTAL_PREVIEW) {
     const table = db.collection('welcome_preview');
     const filter = { _id: config.grant };
 
-    if (!await table.findOne(filter)) {
-      // Only the retired, isolated two-user pilot. Never touch device_live or owner sessions.
-      await db.collection('device_pilot').deleteMany({});
-      await db.collection('sessions').deleteMany({ app: 'portal-pilot' });
-      await db.collection('login_attempts').deleteMany({ app: 'portal-pilot' });
-      await table.updateOne(filter, { $setOnInsert: { expires: Date.now() + 86400000 } }, { upsert: true });
-    }
+    await table.updateOne(filter, { $setOnInsert: { expires: Date.now() + 86400000 } }, { upsert: true });
 
     console.log('Private invitation ready. Legacy pilot disabled.');
   } finally {

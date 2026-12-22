@@ -27,34 +27,47 @@ export function previewAccounts(db, { grant, email, linkDigest, directSetup }, n
     }));
   }
 
-  async function project(id) {
+  const choices = [
+    { name: 'Technical Document Search', key: digest([grant, 'detail']), field: 'done',
+      tasks: ['Confirm the project contact', 'Describe the drawing register you use', 'Confirm the sample drawings are ready'] },
+    { name: 'Site Layout Colouring', key: digest([grant, 'layout']), field: 'layoutDone',
+      tasks: ['Confirm the colour key', 'Choose a sample site plan', 'Confirm the output format'] },
+  ];
+
+  async function project(id, key = choices[0].key) {
     check(id === _id);
+    const selected = choices.find((item) => item.key === key);
+    check(selected);
     const row = await table.findOne({ _id, subject: { $type: 'string' } });
     check(row);
-    const requests = ['Confirm the project contact', 'Describe the drawing register you use', 'Confirm the sample drawings are ready']
-      .map((title, i) => ({ title, status: row.done.includes(i) ? 'submitted' : 'requested', requested: !row.done.includes(i) }));
+    const done = row[selected.field] ?? [];
+    const requests = selected.tasks.map((title, i) => ({
+      title, status: done.includes(i) ? 'submitted' : 'requested', requested: !done.includes(i),
+    }));
     return {
-      requests, version: digest([_id, row.done]), messages: [], inputs: [], documents: [], tickets: [],
-      milestones: [{ title: 'Technical Document Search · Project setup' }], preview: true,
+      requests, version: digest([_id, key, done]), messages: [], inputs: [], documents: [], tickets: [],
+      milestones: [{ title: selected.name + ' · Project setup' }], preview: true,
     };
   }
 
   return {
     invited,
     project,
+    choices,
 
     async resolveLink(value) {
       check(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && value === linkDigest);
       return { grant, name: email, direct: directSetup === true };
     },
 
-    async submit(id, fields) {
-      const view = await project(id);
+    async submit(id, fields, key = choices[0].key) {
+      const view = await project(id, key);
+      const { field } = choices.find((item) => item.key === key);
       const index = Number(fields.get('index'));
       check(fields.size === 4 && fields.get('action') === 'input' && fields.get('version') === view.version &&
         /^[0-2]$/.test(fields.get('index')) && view.requests[index].requested && fields.get('text')?.trim());
       // Simulate receipt without storing the contents of a sample submission.
-      const update = await table.updateOne({ _id, done: { $ne: index } }, { $push: { done: index } });
+      const update = await table.updateOne({ _id, [field]: { $ne: index } }, { $push: { [field]: index } });
       check(update.modifiedCount);
     },
 

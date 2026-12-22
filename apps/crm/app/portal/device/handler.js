@@ -53,11 +53,11 @@ function connect(env) {
   return { auth, preview, accounts, records };
 }
 
-async function selectedProject(records, current, key) {
+async function selectedProject(records, current, key, previewAccounts) {
   check(current?.user?.subject && current.member);
   const binding = digest([nativeIssuer, current.user.subject]);
-  const projects = await accessibleProjects(records, binding);
-  const choices = projects.map(({ row, member }) => ({
+  const projects = previewAccounts ? [] : await accessibleProjects(records, binding);
+  const choices = previewAccounts ? previewAccounts.choices : projects.map(({ row, member }) => ({
     row, member, key: digest([member.id, row._id]),
     name: row.project.terms.projectName || offers[row.project.terms.offer] || 'Client project',
   }));
@@ -77,13 +77,10 @@ export async function deviceRequest(request, services) {
       return devicePage();
     }
 
-    if (preview) {
-      return devicePage(current, clientPanel(await accounts.project(current.member)));
-    }
-
     const key = new URL(request.url).searchParams.get('project');
-    const { selected, choices } = await selectedProject(records, current, key);
-    const view = clientView(selected.row, selected.member.id, Date.now());
+    const { selected, choices } = await selectedProject(records, current, key, preview && accounts);
+    const view = preview ? await accounts.project(current.member, selected.key) :
+      clientView(selected.row, selected.member.id, Date.now());
     const navigation = choices.length > 1 ? `<nav aria-label="Your projects"><strong>Your projects</strong>
       <ul>${choices.map((item) => `<li><a href="/portal?project=${item.key}"${item === selected ? ' aria-current="page"' : ''}>
         ${escape(item.name)}${item === selected ? ' · Current project' : ''}</a></li>`).join('')}</ul></nav>` :
@@ -117,10 +114,8 @@ export async function projectRequest(request, { auth, preview, accounts, records
   const fields = new URLSearchParams(await boundedText(request.body, 12000));
   const key = fields.get('project');
 
-  if (!preview) {
-    check(fields.getAll('project').length === 1 && /^[a-f0-9]{64}$/.test(key));
-    fields.delete('project');
-  }
+  check(fields.getAll('project').length === 1 && /^[a-f0-9]{64}$/.test(key));
+  fields.delete('project');
 
   const resolve = async () => {
     const current = await auth.session(read(request, cookieName));
@@ -130,14 +125,14 @@ export async function projectRequest(request, { auth, preview, accounts, records
   check(member);
 
   if (preview) {
-    await accounts.submit(member, fields);
+    await accounts.submit(member, fields, key);
   } else if (fields.size === 1 && fields.has('download')) {
     return downloadPdf(records, resolve, fields.get('download'));
   } else {
     await submitClient(records, member, fields);
   }
 
-  const path = preview ? '/portal' : '/portal?project=' + key;
+  const path = '/portal?project=' + key;
   return new Response(null, { status: 303, headers: { ...baseHeaders, Location: nativeOrigin + path } });
 }
 
@@ -147,7 +142,7 @@ export async function handleDevice(request) {
 
   const project = url.searchParams.get('project');
 
-  if (project && request.method === 'GET' && url.pathname === '/portal' && nativeLive(env) &&
+  if (project && request.method === 'GET' && url.pathname === '/portal' &&
       url.searchParams.getAll('project').length === 1 && /^[a-f0-9]{64}$/.test(project)) {
     url.searchParams.delete('project');
   }

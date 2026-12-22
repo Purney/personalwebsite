@@ -45,7 +45,11 @@ it('isolates the invitation and rejects cross-site form submissions', async () =
   await expect(accounts.project('other')).rejects.toThrow();
   const view = await accounts.project(grant);
   const fields = new URLSearchParams({ version: view.version, action: 'input', index: '0', text: 'private sample' });
+  const second = accounts.choices[1].key;
+  await expect(accounts.submit(grant, fields, second)).rejects.toThrow();
+  await expect(accounts.project(grant, 'unknown')).rejects.toThrow();
   await accounts.submit(grant, fields);
+  expect((await accounts.project(grant, second)).requests[0].requested).toBe(true);
   expect((await accounts.project(grant)).requests[0].requested).toBe(false);
   await expect(accounts.submit(grant, fields)).rejects.toThrow();
   expect(JSON.stringify(await db.collection('welcome_preview').findOne())).not.toContain('private sample');
