@@ -1,5 +1,6 @@
 import { Configuration } from 'openid-client';
 import { createAuth } from './auth.js';
+import { loginConnections } from './client-login.js';
 
 // Call once per private deployment with an isolated auth database.
 // Never derive the relying party, issuer or endpoints from a browser request.
@@ -34,6 +35,7 @@ export function deploymentAuth(app, db, env = process.env, probe, pilotPin, acco
     probe,
     pilotPin,
     accounts,
+    connections: accounts ? loginConnections(env) : undefined,
     redeem: accounts?.redeem,
     cedarPin: pilotPin === undefined ? undefined : env.PORTAL_CEDAR_PIN,
     origin: required('ORIGIN'),

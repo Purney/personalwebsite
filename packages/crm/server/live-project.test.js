@@ -290,15 +290,15 @@ it('keeps invitation codes in same-origin POST bodies and returns only the bound
   let received;
   const client = {
     resolveClient: async () => active,
-    start: async (request, grant) => {
-      received = [request.url, grant];
+    start: async (request, grant, method) => {
+      received = [request.url, grant, method];
       return new Response(null, { status: 303 });
     },
   };
   const records = {
     collection: () => ({
       findOne: async (query) => {
-        expect(query).toEqual({ 'project.member.id': member });
+        expect(query).toEqual({ $or: [{ 'project.member.id': member }, { 'project.readers.id': member }] });
         return row;
       },
     }),
@@ -310,7 +310,19 @@ it('keeps invitation codes in same-origin POST bodies and returns only the bound
   expect((await post('https://example.org')).status).toBe(403);
   expect(received).toBeUndefined();
   expect((await post(origin)).status).toBe(303);
-  expect(received).toEqual([home + '/auth/start', code]);
+  expect(received).toEqual([home + '/auth/start', code, 'passkey']);
+
+  for (const provider of ['google', 'microsoft', 'register']) {
+    const response = await route(new Request(home + '/auth/start', {
+      method: 'POST', headers: { origin }, body: new URLSearchParams({ code, provider }),
+    }));
+    expect(response.status).toBe(303);
+    expect(received).toEqual([home + '/auth/start', code, provider]);
+  }
+
+  expect((await route(new Request(home + '/auth/start', {
+    method: 'POST', headers: { origin }, body: new URLSearchParams('provider=google&provider=microsoft'),
+  }))).status).toBe(400);
   expect((await route(new Request(home + '?code=' + code))).status).toBe(404);
   expect(await (await route(new Request(home))).text()).toContain('Activate your invitation');
   active = member;

@@ -40,6 +40,28 @@ exports.onExecutePostLogin = async (event, api) => {
 
   const at = Math.max(...timestamps);
   const latest = methods.filter((entry, index) => timestamps[index] === at);
+  const connection = event.connection;
+
+  if (connection && connection.strategy !== 'auth0') {
+    const google = connection.strategy === 'google-oauth2' && connection.name === event.secrets.PORTAL_CONNECTION_GOOGLE;
+    const microsoft = connection.strategy === 'waad' && connection.name === event.secrets.PORTAL_CONNECTION_MICROSOFT;
+    const login = event.transaction.metadata?.portalChallenge;
+
+    if ((!google && !microsoft) || !connection.name || !Number.isSafeInteger(login) ||
+        event.transaction.redirect_uri !== 'https://www.william-purnell.com/portal/auth/callback' ||
+        login < Date.now() - 300000 || at < login || at > Date.now() + 30000 ||
+        latest.length !== 1 || latest[0].name !== 'mfa' || latest[0].type !== 'otp' ||
+        methods.some((entry) => ['recovery', 'pwd'].includes(entry.name))) {
+      api.access.deny('Fresh work account MFA is required.');
+      return;
+    }
+
+    api.idToken.setCustomClaim('https://www.william-purnell.com/portal/authentication', {
+      policy: 'work-mfa-v1', method: google ? 'google' : 'microsoft',
+      connection: connection.name, factor: 'otp', login, mfa: at,
+    });
+    return;
+  }
 
   if (methods.some((entry) => !['passkey', 'pwd', 'mfa'].includes(entry.name)) ||
       latest.some((entry) => entry.name !== 'passkey')) {

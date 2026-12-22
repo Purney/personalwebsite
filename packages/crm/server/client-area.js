@@ -3,7 +3,7 @@ import { check, day, digest } from './commercial.js';
 import { invitationDigest } from './invitations.js';
 import { paidProject } from './workspace-sync.js';
 import { liveConfigured, liveReport } from './stripe-live.js';
-import { portalDraft, projectTerms, projectVersion } from './live-project.js';
+import { applyProject, portalDraft, projectTerms, projectVersion } from './live-project.js';
 import { supportTag } from './usage.js';
 
 export function clientMode(env = process.env) {
@@ -13,7 +13,7 @@ export function clientMode(env = process.env) {
 
 export function available(row, now) {
   const p = row?.project;
-  return Boolean(p && projectTerms(row)  && !p.revocation && p.hash === digest(p.terms) &&
+  return Boolean(p && projectTerms(row) && !p.revocation && p.hash === digest(p.terms) &&
     (!p.end || (p.revokeDue && now < Math.min(p.revokeDue, p.end + 60 * day))));
 }
 
@@ -29,27 +29,77 @@ export async function persist(db, row, actor, action, session) {
   }, { session });
 }
 
+export function members(project) {
+  return project?.member ? [project.member, ...(project.readers || [])] : [];
+}
+
+export function memberQuery(id) {
+  check(typeof id === 'string' && id);
+  return { $or: [{ 'project.member.id': id }, { 'project.readers.id': id }] };
+}
+
 export async function issueCode(db, actor, id, form) {
-  check(clientMode() && actor && liveConfigured() && form.size === 3 && form.get('confirm') === 'yes');
-  const code = randomBytes(32).toString('hex');
+  const reader = form.has('reader');
+  const emailDelivery = form.get('delivery') === 'email';
+  const reminder = form.get('reminder') === 'yes';
+  const start = form.get('onboard') === 'yes';
+  const approved = form.get('recipient');
+  check(clientMode() && actor && liveConfigured() && form.get('confirm') === 'yes' &&
+    form.size === 3 + Number(reader) + Number(emailDelivery) + Number(reminder) + Number(start) + Number(Boolean(approved)) &&
+    (!start || (!reader && emailDelivery)) && (!emailDelivery || reader || approved) &&
+    (!reminder || emailDelivery) && (!emailDelivery ||
+      (process.env.PORTAL_MAIL === 'enabled' && process.env.CRM_MAILGUN_KEY)));
+
+  const code = randomBytes(16).toString('base64url');
 
   return db.client.withSession((session) => session.withTransaction(async () => {
     const row = await db.collection('opportunities').findOne({ _id: id }, { session });
-    check(available(row, Date.now()) && projectVersion(row) === form.get('version') &&
-      !row.project.member && paidProject(row, await liveReport(db, session)));
+    check(row && projectVersion(row) === form.get('version') && Boolean(row.project) !== start);
+
+    if (start) {
+      row.project = applyProject(row, new URLSearchParams({
+        action: 'start', confirmed: 'yes', version: form.get('version'),
+      }), Date.now());
+    }
+
+    check(available(row, Date.now()) && !row.project.end && Boolean(row.project.member) === reader &&
+      paidProject(row, await liveReport(db, session)));
+
     const contact = await db.collection('contacts').findOne({ _id: row.contactId }, { session });
     check(contact?.email && contact.email === contact.email.toLowerCase() && form.get('action') === 'invite');
+    check(!reader || contact.email === row.project.member.email);
+
+    const email = reader ? form.get('reader').trim().toLowerCase() : contact.email;
+    check(!approved || approved === email);
+    check(email.length <= 254 && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email) &&
+      members(row.project).length < 10 && !members(row.project).some((item) => item.email === email));
+
     row.project.invitation = {
-      digest: invitationDigest(code), email: contact.email, expires: Date.now() + day, hash: row.project.hash,
+      digest: invitationDigest(code), email, expires: Date.now() + day, hash: row.project.hash,
+      role: reader ? 'reader' : 'primary', approvedBy: actor, issued: Date.now(),
+      reminder, delivery: emailDelivery ? 'pending' : 'manual',
     };
-    await persist(db, row, actor, 'client-invited', session);
-    return { email: contact.email, code };
+
+    if (start) {
+      const result = await db.collection('opportunities').updateOne({
+        _id: id, project: null,
+      }, { $set: { project: row.project } }, { session });
+      check(result.modifiedCount === 1);
+      await db.collection('audit').insertOne({
+        actor, action: 'client-onboarded', reference: id, revision: row.project.revision, at: new Date(),
+      }, { session });
+    } else {
+      await persist(db, row, actor, 'client-invited', session);
+    }
+
+    return { email, code };
   }));
 }
 
 export function canRedeem(row, grant, verified, now) {
   const invitation = row?.project?.invitation;
-  return Boolean(invitation && available(row, now) && !row.project.member && !row.project.end &&
+  return Boolean(invitation && available(row, now) && Boolean(row.project.member) === (invitation.role === 'reader') &&
+    !members(row.project).some((item) => item.email === invitation.email) && !row.project.end &&
     invitation.hash === row.project.hash && invitation.digest === grant && invitation.expires > now &&
     verified.email === invitation.email && typeof verified.subject === 'string' && verified.subject.length > 0);
 }
@@ -62,22 +112,40 @@ export function clientAccounts(db) {
         const row = await db.collection('opportunities').findOne({ 'project.invitation.digest': grant }, { session });
         check(canRedeem(row, grant, verified, Date.now()) && paidProject(row, await liveReport(db, session)));
         const contact = await db.collection('contacts').findOne({ _id: row.contactId }, { session });
-        check(contact?.email === verified.email);
+        const reader = row.project.invitation.role === 'reader';
+        check(contact?.email === (reader ? row.project.member.email : verified.email));
         const member = {
           id: randomBytes(16).toString('hex'), email: verified.email,
-          binding: digest([verified.issuer, verified.subject]), hash: row.project.hash,
+          binding: digest([verified.issuer, verified.subject]), hash: row.project.hash, activated: Date.now(),
         };
         await db.collection('preferences').insertOne({ _id: 'client-binding:' + member.binding, member: member.id }, { session });
-        row.project.member = member;
+        if (reader) {
+          row.project.readers ??= [];
+          row.project.readers.push(member);
+        } else {
+          row.project.member = member;
+        }
+
         delete row.project.invitation;
         await persist(db, row, member.id, 'client-activated', session);
         return true;
       }));
     },
+
+    async recordLogin(id, method) {
+      const row = await db.collection('opportunities').findOne(memberQuery(id));
+      check(row && members(row.project).some((item) => item.id === id));
+      await db.collection('audit').insertOne({
+        actor: id, action: 'client-login-' + method, reference: row._id, at: new Date(),
+      });
+    },
+
     async identity(issuer, subject) {
       const binding = digest([issuer, subject]);
-      const row = await db.collection('opportunities').findOne({ 'project.member.binding': binding });
-      const member = row?.project?.member;
+      const row = await db.collection('opportunities').findOne({
+        $or: [{ 'project.member.binding': binding }, { 'project.readers.binding': binding }],
+      });
+      const member = members(row?.project).find((item) => item.binding === binding);
 
       if (!member || member.hash !== row.project.hash || !available(row, Date.now())) {
         return null;
@@ -90,9 +158,14 @@ export function clientAccounts(db) {
 
 export function clientView(row, member, now) {
   const p = row?.project;
-  check(member && p?.member?.id === member && p.member.hash === p.hash && available(row, now));
+  const person = members(p).find((item) => item.id === member);
+  check(member && person && person.hash === p.hash && available(row, now));
   const data = portalDraft({ ...p, portalDraft: p.published || [] }, now);
   check(data);
+
+  if (person !== p.member) {
+    return { ...data, reader: true, downloads: [], requests: [], messages: [] };
+  }
 
   data.downloads = (p.downloads || []).filter((item) => item.member === member)
     .map(({ ref, label }) => ({ ref, label }));
@@ -112,7 +185,7 @@ export function clientView(row, member, now) {
 
 export function clientChange(row, member, form, now) {
   const view = clientView(row, member, now);
-  check(!view.documentsOnly && view.version === form.get('version'));
+  check(!view.reader && !view.documentsOnly && view.version === form.get('version'));
   const p = structuredClone(row.project);
   const action = form.get('action');
   const index = form.get('index');
@@ -173,15 +246,14 @@ export async function expireClientAccess(db, env = process.env, now = Date.now()
       }
 
       const p = row.project;
-      const member = p.member;
-
-      if (member) {
+      for (const member of members(p)) {
         await db.collection('preferences').deleteOne({
           _id: 'client-binding:' + member.binding, member: member.id,
         }, { session });
       }
 
       delete p.member;
+      delete p.readers;
       delete p.invitation;
       delete p.published;
       delete p.sharedDemo;
@@ -194,7 +266,7 @@ export async function expireClientAccess(db, env = process.env, now = Date.now()
 export async function submitClient(db, member, form) {
   check(member);
   await db.client.withSession((session) => session.withTransaction(async () => {
-    const row = await db.collection('opportunities').findOne({ 'project.member.id': member }, { session });
+    const row = await db.collection('opportunities').findOne(memberQuery(member), { session });
     row.project = clientChange(row, member, form, Date.now());
     await persist(db, row, member, 'client-' + form.get('action'), session);
   }));

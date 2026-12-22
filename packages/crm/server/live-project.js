@@ -127,9 +127,17 @@ export function applyProject(row, form, now) {
     const ref = field('ref');
     check(p.downloads?.some((entry) => entry.ref === ref));
     p.downloads = p.downloads.filter((entry) => entry.ref !== ref);
+  } else if (action === 'cancel-invite') {
+    check(field('confirmed') === 'yes' && p.invitation);
+    delete p.invitation;
+  } else if (action === 'remove-reader') {
+    const id = field('member');
+    check(field('confirmed') === 'yes' && p.readers?.some((item) => item.id === id));
+    p.readers = p.readers.filter((item) => item.id !== id);
   } else if (action === 'withdraw') {
     check(field('confirmed') === 'yes' && (p.member || p.invitation));
     delete p.member;
+    delete p.readers;
     delete p.invitation;
     delete p.sharedDemo;
     delete p.published;
@@ -384,8 +392,10 @@ export async function saveProject(db, actor, id, form) {
     const row = await rows.findOne({ _id: id }, { session });
     const project = applyProject(row, form, Date.now());
 
-    if (row.project?.member && !project.member) {
-      const member = row.project.member;
+    const previous = [row.project?.member, ...(row.project?.readers || [])].filter(Boolean);
+    const retained = [project.member, ...(project.readers || [])].filter(Boolean);
+
+    for (const member of previous.filter((item) => !retained.some((entry) => entry.id === item.id))) {
       await db.collection('preferences').deleteOne({
         _id: 'client-binding:' + member.binding, member: member.id,
       }, { session });

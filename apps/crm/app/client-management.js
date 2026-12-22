@@ -1,0 +1,88 @@
+import { escape, time } from './guidance.js';
+import { clientPanel } from './portal/client.js';
+import { available, clientMode, clientView, members } from '../../../packages/crm/server/client-area.js';
+
+const confirm = '<label><input type="checkbox" name="confirmed" value="yes" required>I confirm this change.</label>';
+
+function inviteForm(form, primary, pending, email) {
+  const send = process.env.PORTAL_MAIL === 'enabled' && process.env.CRM_MAILGUN_KEY;
+  const recipient = primary ? '<label>Additional contact’s work email<input name="reader" type="email" required maxlength="254" value="' +
+    escape(pending?.email || '') + '"></label><p>Readers can see published lists only. They cannot approve demos, read private messages or download files.</p>' :
+    '<input type="hidden" name="recipient" value="' + escape(email) + '">';
+  const fields = recipient + '<label><input type="checkbox" name="confirm" value="yes" required>I verified this work address and approve access. Replace any pending invitation.</label>';
+  const action = pending ? 'Replace invitation' : 'Invite client';
+
+  return `<details><summary>${action}</summary>
+    <p>Each invitation expires after 24 hours. Only one invitation per project can be pending.</p>
+    ${send ? form('invite', pending ? 'Replace and send email' : 'Send welcome email',
+      fields + '<input type="hidden" name="delivery" value="email"><label><input type="checkbox" name="reminder" value="yes">Send one reminder after 12 hours if unused</label>') : ''}
+    <details><summary>Share a code yourself</summary>${form('invite', 'Generate private code', fields)}</details></details>`;
+}
+
+export async function management(row, db, form) {
+  const p = row.project;
+
+  if (!p) {
+    if (!clientMode() || process.env.PORTAL_MAIL !== 'enabled' || !process.env.CRM_MAILGUN_KEY) {
+      return '';
+    }
+
+    const person = await db.collection('contacts').findOne({ _id: row.contactId });
+
+    if (!person?.email) {
+      return '';
+    }
+
+    return `<section><h2>Start onboarding</h2><p>Create the checklist and send a single-use invitation to ${escape(person.email)}.
+      The CRM checks the signed agreement and matched deposit first.</p>
+      ${form('invite', 'Create project and email invitation',
+        '<input type="hidden" name="recipient" value="' + escape(person.email) + '">' +
+        '<input type="hidden" name="onboard" value="yes"><input type="hidden" name="delivery" value="email">' +
+        '<label><input type="checkbox" name="confirm" value="yes" required>I verified this address and approve the invitation.</label>' +
+        '<label><input type="checkbox" name="reminder" value="yes">Send one reminder after 12 hours if unused</label>')}
+      </section>`;
+  }
+
+  if (!clientMode()) {
+    return '<section id="contacts"><h2>Client management</h2><p>Test access only. Invitations and client emails are disabled.</p></section>';
+  }
+
+  const contact = await db.collection('contacts').findOne({ _id: row.contactId });
+  const activity = await db.collection('audit').find({ reference: row._id,
+    action: { $in: ['client-login-google', 'client-login-microsoft', 'client-login-passkey',
+      'client-invited', 'client-onboarded', 'client-activated', 'project-withdraw', 'project-remove-reader', 'project-cancel-invite'] },
+  }).sort({ at: -1 }).limit(20).toArray();
+  const people = members(p);
+  const cards = people.map((person, index) => {
+    const primary = person === p.member;
+    const login = activity.find((event) => event.actor === person.id && event.action.startsWith('client-login-'));
+    const view = available(row, Date.now()) ? clientView(row, person.id, Date.now()) : null;
+    const preview = view ? clientPanel(view).replaceAll(' id="', ' id="contact-' + index + '-')
+      .replaceAll(' href="#', ' href="#contact-' + index + '-') : 'Access ended';
+
+    return `<section><strong>${primary ? 'Project contact' : 'Reader'} · ${escape(person.email)}</strong>
+      <p>${login ? 'Last recorded sign-in · ' + time(login.at) + ' UK' : 'No sign-in in recent activity'}</p>
+      <details><summary>Preview this contact’s portal</summary><p>Preview only. All actions are disabled.</p>
+      <fieldset disabled style="min-width:0">${preview}</fieldset></details>
+      ${primary ? '' : form('remove-reader', 'Remove this reader', confirm +
+        '<input type="hidden" name="member" value="' + escape(person.id) + '">')}</section>`;
+  }).join('');
+  const pending = p.invitation;
+  const history = activity.map((event) => {
+    const person = people.find((item) => item.id === event.actor);
+    return '<li>' + time(event.at) + ' UK · ' + escape(event.action.replaceAll('-', ' ')) +
+      (person ? ' · ' + escape(person.email) : '') + '</li>';
+  }).join('');
+
+  return `<section id="contacts"><h2>Client management</h2>
+    <p>Agreement contact · ${escape(contact?.email || 'Missing')}</p>${cards}
+    ${pending ? '<p>' + (pending.expires > Date.now() ? 'Pending' : 'Expired') + ' · ' + escape(pending.email) +
+      ' · ' + time(pending.expires) + ' UK · Delivery ' + escape(pending.delivery || 'manual') +
+      (pending.followUp ? ' · Reminder ' + escape(pending.followUp) : '') + '</p>' +
+      form('cancel-invite', 'Cancel pending invitation', confirm) : ''}
+    ${!p.end && !p.revocation && people.length < 10 ? inviteForm(form, p.member, pending, contact?.email) : ''}
+    ${p.member ? '<details><summary>Suspend access or recover an account</summary><p>Withdraw access before recovery. Verify the authorised contact independently, block the old identity and revoke its credentials before reissuing. Email alone is insufficient.</p>' +
+      form('withdraw', 'Withdraw access for everyone', confirm + '<p>Ends access for all contacts and removes published updates and pending invitations.</p>') + '</details>' : ''}
+    <details><summary>Recent access activity</summary><ul>${history || '<li>No activity recorded.</li>'}</ul></details>
+    </section>`;
+}

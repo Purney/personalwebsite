@@ -62,7 +62,7 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe, pilotPin, cedarPin) {
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe, pilotPin, cedarPin, options = {}) {
   const origin = pilotPin ? 'https://www.william-purnell.com' : 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
@@ -117,14 +117,14 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
     app, db, config, origin,
     ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
     ownerAcr: google ? 'google-mfa' : ownerAcr,
-    portalAcr, redeem, probe, pilotPin, cedarPin,
+    portalAcr, redeem, probe, pilotPin, cedarPin, ...options,
   });
 
-  async function begin(invite) {
+  async function begin(invite, method) {
     const response = await auth.start(new Request(origin + '/auth/start', {
       method: 'POST',
       headers: { origin },
-    }), invite);
+    }), invite, method);
 
     params = new URL(response.headers.get('location')).searchParams;
     const url = new URL(params.get('redirect_uri'));
@@ -150,6 +150,35 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
 
   return { auth, begin, login, origin, config, capture: (query) => { params = query; } };
 }
+
+it('binds work MFA to the selected connection, challenge and currently enabled session policy', async () => {
+  const claim = 'https://www.william-purnell.com/portal/authentication';
+  const accounts = {
+    identity: async (issuer, subject) => ({ _id: identityId, active: true, version: 1, email, issuer, subject }),
+  };
+  const connections = { google: 'google-work', microsoft: 'entra-work' };
+  const create = (overrides, choices = connections) => provider('portal', {
+    get [claim]() {
+      const now = Date.now();
+      return { policy: 'work-mfa-v1', method: 'google', connection: 'google-work',
+        factor: 'otp', login: now, mfa: now, ...overrides };
+    },
+  }, false, false, undefined, 'auth0-passkey-v1', undefined, undefined, undefined, { accounts, connections: choices });
+
+  for (const overrides of [{ method: 'microsoft' }, { factor: 'email' }, { login: 1 },
+    { mfa: 1 }, { connection: 'other' }, { policy: 'password' }]) {
+    const visitor = create(overrides);
+    expect((await visitor.auth.finish(await visitor.begin(undefined, 'google'))).status).toBe(403);
+  }
+
+  const visitor = create({});
+  expect((await visitor.auth.finish(await visitor.begin())).status).toBe(403);
+  const response = await visitor.auth.finish(await visitor.begin(undefined, 'google'));
+  expect(response.status).toBe(303);
+  const request = new Request(visitor.origin, { headers: { cookie: response.headers.getSetCookie()[1].split(';')[0] } });
+  expect(await visitor.auth.resolveClient(request)).toBe(identityId);
+  expect(await create({}, {}).auth.resolveClient(request)).toBeNull();
+});
 
 it('binds a one-time passkey check to the owner session without creating any portal session', async () => {
   const policy = 'auth0-passkey-v1';

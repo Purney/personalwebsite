@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { createPortalReader, validId } from './portal-access.js';
 import { invitationDigest } from './invitations.js';
+import { workProof } from './client-login.js';
 
 const minute = 60000;
 const sessionLifetime = 8 * 60 * minute;
@@ -67,7 +68,7 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, accounts, probe, pilotPin, cedarPin }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, accounts, probe, pilotPin, cedarPin, connections }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
@@ -117,18 +118,28 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const pilotSubject = pilot ? digest('portal-pilot:' + pilotPin) : null;
   const cedarSubject = cedarPin ? digest('portal-cedar:' + pilotPin + ':' + cedarPin) : null;
   const challengeContext = { ...context, probe: probe?.binding ?? cedarSubject ?? pilotSubject };
+  const workPolicies = auth0Passkey && accounts && !pilot && !probe
+    ? ['google', 'microsoft'].filter((key) => connections?.[key]).map((key) => 'work-mfa-v1:' + key + ':' + connections[key])
+    : [];
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
       request.headers.get('origin') === origin;
   }
 
-  async function start(request, invitation) {
+  async function start(request, invitation, method = 'passkey') {
     if (!sameOriginPost(request)) {
       return respond(403);
     }
 
     const invite = invitationDigest(invitation);
+    const selected = method !== 'passkey';
+
+    if (selected && (!auth0Passkey || !accounts || pilot || probe ||
+        !['google', 'microsoft', 'register'].includes(method) || !connections?.[method] ||
+        (method === 'register' && !invite))) {
+      return respond(403);
+    }
 
     if (invitation !== undefined && (owner || !invite || typeof redeem !== 'function')) {
       return respond(403);
@@ -161,6 +172,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       ...(!googleOwner ? { max_age: '300' } : {}),
       ...(!googleOwner && !auth0Passkey ? { acr_values: requiredAcr } : {}),
       ...(auth0Passkey ? { prompt: 'login' } : {}),
+      ...(selected ? { connection: connections[method] } : {}),
+      ...(method === 'register' ? { screen_hint: 'signup' } : {}),
       ...(googleOwner ? {
         hd: 'william-purnell.com',
         prompt: 'select_account',
@@ -172,6 +185,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       ...challengeContext,
       _id: digest(token),
       invite,
+      method,
       verifier,
       state,
       nonce,
@@ -260,9 +274,13 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       return denied('setup');
     }
 
+    const work = auth0Passkey && accounts && !pilot && !probe &&
+      ['google', 'microsoft'].includes(attempt.method);
     const timedPasskey = auth0Passkey && evidence === 'auth0-passkey-timed-v2';
 
-    if (!claims || claims.aud !== audience || (!googleOwner && !timedPasskey && evidence !== requiredAcr)) {
+    if (!claims || claims.aud !== audience ||
+        (work ? !workProof(claims, attempt, connections, Date.now()) :
+          !googleOwner && !timedPasskey && evidence !== requiredAcr)) {
       return denied('proof');
     }
 
@@ -336,9 +354,15 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       }
 
       if (attempt.invite) {
-        const accepted = await redeem?.(attempt.invite, {
-          issuer, subject: claims.sub, email: claims.email,
-        });
+        let accepted;
+
+        try {
+          accepted = await redeem?.(attempt.invite, {
+            issuer, subject: claims.sub, email: claims.email,
+          });
+        } catch {
+          return denied('invitation');
+        }
 
         if (accepted !== true) {
           return respond(403, null, [clear]);
@@ -352,6 +376,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
     if (!user || (!owner && !pilot && user.email !== claims.email)) {
       return respond(403, null, [clear]);
+    }
+
+    if (accounts?.recordLogin) {
+      await accounts.recordLogin(user._id, work ? attempt.method : 'passkey');
     }
 
     const previous = cookieId(request, sessionCookie);
@@ -369,7 +397,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       identityId: user._id,
       subject: user.subject,
       version: user.version,
-      acr: requiredAcr,
+      acr: work ? 'work-mfa-v1:' + attempt.method + ':' + connections[attempt.method] : requiredAcr,
       lastSeen: new Date(now),
       expiresAt: new Date(now + sessionLifetime),
     });
@@ -388,7 +416,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     const session = await sessions.findOneAndUpdate({
       ...context,
       _id: id,
-      acr: requiredAcr,
+      acr: workPolicies.length ? { $in: [requiredAcr, ...workPolicies] } : requiredAcr,
       expiresAt: { $gt: new Date(now) },
       lastSeen: { $gt: new Date(now - idleLifetime) },
     }, { $max: { lastSeen: new Date(now) } });

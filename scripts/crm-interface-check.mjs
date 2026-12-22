@@ -5,6 +5,7 @@ import { screen as ownerScreen } from '../apps/crm/app/screen.js';
 import { screen } from '../packages/crm/server/http.js';
 import { portalOverview } from '../apps/portal/app/onboarding/overview.js';
 import { projectRoute } from '../apps/crm/app/client-project.js';
+import { welcome, clientPanel } from '../apps/crm/app/portal/client.js';
 import { briefRoute } from '../apps/crm/app/live-brief.js';
 import { quoteRoute } from '../apps/crm/app/quote.js';
 import { businessReport } from '../apps/crm/app/reports/live.js';
@@ -54,6 +55,24 @@ client.project.reviewDue = Date.now();
 client.project.tickets = [{ tag: 'Question', title: 'Sample', status: 'open', ref: 'T1', due: Date.now() }];
 pages.push(await projectRoute({ method: 'GET' }, id, db, 'owner'));
 pages.push(await businessReport(db));
+pages.push(screen('portal', 200, welcome({
+  PORTAL_CONNECTION_GOOGLE: 'google-work', PORTAL_CONNECTION_MICROSOFT: 'entra',
+  PORTAL_CONNECTION_REGISTER: 'invited',
+})));
+pages.push(screen('portal', 200, clientPanel({
+  documents: [], tickets: [], milestones: [], inputs: [], version: hash,
+  requests: [{ title: 'Drawing register', requested: true, status: 'requested' }], messages: [],
+}), 'logout', true));
+Object.assign(process.env, {
+  VERCEL_ENV: 'production', PORTAL_LIVE: 'enabled', PORTAL_TEST_SIGNIN: 'disabled',
+  PORTAL_TEST_PIN: '', PORTAL_CEDAR_PIN: '', PORTAL_MAIL: 'enabled', CRM_MAILGUN_KEY: 'offline',
+});
+client.project.member = { id: 'primary', email: lead.email, hash };
+client.project.readers = [{ id: 'second', email: 'reader@example.invalid', hash }];
+const fixtures = {
+  collection: () => ({ findOne: async () => client, find: () => ({ sort: () => ({ limit: () => ({ toArray: async () => [] }) }) }) }),
+};
+pages.push(await projectRoute({ method: 'GET' }, id, fixtures, 'owner'));
 const html = await Promise.all(pages.map((page) => page.text()));
 const browser = await chromium.launch({ channel: 'chrome' });
 
@@ -116,6 +135,13 @@ try {
     await page.setContent(html[1]);
     await page.getByText('Can’t use your passkey?').press('Enter');
     assert.ok(await page.getByRole('link', { name: 'Email William for help' }).isVisible());
+    await page.setContent(html[11]);
+    await page.getByText('Activate your invitation').press('Enter');
+    await page.getByLabel('Invitation code').fill('x'.repeat(22));
+    assert.ok(await page.getByRole('button', { name: 'Create a passkey on this device' }).isVisible());
+    await page.setContent(html[13]);
+    await page.getByText('Preview this contact’s portal').first().click();
+    assert.ok(await page.getByRole('button', { name: 'Submit for review' }).first().isDisabled());
     await page.close();
   }
 

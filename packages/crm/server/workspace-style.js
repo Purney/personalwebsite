@@ -26,6 +26,11 @@ summary::marker{color:var(--gold)}
 .entry main{width:min(100%,29rem);min-width:0;border:1px solid var(--line);border-radius:1.25rem;background:var(--panel);padding:clamp(1.35rem,5vw,2.5rem);box-shadow:0 1.4rem 4rem #02061066}
 .entry .wordmark{margin-bottom:1.6rem}
 .entry button{width:100%;margin-top:.8rem;font-weight:700;background:var(--gold);color:var(--ink);border:0;padding:.85rem}
+.entry button[name=provider]{background:#f4f6fb;color:#111b2b;min-height:48px}
+.entry button[value=passkey],.entry button[value=register]{background:var(--gold)}
+.entry input[name=code]{display:block;width:100%;padding:.75rem;margin:.4rem 0;border:1px solid #8395ae;border-radius:.55rem;background:var(--ink);color:var(--paper)}
+.entry summary{padding:.65rem 0;font-weight:650}
+.portal progress{display:block;width:100%;height:1rem;margin:.6rem 0;accent-color:var(--gold)}
 .entry details{border-top:1px solid var(--line);margin-top:1.5rem;padding-top:1rem;font-size:.94rem}
 .entry code{display:block;overflow-wrap:anywhere;user-select:all}
 .entry strong{color:var(--gold)}

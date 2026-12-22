@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { expireClientAccess } from '../../../../../packages/crm/server/client-area.js';
+import { remindInvitations } from '../../../../../packages/crm/server/client-mail.js';
 import { deploymentHealth } from '../../../../../packages/crm/server/deployment-health.js';
 import { notifyBrief, notifyOwner } from '../../../../../packages/crm/server/inbox.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
@@ -27,7 +28,7 @@ export async function GET(request) {
   try {
     const db = recordDatabase();
     const results = await Promise.allSettled([
-      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), syncWorkspace(db), expireClientAccess(db),
+      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), syncWorkspace(db), expireClientAccess(db), remindInvitations(db),
       deploymentHealth(db).finally(() => dailyReviews(db, sendAlert)),
     ]);
 

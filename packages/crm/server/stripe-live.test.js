@@ -215,6 +215,75 @@ describe('live billing controls with simulated Stripe responses', () => {
     }
   });
 
+  it('sends only approved invitations and isolates a revocable reader from private activity', async () => {
+    const { clientAccounts, clientChange, clientView, issueCode } = await import('./client-area.js');
+    const { sendInvitation, remindInvitations } = await import('./client-mail.js');
+    const { invitationDigest } = await import('./invitations.js');
+    const { projectVersion, saveProject } = await import('./live-project.js');
+    const { management } = await import('../../../apps/crm/app/client-management.js');
+    const records = db.collection('opportunities');
+    const read = () => records.findOne({ _id: id });
+    const fields = async (extra) => new URLSearchParams({
+      action: 'invite', version: projectVersion(await read()), confirm: 'yes', ...extra,
+    });
+    const send = vi.fn();
+    const accounts = clientAccounts(db);
+    const issuer = 'https://test.invalid/';
+    const reader = 'reader@example.invalid';
+
+    try {
+      for (const [name, value] of Object.entries({ ...env, PORTAL_LIVE: 'enabled', PORTAL_TEST_SIGNIN: 'disabled',
+        PORTAL_TEST_PIN: '', PORTAL_CEDAR_PIN: '', PORTAL_MAIL: 'disabled', CRM_MAILGUN_KEY: 'fake' })) {
+        vi.stubEnv(name, value);
+      }
+
+      await submit('deposit');
+      await deliver('invoice.paid', pay(invoices.in_0));
+      const emailForm = await fields({ delivery: 'email', reminder: 'yes', onboard: 'yes', recipient: person.email });
+      await expect(sendInvitation(db, 'owner', id, emailForm, send)).rejects.toThrow();
+      expect(send).not.toHaveBeenCalled();
+      vi.stubEnv('PORTAL_MAIL', 'enabled');
+      await expect(sendInvitation(db, 'owner', id, await fields({
+        onboard: 'yes', delivery: 'email', recipient: 'wrong@example.invalid',
+      }), send)).rejects.toThrow();
+      expect((await read()).project).toBeUndefined();
+      expect(await sendInvitation(db, 'owner', id, emailForm, send)).toBe(true);
+      expect((await read()).project.inputs.length).toBeGreaterThan(0);
+      const code = send.mock.calls[0][2].match(/^([a-zA-Z0-9_-]{22})$/m)[1];
+      expect(send.mock.calls[0][0]).toBe(person.email);
+      expect(JSON.stringify(await read())).not.toContain(code);
+      const later = Date.now() + 13 * 3600000;
+      await Promise.all([remindInvitations(db, send, later), remindInvitations(db, send, later)]);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][2]).not.toContain(code);
+      await accounts.redeem(invitationDigest(code), { issuer, subject: 'primary', email: person.email });
+      const primary = (await read()).project.member;
+      await records.updateOne({ _id: id }, { $set: {
+        'project.published': [{ section: 'milestones', title: 'Shared' }],
+        'project.downloads': [{ member: primary.id, label: 'Private' }],
+        'project.tickets': [{ client: primary.id, title: 'Private' }],
+      } });
+      const second = await issueCode(db, 'owner', id, await fields({ reader }));
+      await accounts.redeem(invitationDigest(second.code), { issuer, subject: 'second', email: reader });
+      const user = await accounts.identity(issuer, 'second');
+      await accounts.recordLogin(user._id, 'google');
+      const current = await read();
+      const view = clientView(current, user._id, Date.now());
+      expect(view.reader).toBe(true);
+      expect(JSON.stringify(view)).not.toContain('Private');
+      expect(view.milestones[0].title).toBe('Shared');
+      expect(() => clientChange(current, user._id, new URLSearchParams(), Date.now())).toThrow();
+      expect(await management(current, db, () => '')).toContain('Reader · ' + reader);
+      await saveProject(db, 'owner', id, new URLSearchParams({
+        action: 'remove-reader', member: user._id, confirmed: 'yes', version: projectVersion(current),
+      }));
+      expect(await accounts.identity(issuer, 'second')).toBeNull();
+      expect((await accounts.identity(issuer, 'primary'))._id).toBe(primary.id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects preview, sandbox secrets, forged deliveries and wrong account or recipient', async () => {
     expect(liveConfigured({ ...env, VERCEL_ENV: 'preview' })).toBe(false);
     expect(liveConfigured({ ...env, CRM_STRIPE_LIVE_KEY: 'rk_test_example' })).toBe(false);

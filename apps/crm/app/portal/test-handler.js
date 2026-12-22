@@ -8,7 +8,7 @@ const origin = 'https://www.william-purnell.com';
 const issuer = 'https://dev-vuyze785gwn4gtrj.eu.auth0.com/';
 const upstream = 'https://william-purnell-crm.vercel.app';
 const home = origin + '/portal';
-import { clientAccounts, clientMode, clientView, submitClient } from '../../../../packages/crm/server/client-area.js';
+import { clientAccounts, clientMode, clientView, memberQuery, submitClient } from '../../../../packages/crm/server/client-area.js';
 import { boundedText } from '../../../../packages/crm/server/recording-review.js';
 import { downloadPdf } from '../../../../packages/crm/server/client-documents.js';
 import { clientPanel, welcome } from './client.js';
@@ -64,10 +64,10 @@ export async function pilotRequest(request, client, load, clientId, records) {
       const member = await client.resolveClient(canonical);
 
       if (!member) {
-        return page(200, welcome, 'start');
+        return page(200, welcome());
       }
 
-      const row = await records.collection('opportunities').findOne({ 'project.member.id': member });
+      const row = await records.collection('opportunities').findOne(memberQuery(member));
       return page(200, clientPanel(clientView(row, member, Date.now())), 'logout', true);
     }
 
@@ -109,8 +109,21 @@ export async function pilotRequest(request, client, load, clientId, records) {
         }
 
         if (fields.size) {
-          return fields.size === 1 && fields.has('code') ? client.start(canonical, fields.get('code'))
-            : page(400, 'Check your invitation.');
+          const code = fields.get('code')?.trim() || undefined;
+          const method = fields.get('provider') ?? 'passkey';
+
+          if (fields.size !== Number(fields.has('code')) + Number(fields.has('provider')) ||
+              (!code && fields.has('code'))) {
+            return page(400, '<p role="alert">Check your invitation code.</p>' + welcome());
+          }
+
+          const started = await client.start(canonical, code, method);
+
+          if (started.status === 403) {
+            return page(403, '<p role="alert">Check your invitation code and sign-in method.</p>' + welcome());
+          }
+
+          return started;
         }
       } catch {
         return page(409, '<a href="/portal">Reload your project</a> and check the current status before trying again.');
@@ -129,8 +142,8 @@ export async function pilotRequest(request, client, load, clientId, records) {
 
     const reason = result.headers.get('X-Pilot-Signin');
     const help = Object.hasOwn(pilotHelp, reason) ? pilotHelp[reason] : 'Sign-in failed. Start again from the portal.';
-    const denied = page(403, records ? 'Check your invitation and use the registered passkey.'
-      : '<p>' + help + '</p>' + resetForm, 'start');
+    const denied = records ? page(403, '<p role="alert">Check your invitation, verify your email and use the same sign-in method you registered.</p>' + welcome())
+      : page(403, '<p>' + help + '</p>' + resetForm, 'start');
 
     for (const cookie of result.headers.getSetCookie()) {
       denied.headers.append('Set-Cookie', cookie);

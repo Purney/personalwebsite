@@ -5,7 +5,7 @@ import { validId } from './portal-access.js';
 const day = 86400000;
 
 export function invitationDigest(token) {
-  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+  if (typeof token !== 'string' || !/^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{22})$/.test(token)) {
     return null;
   }
 
