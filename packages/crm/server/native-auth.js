@@ -148,10 +148,19 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
     }, 8 * 60 * minute) };
   }
 
-  async function start(input) {
+  async function invitation(input) {
+    if ('link' in input) {
+      check(typeof input.link === 'string' && /^[a-f0-9]{64}$/.test(input.link) &&
+        !('code' in input) && !('email' in input));
+      return accounts.resolveLink(invitationDigest(input.link));
+    }
+
     check(typeof input.email === 'string' && input.email.length <= 254);
-    const name = input.email.trim().toLowerCase();
-    const grant = invitationDigest(input.code?.trim());
+    return { name: input.email.trim().toLowerCase(), grant: invitationDigest(input.code?.trim()) };
+  }
+
+  async function start(input) {
+    const { name, grant } = await invitation(input);
     check(grant && await accounts.invited(grant, name));
 
     const id = mac(['name', name]);

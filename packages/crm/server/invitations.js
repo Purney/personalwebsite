@@ -4,6 +4,14 @@ import { validId } from './portal-access.js';
 
 const day = 86400000;
 
+export function activationKey(code) {
+  if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(code)) {
+    throw new Error('Invalid invitation');
+  }
+
+  return createHash('sha256').update('portal-activation-v1:' + code).digest('hex');
+}
+
 export function invitationDigest(token) {
   if (typeof token !== 'string' || !/^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{22})$/.test(token)) {
     return null;

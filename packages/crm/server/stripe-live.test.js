@@ -252,6 +252,12 @@ describe('live billing controls with simulated Stripe responses', () => {
       const code = send.mock.calls[0][2].match(/^([a-zA-Z0-9_-]{22})$/m)[1];
       expect(send.mock.calls[0][0]).toBe(person.email);
       expect(JSON.stringify(await read())).not.toContain(code);
+      const link = send.mock.calls[0][3].match(/portal#activate=([a-f0-9]{64})"/)[1];
+      expect(send.mock.calls[0][2]).toContain('#activate=' + link);
+      expect(JSON.stringify(await read())).not.toContain(link);
+      expect(await accounts.resolveLink(invitationDigest(link))).toEqual({
+        name: person.email, grant: invitationDigest(code),
+      });
       const later = Date.now() + 13 * 3600000;
       await Promise.all([remindInvitations(db, send, later), remindInvitations(db, send, later)]);
       expect(send).toHaveBeenCalledTimes(2);
@@ -259,6 +265,7 @@ describe('live billing controls with simulated Stripe responses', () => {
       expect(send.mock.calls[1][3]).toContain('expires soon');
       expect(send.mock.calls[1][3]).not.toContain(code);
       await accounts.redeem(invitationDigest(code), { issuer, subject: 'primary', email: person.email });
+      await expect(accounts.resolveLink(invitationDigest(link))).rejects.toThrow();
       const primary = (await read()).project.member;
       await records.updateOne({ _id: id }, { $set: {
         'project.published': [{ section: 'milestones', title: 'Shared' }],

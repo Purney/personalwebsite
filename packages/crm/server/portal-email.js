@@ -1,15 +1,21 @@
+import { activationKey } from './invitations.js';
+
 const home = 'https://www.william-purnell.com/portal#activate';
 const font = "Inter,'Helvetica Neue',Helvetica,Arial,sans-serif";
 const table = 'role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"';
 const help = 'hello@william-purnell.com';
 
-function portalEmail({ preview, label, heading, emphasis, copy, code, verification, hint, button }) {
+export function activationUrl(code) {
+  return home + '=' + activationKey(code);
+}
+
+function portalEmail({ preview, label, heading, emphasis, copy, code, verification, hint, button, url = home }) {
   const size = verification ? 30 : 16;
   const spacing = verification ? 5 : 0.3;
   const action = button ? `<tr><td style="padding-top:26px">
     <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
       <td bgcolor="#22D3EE" align="center" style="mso-padding-alt:16px 24px">
-        <a href="${home}" style="display:inline-block;padding:16px 24px;font:700 13px/18px ${font};text-transform:uppercase;letter-spacing:1.5px;color:#020617;text-decoration:none">${button} &nbsp;→</a>
+        <a href="${url}" style="display:inline-block;padding:16px 24px;font:700 13px/18px ${font};text-transform:uppercase;letter-spacing:1.5px;color:#020617;text-decoration:none">${button} &nbsp;→</a>
       </td>
     </tr></table>
   </td></tr>` : '';
@@ -54,10 +60,6 @@ ${action}
 }
 
 export function invitationHtml(code, reader = false) {
-  if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(code)) {
-    throw new Error('Invalid invitation');
-  }
-
   return portalEmail({
     preview: 'Your private invitation is ready. Activate your account within 24 hours.',
     label: 'Project invitation',
@@ -65,9 +67,11 @@ export function invitationHtml(code, reader = false) {
     emphasis: 'client portal.',
     copy: (reader ? 'You can follow the updates I publish for your project.' :
       'Your project checklist is ready. We’ll use this space to share progress and review demos together.') +
-      '<br><br>Copy the code below, then open the portal and enter the email address that received this invitation.',
-    code, button: 'Activate your portal',
-    hint: 'Your invitation expires in 24 hours and can be used once. When you start, you’ll receive an eight-digit code to verify your email.',
+      '<br><br>Open your private link and select <strong>Send verification code</strong>. We’ll send the code to this inbox.',
+    url: activationUrl(code), button: 'Activate your portal',
+    hint: 'Your invitation is valid for 24 hours. Please don’t forward it.<br><br>If the button doesn’t work, open ' +
+      '<a href="' + home + '" style="color:#F8FAFC">manual setup</a> and enter this email address and invitation code:<br>' +
+      '<span style="font:15px/24px monospace;overflow-wrap:anywhere;user-select:all;color:#F8FAFC">' + code + '</span>',
   });
 }
 
@@ -89,13 +93,13 @@ export function verificationHtml(code) {
 
 export function reminderHtml(expires) {
   return portalEmail({
-    preview: 'Use the invitation code from your original welcome email.',
+    preview: 'Open your original welcome email to activate your portal.',
     label: 'Project invitation',
     heading: 'Your invitation',
     emphasis: 'expires soon.',
-    copy: 'Use the code in your original welcome email to activate your portal before ' +
+    copy: 'Select <strong>Activate your portal</strong> in your original welcome email before ' +
       new Date(expires).toUTCString() + '.',
-    button: 'Activate your portal',
+    button: 'Enter details manually',
     hint: 'If you need more time, reply to this email and I’ll arrange a new invitation.',
   });
 }

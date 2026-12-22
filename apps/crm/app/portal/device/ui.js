@@ -3,10 +3,24 @@ import { screen } from '../../../../../packages/crm/server/http.js';
 import { escape } from '../../guidance.js';
 
 const script = `
-if (location.hash === '#activate' && document.getElementById('activate')) {
-  document.getElementById('activate').open = true;
+let invitationLink;
+const prefix = '#activate=';
+
+if (location.hash.startsWith(prefix)) {
+  invitationLink = location.hash.slice(prefix.length);
+  history.replaceState(null, '', location.pathname);
+}
+
+if ((location.hash === '#activate' || invitationLink !== undefined) && document.getElementById('activate')) {
+  const linked = /^[a-f0-9]{64}$/.test(invitationLink);
+  document.getElementById('linked').hidden = !linked;
+  document.getElementById('activate').open = !linked;
   document.getElementById('returning').hidden = true;
   document.getElementById('back').textContent = 'Already registered? Sign in';
+
+  if (linked) {
+    document.querySelector('#activate summary').textContent = 'Enter details manually';
+  }
 }
 
 const statusLine = document.querySelector('#status');
@@ -45,7 +59,9 @@ async function run(input) {
   }
 
   if (result.verify) {
+    invitationLink = undefined;
     reveal('verify');
+    document.querySelector('#verify input').focus();
   } else if (result.name) {
     document.querySelector('#account').textContent = result.name;
     reveal('choose');
@@ -75,11 +91,20 @@ document.addEventListener('submit', async (event) => {
   statusLine.textContent = 'Please wait…';
 
   try {
-    await run({ ...inputs, action });
+    if (action === 'linked') {
+      await run({ action: 'setup', link: invitationLink });
+    } else {
+      await run({ ...inputs, action });
+    }
   } catch {
-    statusLine.textContent = action === 'authenticate' || action === 'register' || action === 'add'
-      ? 'Passkey not confirmed. Use a current browser and check your device. Restart setup if needed.'
-      : 'Unable to complete this step. Check your details or restart setup. For account changes, sign in again first.';
+    if (action === 'linked') {
+      statusLine.textContent = 'We couldn’t start setup. Open your newest invitation or enter the details manually. If it has expired, contact William.';
+    } else {
+      statusLine.textContent = action === 'authenticate' || action === 'register' || action === 'add'
+        ? 'Passkey not confirmed. Use a current browser and check your device. Restart setup if needed.'
+        : 'Unable to complete this step. Check your details or restart setup. For account changes, sign in again first.';
+    }
+
     statusLine.focus();
   } finally {
     form.reset();
@@ -111,10 +136,14 @@ function entry() {
     <details><summary>Use password and authenticator</summary>
     ${task('password', 'Sign in', '<label>Work email<input name="email" type="email" autocomplete="username" required></label>' +
       '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' + code)}</details></div>
+    <div id="linked" hidden><h2>Activate your portal</h2>
+    <p>We’ll send an eight-digit code to the email address that received your invitation.</p>
+    ${task('linked', 'Send verification code')}</div>
     <details id="activate"><summary>Activate your invitation</summary>${activate}</details>
     <details><summary>Lost access?</summary><p>Contact William for an independent identity check. Never share passwords or codes.</p>
     <a href="mailto:hello@william-purnell.com">Get help</a></details></section>
     <section id="verify" tabindex="-1" data-step hidden><h2>Check your inbox</h2>
+    <p>Enter the code within five minutes. Keep this tab open while you check your email.</p>
     ${task('verify', 'Continue', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>')}</section>
     <section id="choose" tabindex="-1" data-step hidden><h2>Choose how to sign in</h2>
     <p>Account · <strong id="account"></strong></p><p>Use your device’s fingerprint, face recognition or PIN.</p>

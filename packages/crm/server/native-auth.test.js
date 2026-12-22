@@ -7,7 +7,7 @@ import { cleanupDevices, nativeAuth, nativeIssuer } from './native-auth.js';
 import { digest } from './commercial.js';
 import { nativeLive, deviceRequest } from '../../../apps/crm/app/portal/device/handler.js';
 import { previewAccounts, previewConfig } from '../../../apps/crm/app/portal/device/preview.js';
-import { invitationDigest } from './invitations.js';
+import { activationKey, invitationDigest } from './invitations.js';
 
 const key = 'a'.repeat(64);
 const email = 'sample@example.invalid';
@@ -54,6 +54,35 @@ it('isolates the invitation and rejects cross-site form submissions', async () =
   await expect(deviceRequest(new Request(nativeIssuer, { method: 'POST', body: '{}',
     headers: { 'content-type': 'application/json', origin: 'https://example.com' } }), { auth: { act } })).rejects.toThrow();
   expect(act).not.toHaveBeenCalled();
+});
+
+it('keeps linked setup bound to the invited inbox and requires separate verification', async () => {
+  const db = client.db('linked');
+  const link = activationKey(code);
+  const accounts = previewAccounts(db, { grant, email, linkDigest: invitationDigest(link) });
+  const send = vi.fn();
+  const auth = nativeAuth(db, { space: 'preview', key, accounts, send });
+  await auth.prepare();
+
+  const start = (fields) => auth.act({ action: 'setup', link, ...fields }, '', '', 'local');
+  const table = db.collection('welcome_preview');
+  await table.insertOne({ _id: grant, expires: Date.now() - 1 });
+  await expect(start()).rejects.toThrow();
+  await table.updateOne({ _id: grant }, { $set: { expires: Date.now() + 60000 } });
+  await expect(start({ link: grant })).rejects.toThrow();
+  await expect(start({ link: invitationDigest(link) })).rejects.toThrow();
+  await expect(start({ email: 'other@example.invalid' })).rejects.toThrow();
+  await expect(start({ code })).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+
+  const result = await start();
+  expect(Object.keys(result).sort()).toEqual(['flow', 'verify']);
+  expect(send.mock.calls[0][0]).toBe(email);
+  expect(await accounts.invited(grant, email)).toBe(true);
+  await expect(auth.act({ action: 'register' }, result.flow, '', 'local')).rejects.toThrow();
+  await accounts.redeem(grant, { issuer: nativeIssuer, subject: 'registered', email });
+  await expect(start()).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it('only purges unlinked live credentials after the grace period', async () => {

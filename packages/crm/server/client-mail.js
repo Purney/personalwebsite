@@ -1,4 +1,4 @@
-import { invitationHtml, reminderHtml } from './portal-email.js';
+import { activationUrl, invitationHtml, reminderHtml } from './portal-email.js';
 import { available, clientMode, issueCode } from './client-area.js';
 import { invitationDigest } from './invitations.js';
 import { sendAlert } from './mail.js';
@@ -12,10 +12,10 @@ export function invitationText(code, reader) {
     'Welcome to your William Purnell client portal',
     reader ? 'You can follow published updates for your project.' :
       'Your workspace is ready. Start with your onboarding checklist so we can prepare your project together.',
-    '1. Open ' + home + '#activate and enter the email address that received this invitation.',
-    '2. Paste this private one-time code within 24 hours.\n\n' + code,
-    '3. Check your inbox for an eight-digit verification code. Create a passkey or choose a password and authenticator app. Then sign in with your new details.',
-    'Please keep this code private. I will never ask for your password or verification codes.',
+    'Open this private link within 24 hours and select Send verification code. Do not forward this email.',
+    activationUrl(code),
+    'Check this inbox for an eight-digit verification code. Create a passkey or choose a password and authenticator app.',
+    'If the link does not work, open ' + home + '#activate and enter your email address and this invitation code:\n\n' + code,
     'Questions? Contact hello@william-purnell.com.\n\nWilliam Purnell',
   ].join('\n\n');
 }
@@ -91,7 +91,7 @@ export async function remindInvitations(db, send = sendAlert, now = Date.now()) 
 
     await send(invite.email, 'Your portal invitation expires soon | William Purnell',
       'Your private invitation expires at ' + new Date(invite.expires).toUTCString() +
-      '. Use the code from your original email at ' + home + '. For help, contact hello@william-purnell.com.',
+      '. Open the activation link in your original welcome email. For help, contact hello@william-purnell.com.',
       reminderHtml(invite.expires));
     await rows.updateOne(query, { $set: { 'project.invitation.followUp': 'accepted' } });
   }

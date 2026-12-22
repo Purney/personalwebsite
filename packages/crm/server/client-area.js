@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { check, day, digest } from './commercial.js';
-import { invitationDigest } from './invitations.js';
+import { activationKey, invitationDigest } from './invitations.js';
 import { paidProject } from './workspace-sync.js';
 import { liveConfigured, liveReport } from './stripe-live.js';
 import { applyProject, portalDraft, projectTerms, projectVersion } from './live-project.js';
@@ -84,6 +84,7 @@ export async function issueCode(db, actor, id, form) {
 
     row.project.invitation = {
       digest: invitationDigest(code), email, expires: Date.now() + day, hash: row.project.hash,
+      ...(emailDelivery ? { linkDigest: invitationDigest(activationKey(code)) } : {}),
       role: reader ? 'reader' : 'primary', approvedBy: actor, issued: Date.now(),
       reminder, delivery: emailDelivery ? 'pending' : 'manual',
       ...(target ? { recovery, callbackVerified: Date.now() } : {}),
@@ -120,6 +121,16 @@ export function canRedeem(row, grant, verified, now) {
 
 export function clientAccounts(db) {
   return {
+    async resolveLink(linkDigest) {
+      check(clientMode() && liveConfigured() && typeof linkDigest === 'string' && /^[a-f0-9]{64}$/.test(linkDigest));
+      const row = await db.collection('opportunities').findOne({ 'project.invitation.linkDigest': linkDigest },
+        { projection: { 'project.invitation': 1 } });
+      const invitation = row?.project?.invitation;
+      check(invitation);
+
+      return { grant: invitation.digest, name: invitation.email };
+    },
+
     async invited(grant, email) {
       check(clientMode() && liveConfigured());
       const row = await db.collection('opportunities').findOne({ 'project.invitation.digest': grant });
