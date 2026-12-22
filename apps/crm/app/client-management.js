@@ -19,6 +19,26 @@ function inviteForm(form, primary, pending, email) {
     <details><summary>Share a code yourself</summary>${form('invite', 'Generate private code', fields)}</details></details>`;
 }
 
+function recoveryControls(person, primary, form) {
+  if (process.env.PORTAL_NATIVE_LIVE !== 'enabled') {
+    return '';
+  }
+
+  if (!person.suspended) {
+    return '<details><summary>Lost device or compromised account?</summary>' +
+      '<p>Suspension blocks this contact and cancels the pending project invitation. Other contacts keep their access.</p>' +
+      form('suspend-login', 'Suspend this sign-in', confirm +
+        '<input type="hidden" name="member" value="' + escape(person.id) + '">') + '</details>';
+  }
+
+  return '<strong>Sign-in suspended</strong><p>Call a previously verified number and confirm the authorised contact. ' +
+    'Check that the mailbox is secure. Share the replacement code privately on that call. This replaces any pending invitation.</p>' +
+    form('invite', 'Generate recovery code', '<input type="hidden" name="recovery" value="' + escape(person.id) + '">' +
+      (primary ? '' : '<input type="hidden" name="reader" value="' + escape(person.email) + '">') +
+      '<label><input type="checkbox" name="callback" value="yes" required>I confirmed the contact independently by phone.</label>' +
+      '<label><input type="checkbox" name="confirm" value="yes" required>I approve recovery for this email.</label>');
+}
+
 export async function management(row, db, form) {
   const p = row.project;
 
@@ -49,14 +69,15 @@ export async function management(row, db, form) {
 
   const contact = await db.collection('contacts').findOne({ _id: row.contactId });
   const activity = await db.collection('audit').find({ reference: row._id,
-    action: { $in: ['client-login-google', 'client-login-microsoft', 'client-login-passkey',
-      'client-invited', 'client-onboarded', 'client-activated', 'project-withdraw', 'project-remove-reader', 'project-cancel-invite'] },
+    action: { $in: ['client-login-google', 'client-login-microsoft', 'client-login-passkey', 'client-login-totp',
+      'client-invited', 'client-onboarded', 'client-activated', 'project-withdraw', 'project-remove-reader', 'project-cancel-invite',
+      'project-suspend-login', 'recovery-approved'] },
   }).sort({ at: -1 }).limit(20).toArray();
   const people = members(p);
   const cards = people.map((person, index) => {
     const primary = person === p.member;
     const login = activity.find((event) => event.actor === person.id && event.action.startsWith('client-login-'));
-    const view = available(row, Date.now()) ? clientView(row, person.id, Date.now()) : null;
+    const view = !person.suspended && available(row, Date.now()) ? clientView(row, person.id, Date.now()) : null;
     const preview = view ? clientPanel(view).replaceAll(' id="', ' id="contact-' + index + '-')
       .replaceAll(' href="#', ' href="#contact-' + index + '-') : 'Access ended';
 
@@ -64,6 +85,7 @@ export async function management(row, db, form) {
       <p>${login ? 'Last recorded sign-in · ' + time(login.at) + ' UK' : 'No sign-in in recent activity'}</p>
       <details><summary>Preview this contact’s portal</summary><p>Preview only. All actions are disabled.</p>
       <fieldset disabled style="min-width:0">${preview}</fieldset></details>
+      ${!p.end && !p.revocation ? recoveryControls(person, primary, form) : ''}
       ${primary ? '' : form('remove-reader', 'Remove this reader', confirm +
         '<input type="hidden" name="member" value="' + escape(person.id) + '">')}</section>`;
   }).join('');

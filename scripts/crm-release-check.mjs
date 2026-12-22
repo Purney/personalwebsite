@@ -6,6 +6,7 @@ const pages = [
   ['/crm', 'Sign in with Google'],
   ['/crm?report=overview', 'Sign in with Google'],
   ['/portal', 'Test access only'],
+  ['/portal/device', 'Sign in with a passkey'],
 ];
 
 for (const [path, expected] of pages) {
@@ -28,3 +29,19 @@ for (const [path, expected] of pages) {
 
   console.log('Passed', path);
 }
+
+const endpoint = origin + '/portal/device';
+const submit = (action, from = origin) => fetch(endpoint, {
+  method: 'POST', redirect: 'error', headers: { Origin: from, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ action }), signal: AbortSignal.timeout(30000),
+});
+
+assert.equal((await submit('setup')).status, 403);
+assert.equal((await submit('authenticate', 'https://example.invalid')).status, 403);
+const challenge = await submit('authenticate');
+assert.equal(challenge.status, 200);
+assert.match(challenge.headers.get('set-cookie') || '', /__Host-device-flow=.+HttpOnly; Secure; SameSite=Strict/i);
+const { options } = await challenge.json();
+assert.equal(options.rpId, new URL(origin).host);
+assert.equal(options.userVerification, 'required');
+console.log('Passed private setup, origin and passkey challenge checks');

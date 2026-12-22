@@ -279,6 +279,24 @@ describe('live billing controls with simulated Stripe responses', () => {
       }));
       expect(await accounts.identity(issuer, 'second')).toBeNull();
       expect((await accounts.identity(issuer, 'primary'))._id).toBe(primary.id);
+
+      vi.stubEnv('PORTAL_NATIVE_LIVE', 'enabled');
+      await saveProject(db, 'owner', id, new URLSearchParams({
+        action: 'suspend-login', member: primary.id, confirmed: 'yes', version: projectVersion(await read()),
+      }));
+      expect(await accounts.identity(issuer, 'primary')).toBeNull();
+      const suspended = await read();
+      expect(() => clientView(suspended, primary.id, Date.now())).toThrow();
+      await expect(issueCode(db, 'owner', id, await fields({ recovery: primary.id }))).rejects.toThrow();
+      const replacement = await issueCode(db, 'owner', id, await fields({ recovery: primary.id, callback: 'yes' }));
+      const grant = invitationDigest(replacement.code);
+      expect(await accounts.invited(grant, reader)).toBe(false);
+      expect(await accounts.invited(grant, person.email)).toBe(true);
+      const native = 'https://www.william-purnell.com/portal/device';
+      await accounts.redeem(grant, { issuer: native, subject: 'new', email: person.email });
+      expect(await accounts.identity(issuer, 'primary')).toBeNull();
+      expect((await accounts.identity(native, 'new'))._id).toBe(primary.id);
+      expect(await accounts.invited(grant, person.email)).toBe(false);
     } finally {
       vi.unstubAllEnvs();
     }

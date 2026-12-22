@@ -13,7 +13,8 @@ export async function POST(request) {
   const provided = Buffer.from(request.headers.get('authorization') || '');
   const expected = Buffer.from('Bearer ' + secret);
 
-  if (!clientMode(env) || env.PORTAL_PILOT_ENABLED !== 'false' || !env.PORTAL_CONNECTION_REGISTER ||
+  if (!clientMode(env) || env.PORTAL_NATIVE_LIVE === 'enabled' ||
+      env.PORTAL_PILOT_ENABLED !== 'false' || !env.PORTAL_CONNECTION_REGISTER ||
       !env.PORTAL_OIDC_CLIENT_ID || !secret || secret.length < 40 || provided.length !== expected.length ||
       !timingSafeEqual(provided, expected)) {
     return reply(404);

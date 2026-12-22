@@ -13,7 +13,9 @@ export function invitationText(code, reader) {
       'Your workspace is ready. Start with your onboarding checklist so we can prepare your project together.',
     '1. Open ' + home + ' and choose “Activate your invitation”.',
     '2. Paste this private one-time code within 24 hours.\n\n' + code,
-    '3. Use this email address and choose a sign-in method. If asked to verify your email, do that first, then return with your code and saved passkey. Keep using the same method on future visits.',
+    process.env.PORTAL_NATIVE_LIVE === 'enabled'
+      ? '3. Enter this email address and the eight-digit code we send you. Create a passkey or choose a password and authenticator app. Then sign in with your new details.'
+      : '3. Use this email address and choose a sign-in method. If asked to verify your email, do that first, then return with your code and saved passkey. Keep using the same method on future visits.',
     'Please keep this code private. I will never ask for your password or verification codes.',
     'Questions? Contact hello@william-purnell.com.\n\nWilliam Purnell',
   ].join('\n\n');

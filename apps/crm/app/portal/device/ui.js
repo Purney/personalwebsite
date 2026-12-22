@@ -1,0 +1,161 @@
+import { randomBytes } from 'node:crypto';
+import { screen } from '../../../../../packages/crm/server/http.js';
+import { escape } from '../../guidance.js';
+
+const script = `
+const statusLine = document.querySelector('#status');
+const reveal = (id) => {
+  for (const item of document.querySelectorAll('[data-step]')) {
+    item.hidden = item.id !== id;
+  }
+
+  statusLine.textContent = '';
+  document.getElementById(id).focus();
+};
+
+async function call(payload) {
+  const response = await fetch('/portal/device', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload), redirect: 'error',
+  });
+
+  if (!response.ok) {
+    throw new Error();
+  }
+
+  return response.json();
+}
+
+async function run(input) {
+  let result = await call(input);
+
+  if (result.options) {
+    const login = input.action === 'authenticate';
+    const credential = login
+      ? await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(result.options) })
+      : await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(result.options) });
+
+    result = await call({ action: login ? 'assert' : 'attest', response: credential.toJSON() });
+  }
+
+  if (result.verify) {
+    reveal('verify');
+  } else if (result.name) {
+    document.querySelector('#account').textContent = result.name;
+    reveal('choose');
+  } else if (result.qr) {
+    document.querySelector('#qr').src = result.qr;
+    document.querySelector('#secret').textContent = result.secret;
+    reveal('otp');
+  } else if (result.enrolled) {
+    document.querySelector('#otp').remove();
+    reveal('ready');
+  } else {
+    location.replace('/portal/device');
+  }
+}
+
+document.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!form.dataset.task) {
+    return;
+  }
+
+  event.preventDefault();
+  const action = form.dataset.task;
+  const inputs = Object.fromEntries(new FormData(form));
+  const buttons = document.querySelectorAll('[data-task] button');
+  buttons.forEach((button) => { button.disabled = true; });
+  statusLine.textContent = 'Please wait…';
+
+  try {
+    await run({ ...inputs, action });
+  } catch {
+    statusLine.textContent = action === 'authenticate' || action === 'register' || action === 'add'
+      ? 'Passkey not confirmed. Use a current browser and check your device. Restart setup if needed.'
+      : 'Unable to complete this step. Check your details or restart setup. For account changes, sign in again first.';
+    statusLine.focus();
+  } finally {
+    form.reset();
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+});
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    location.reload();
+  }
+});
+`;
+
+function task(action, label, content = '') {
+  return '<form method="post" action="/portal/device" data-task="' + action + '">' + content +
+    '<button>' + label + '</button></form>';
+}
+
+const code = '<label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>';
+
+function entry(pilot, company) {
+  const activate = pilot ? (company
+    ? '<p>Set up a separate test login for <strong>' + escape(company) + '</strong>. This closes your current portal session.</p>' +
+      task('setup', 'Set up test login')
+    : '<a href="/portal">Sign in with your existing test passkey first</a>') :
+    task('setup', 'Verify my email', '<label>Invited work email<input name="email" type="email" autocomplete="email" required></label>' +
+      '<label>Invitation code<input type="password" name="code" autocomplete="one-time-code" required></label>');
+
+  return `<section id="start" tabindex="-1" data-step>
+    ${pilot ? '<p>Fictional projects only · New sign-in test</p>' : ''}
+    ${company ? activate : task('authenticate', 'Sign in with a passkey')}
+    ${company ? '<p>Already set up?</p>' + task('authenticate', 'Use new passkey') : ''}
+    <details><summary>Use password and authenticator</summary>
+    ${task('password', 'Sign in', '<label>' + (pilot ? 'Test name (north or cedar)' : 'Work email') +
+      '<input name="email" type="' + (pilot ? 'text' : 'email') + '" autocomplete="username" required></label>' +
+      '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' + code)}</details>
+    ${company ? '' : '<details><summary>' + (pilot ? 'First time here?' : 'Activate your invitation') + '</summary>' + activate + '</details>'}
+    <details><summary>Lost access?</summary><p>Contact William for an independent identity check. Never share passwords or codes.</p>
+    <a href="mailto:hello@william-purnell.com">Get help</a></details></section>
+    <section id="verify" tabindex="-1" data-step hidden><h2>Check your inbox</h2>
+    ${task('verify', 'Continue', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>')}</section>
+    <section id="choose" tabindex="-1" data-step hidden><h2>Choose how to sign in</h2>
+    <p>Account · <strong id="account"></strong></p><p>Use your device’s fingerprint, face recognition or PIN.</p>
+    ${task('register', 'Create a passkey')}<details><summary>Prefer an authenticator app?</summary>
+    ${task('otp', 'Set up password and authenticator')}</details></section>
+    <section id="otp" tabindex="-1" data-step hidden><h2>Connect your authenticator</h2>
+    <p>Scan this private QR code in your app or enter the setup key. Complete this step within five minutes.</p>
+    <img id="qr" alt="Authenticator setup QR code" style="max-width:100%">
+    <details><summary>Show setup key</summary><code id="secret"></code></details>
+    ${task('confirm', 'Save sign-in details', '<label>New password (15–256 characters)<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>' + code)}</section>
+    <section id="ready" tabindex="-1" data-step hidden><h2>Setup complete</h2>
+    <p>Sign in with your new passkey or wait for the next authenticator code.</p><a href="/portal/device">Go to sign-in</a></section>
+    <p><a href="/portal/device">Restart sign-in</a>${pilot ? ' · <a href="/portal">Original portal</a>' : ''}</p>`;
+}
+
+function controls(current) {
+  const devices = current.user.devices || [];
+  const items = devices.map(({ id, created }, index) =>
+    '<li>Passkey ' + (index + 1) + ' · ' + new Date(created).toISOString().slice(0, 10) +
+    (current.device === id ? ' · Used now' : task('remove', 'Remove passkey ' + (index + 1),
+      '<input type="hidden" name="id" value="' + escape(id) + '">')) + '</li>');
+
+  return task('logout', 'Sign out') + '<details><summary>Manage sign-in</summary>' +
+    '<p>Sign in within the last five minutes to make changes. Changes sign you out everywhere.</p>' +
+    '<ul>' + items.join('') + '</ul>' + (devices.length < 5 ? task('add', 'Add a passkey') : '') +
+    task('revoke', 'Sign out on all devices') + '</details>';
+}
+
+export function devicePage(pilot, company, current, panel) {
+  const nonce = randomBytes(18).toString('base64');
+  const html = `<style>
+    [data-task] input{display:block;background:var(--ink);color:var(--paper);width:100%;margin:.5rem 0 1rem;padding:.7rem;border:1px solid #8395ae;border-radius:.55rem}
+    [data-task] button{padding:.65rem 1rem;background:var(--gold);color:var(--ink);border:0;font-weight:700;margin:.4rem 0}
+    summary{cursor:pointer}#status:empty{display:none}section{min-width:0}
+    </style><noscript>Enable JavaScript to use secure sign-in.</noscript>
+    <p id="status" tabindex="-1" role="status"></p>
+    ${current ? controls(current) + panel : entry(pilot, company)}
+    <script nonce="${nonce}">${script}</script>`;
+  const response = screen('portal', 200, html, null, Boolean(current));
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  response.headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'; script-src 'nonce-" + nonce + "'");
+  return response;
+}

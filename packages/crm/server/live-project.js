@@ -130,6 +130,12 @@ export function applyProject(row, form, now) {
   } else if (action === 'cancel-invite') {
     check(field('confirmed') === 'yes' && p.invitation);
     delete p.invitation;
+  } else if (action === 'suspend-login') {
+    const id = field('member');
+    const person = [p.member, ...(p.readers || [])].find((item) => item?.id === id);
+    check(process.env.PORTAL_NATIVE_LIVE === 'enabled' && field('confirmed') === 'yes' && person && !person.suspended);
+    person.suspended = now;
+    delete p.invitation;
   } else if (action === 'remove-reader') {
     const id = field('member');
     check(field('confirmed') === 'yes' && p.readers?.some((item) => item.id === id));

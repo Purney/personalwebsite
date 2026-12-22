@@ -44,8 +44,13 @@ export async function issueCode(db, actor, id, form) {
   const reminder = form.get('reminder') === 'yes';
   const start = form.get('onboard') === 'yes';
   const approved = form.get('recipient');
+  const recovery = form.get('recovery');
+  const verified = form.get('callback') === 'yes';
+  check(!form.has('recovery') || (recovery && verified && !start && !reminder &&
+    process.env.PORTAL_NATIVE_LIVE === 'enabled'));
   check(clientMode() && actor && liveConfigured() && form.get('confirm') === 'yes' &&
-    form.size === 3 + Number(reader) + Number(emailDelivery) + Number(reminder) + Number(start) + Number(Boolean(approved)) &&
+    form.size === 3 + Number(reader) + Number(emailDelivery) + Number(reminder) + Number(start) +
+      Number(Boolean(approved)) + (recovery ? 2 : 0) &&
     (!start || (!reader && emailDelivery)) && (!emailDelivery || reader || approved) &&
     (!reminder || emailDelivery) && (!emailDelivery ||
       (process.env.PORTAL_MAIL === 'enabled' && process.env.CRM_MAILGUN_KEY)));
@@ -62,7 +67,9 @@ export async function issueCode(db, actor, id, form) {
       }), Date.now());
     }
 
-    check(available(row, Date.now()) && !row.project.end && Boolean(row.project.member) === reader &&
+    const target = recovery && members(row.project).find((item) => item.id === recovery);
+    check(!recovery || (target?.suspended && reader === (target !== row.project.member)));
+    check(available(row, Date.now()) && !row.project.end && (target || Boolean(row.project.member) === reader) &&
       paidProject(row, await liveReport(db, session)));
 
     const contact = await db.collection('contacts').findOne({ _id: row.contactId }, { session });
@@ -72,12 +79,14 @@ export async function issueCode(db, actor, id, form) {
     const email = reader ? form.get('reader').trim().toLowerCase() : contact.email;
     check(!approved || approved === email);
     check(email.length <= 254 && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email) &&
-      members(row.project).length < 10 && !members(row.project).some((item) => item.email === email));
+      (target ? target.email === email : members(row.project).length < 10 &&
+        !members(row.project).some((item) => item.email === email)));
 
     row.project.invitation = {
       digest: invitationDigest(code), email, expires: Date.now() + day, hash: row.project.hash,
       role: reader ? 'reader' : 'primary', approvedBy: actor, issued: Date.now(),
       reminder, delivery: emailDelivery ? 'pending' : 'manual',
+      ...(target ? { recovery, callbackVerified: Date.now() } : {}),
     };
 
     if (start) {
@@ -89,7 +98,7 @@ export async function issueCode(db, actor, id, form) {
         actor, action: 'client-onboarded', reference: id, revision: row.project.revision, at: new Date(),
       }, { session });
     } else {
-      await persist(db, row, actor, 'client-invited', session);
+      await persist(db, row, actor, target ? 'recovery-approved' : 'client-invited', session);
     }
 
     return { email, code };
@@ -98,14 +107,26 @@ export async function issueCode(db, actor, id, form) {
 
 export function canRedeem(row, grant, verified, now) {
   const invitation = row?.project?.invitation;
-  return Boolean(invitation && available(row, now) && Boolean(row.project.member) === (invitation.role === 'reader') &&
-    !members(row.project).some((item) => item.email === invitation.email) && !row.project.end &&
+  const target = invitation?.recovery && members(row.project).find((item) => item.id === invitation.recovery);
+  const allowed = invitation?.recovery
+    ? target?.suspended && invitation.callbackVerified && target.email === invitation.email &&
+      (target !== row.project.member) === (invitation.role === 'reader')
+    : invitation && Boolean(row.project.member) === (invitation.role === 'reader') &&
+      !members(row.project).some((item) => item.email === invitation.email);
+  return Boolean(allowed && available(row, now) && !row.project.end &&
     invitation.hash === row.project.hash && invitation.digest === grant && invitation.expires > now &&
     verified.email === invitation.email && typeof verified.subject === 'string' && verified.subject.length > 0);
 }
 
 export function clientAccounts(db) {
   return {
+    async invited(grant, email) {
+      check(clientMode() && liveConfigured());
+      const row = await db.collection('opportunities').findOne({ 'project.invitation.digest': grant });
+      return canRedeem(row, grant, { email, subject: 'pending' }, Date.now()) &&
+        paidProject(row, await liveReport(db));
+    },
+
     async redeem(grant, verified) {
       check(clientMode() && liveConfigured() && /^[a-f0-9]{64}$/.test(grant));
       return db.client.withSession((session) => session.withTransaction(async () => {
@@ -114,12 +135,21 @@ export function clientAccounts(db) {
         const contact = await db.collection('contacts').findOne({ _id: row.contactId }, { session });
         const reader = row.project.invitation.role === 'reader';
         check(contact?.email === (reader ? row.project.member.email : verified.email));
+        const recovery = row.project.invitation.recovery;
         const member = {
-          id: randomBytes(16).toString('hex'), email: verified.email,
+          id: recovery || randomBytes(16).toString('hex'), email: verified.email,
           binding: digest([verified.issuer, verified.subject]), hash: row.project.hash, activated: Date.now(),
         };
         await db.collection('preferences').insertOne({ _id: 'client-binding:' + member.binding, member: member.id }, { session });
-        if (reader) {
+        if (recovery) {
+          check(verified.issuer === 'https://www.william-purnell.com/portal/device');
+          const target = members(row.project).find((item) => item.id === recovery);
+          await db.collection('preferences').deleteOne({
+            _id: 'client-binding:' + target.binding, member: recovery,
+          }, { session });
+          Object.assign(target, member);
+          delete target.suspended;
+        } else if (reader) {
           row.project.readers ??= [];
           row.project.readers.push(member);
         } else {
@@ -147,7 +177,7 @@ export function clientAccounts(db) {
       });
       const member = members(row?.project).find((item) => item.binding === binding);
 
-      if (!member || member.hash !== row.project.hash || !available(row, Date.now())) {
+      if (!member || member.suspended || member.hash !== row.project.hash || !available(row, Date.now())) {
         return null;
       }
 
@@ -159,7 +189,7 @@ export function clientAccounts(db) {
 export function clientView(row, member, now) {
   const p = row?.project;
   const person = members(p).find((item) => item.id === member);
-  check(member && person && person.hash === p.hash && available(row, now));
+  check(member && person && !person.suspended && person.hash === p.hash && available(row, now));
   const data = portalDraft({ ...p, portalDraft: p.published || [] }, now);
   check(data);
 

@@ -12,6 +12,7 @@ import { clientAccounts, clientMode, clientView, memberQuery, submitClient } fro
 import { boundedText } from '../../../../packages/crm/server/recording-review.js';
 import { downloadPdf } from '../../../../packages/crm/server/client-documents.js';
 import { clientPanel, welcome } from './client.js';
+import { nativeLive, nativeMember, nativePilot } from './device/handler.js';
 
 let auth;
 let liveAuth;
@@ -74,7 +75,8 @@ export async function pilotRequest(request, client, load, clientId, records) {
     const company = await client.projectFor(canonical);
 
     if (company !== 'north' && company !== 'cedar') {
-      return page(200, '<p>Test access only. Choose your saved passkey on the next screen and confirm on your device.</p>' + resetForm, 'start');
+      const alternative = nativePilot(process.env) ? '<p><a href="/portal/device">Try the new sign-in</a></p>' : '';
+      return page(200, '<p>Test access only. Choose your saved passkey on the next screen and confirm on your device.</p>' + alternative + resetForm, 'start');
     }
 
     try {
@@ -84,6 +86,7 @@ export async function pilotRequest(request, client, load, clientId, records) {
 
       return page(200, '<div class="identity"><small>Fictional project · Read only</small>' + title +
         '</div><p>This preview shows sample updates. It cannot receive files or support requests.</p>' +
+        (nativePilot(process.env) ? '<p><a href="/portal/device">Set up the new test login</a></p>' : '') +
         portalOverview(overview), 'logout', true);
     } catch {
       return page(403, 'This test project is unavailable.', 'logout');
@@ -174,6 +177,24 @@ export async function pilotRequest(request, client, load, clientId, records) {
 export async function portalPilot(request) {
   const env = process.env;
   const pin = env.PORTAL_TEST_PIN;
+
+  if (nativeLive(env)) {
+    const url = new URL(request.url);
+    if (url.pathname === '/portal' && request.method === 'GET') {
+      return new Response(null, { status: 303, headers: { Location: home + '/device', 'Cache-Control': 'no-store' } });
+    }
+
+    if (url.pathname !== '/portal/auth/start' || request.method !== 'POST') {
+      return page(404, 'This page is unavailable.');
+    }
+
+    try {
+      recordsDb ??= databaseFor('records', env).db;
+      return await pilotRequest(request, { resolveClient: () => nativeMember(request, env) }, null, null, recordsDb);
+    } catch {
+      return page(403, '<a href="/portal">Sign in again</a>');
+    }
+  }
 
   if (env.VERCEL_ENV !== 'production' || env.PORTAL_PILOT_ENABLED !== 'false' ||
       (!clientMode(env) && (env.PORTAL_TEST_SIGNIN !== 'enabled' || !/^[a-f0-9]{64}$/.test(pin))) ||
