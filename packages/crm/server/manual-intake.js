@@ -116,6 +116,14 @@ export async function slots(transport = fetch) {
 
 export async function schedule(db, actor, fields, transport = fetch, env = process.env) {
   const { id, ...guest } = details(fields);
+  const delivery = fields.get('delivery');
+
+  if (fields.getAll('delivery').length !== 1 || !['owner-quiet', 'owner', 'client', 'skip-quiet', 'skip'].includes(delivery)) {
+    throw new Error('Choose how to contact the guest');
+  }
+
+  const quiet = delivery.endsWith('-quiet');
+  const questions = delivery.split('-')[0];
   const topic = fields.get('topic')?.trim();
   const start = Number(fields.get('start'));
 
@@ -132,14 +140,39 @@ export async function schedule(db, actor, fields, transport = fetch, env = proce
     throw new Error('Review opt-out');
   }
 
-  const body = { action: 'create', requestId: id, ...guest, start, topic, zone: 'Europe/London' };
-  const stamp = String(Date.now());
+  const body = { action: 'create', requestId: id, ...guest, start, topic, quiet, questions, zone: 'Europe/London' };
   await db.collection('audit').insertOne({
-    _id: 'owner-booking:' + id, actor, action: 'approve-booking', at: new Date(),
+    _id: 'owner-booking:' + id, actor, quiet, questions, action: 'approve-booking', at: new Date(),
   });
-  const result = await booking(body, {
+  const result = await signedBooking(body, transport, env);
+
+  return {
+    confirmed: result.status === 'confirmed' && result.start === start, quiet, questions,
+    preparationToken: questions === 'owner' ? result.preparationToken : undefined,
+  };
+}
+
+async function signedBooking(body, transport, env) {
+  const stamp = String(Date.now());
+
+  return booking(body, {
     'x-owner-time': stamp, 'x-owner-booking': ownerSignature(body, stamp, env.CRM_SYNC_SECRET),
   }, transport);
+}
 
-  return result.status === 'confirmed' && result.start === start ? 'confirmed' : 'pending';
+export async function reopenQuestions(db, id, transport = fetch, env = process.env) {
+  const row = await db.collection('opportunities').findOne({
+    _id: 'booking:' + id, questions: 'owner', status: 'confirmed', prepared: false,
+    start: { $gt: new Date() }, outcome: { $ne: 'unsuccessful' },
+  });
+
+  if (!row || env.VERCEL_ENV !== 'production' || env.CRM_SYNC_ENABLED !== 'true' || !(env.CRM_SYNC_SECRET?.length >= 32)) {
+    throw new Error('Questions unavailable');
+  }
+
+  const result = await signedBooking({
+    action: 'owner-questions', id, revision: Math.floor(row.order / 10),
+  }, transport, env);
+
+  return result.preparationToken;
 }

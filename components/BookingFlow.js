@@ -105,16 +105,22 @@ export default function BookingFlow({ kind }) {
       history.replaceState(history.state, '', location.pathname);
     }
 
-    request(managing ? { action: 'inspect', token: token.current } : { action: 'slots' })
+    const manual = token.current.startsWith('owner-questions=');
+    const questions = manual || token.current.startsWith('questions=');
+    const payload = questions
+      ? { action: 'questions', token: token.current.split('=')[1], manual }
+      : { action: 'inspect', token: token.current };
+
+    request(managing ? payload : { action: 'slots' })
       .then((result) => {
         if (active) {
           setZone(local);
           setSandbox(result.sandbox === true);
           setCalendarPreview(result.calendarPreview === true);
-          setCurrent(managing ? result : null);
+          setCurrent(managing ? { ...result, manual } : null);
           setPreparationToken(result.preparationToken || '');
           setSlots(result.slots || []);
-          setStep(managing ? 'manage' : 'times');
+          setStep(questions ? 'questions' : managing ? 'manage' : 'times');
         }
       })
       .catch((reason) => {
@@ -204,7 +210,7 @@ export default function BookingFlow({ kind }) {
           </p>
         )}
         {step === 'loading' && <p role="status">Checking William’s calendar…</p>}
-        {current && ['manage', 'cancel', 'review', 'times'].includes(step) && (
+        {current && ['manage', 'questions', 'cancel', 'review', 'times'].includes(step) && (
           <div className="mb-5">
             <p className="text-kicker">Current appointment</p>
             <h2 className="mt-3 text-xl">{appointments[current.kind].title}</h2>
@@ -288,14 +294,15 @@ export default function BookingFlow({ kind }) {
             )}
           </div>
         )}
-        {preparationToken && ['confirmed', 'manage'].includes(step) && (
+        {preparationToken && ['confirmed', 'manage', 'questions'].includes(step) && (
           <CallPreparation
             key={preparationToken}
             kind={kind || current.kind}
             token={preparationToken}
             request={request}
             sandbox={sandbox}
-            expanded={!managing}
+            manual={current?.manual}
+            expanded={!managing || step === 'questions'}
           />
         )}
         {error && <p role="alert" className="mt-4 text-accent-amber">{error}</p>}

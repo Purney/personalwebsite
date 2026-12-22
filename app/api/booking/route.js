@@ -60,7 +60,7 @@ async function readBody(request) {
 async function execute(request) {
   const body = await readBody(request);
   const action = body?.action;
-  requireBooking(['slots', 'create', 'inspect', 'move', 'cancel', 'prepare'].includes(action));
+  requireBooking(['slots', 'create', 'inspect', 'move', 'cancel', 'prepare', 'owner-questions', 'questions'].includes(action));
 
   if (process.env.NODE_ENV === 'development' && process.env.BOOKING_SANDBOX === 'true' && !process.env.VERCEL) {
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(request.url).hostname);
@@ -81,10 +81,29 @@ async function execute(request) {
   const ip = request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown';
   await throttle(db, 'all:' + ip, 90);
 
-  if (action === 'prepare') {
-    const access = verifyToken(body.token, 'prepare');
+  const owner = isOwnerBooking(request.headers, body);
+
+  if (action === 'owner-questions') {
+    requireBooking(owner && /^[a-f0-9]{32}$/.test(body.id), 403);
+    const call = await lookup(db, body.id);
+    checkActive(call, body.revision);
+    requireBooking(call.questions === 'owner' && !call.preparationSent, 409);
+    return json(preparationAccess(call, true));
+  }
+
+  if (action === 'prepare' || action === 'questions') {
+    const manual = body.manual === true;
+    const access = verifyToken(body.token, manual ? 'owner-prepare' : 'prepare');
+
+    if (action === 'questions') {
+      const call = await lookup(db, access.id);
+      checkActive(call, access.revision);
+      requireBooking(!call.preparationSent, 409, 'These questions have already been completed.');
+      return json({ kind: call.kind, start: Number(call.starts_at), preparationToken: body.token });
+    }
+
     await throttle(db, 'prepare:' + access.id, 8);
-    await sendPreparation(db, access.id, access.revision, body.answers);
+    await sendPreparation(db, access.id, access.revision, body.answers, manual);
     scheduleTransfer(db, access.id);
 
     return json({ status: 'sent' });
@@ -104,7 +123,12 @@ async function execute(request) {
     guest = readGuest(body);
     requireBooking(!body.website && Number.isSafeInteger(body.start));
     await throttle(db, 'create:' + ip, 10);
-    if (!isOwnerBooking(request.headers, body)) {
+
+    if (owner) {
+      requireBooking(['owner', 'client', 'skip'].includes(body.questions) &&
+        typeof body.quiet === 'boolean' && !(body.quiet && body.questions === 'client'));
+    } else {
+      requireBooking(body.questions === undefined && body.quiet === undefined, 403);
       await verifyHuman(body.captcha);
     }
 
@@ -129,7 +153,10 @@ async function execute(request) {
   }
 
   const google = await calendar();
-  await reserve(db, { action, id, guest, revision, kind: body.kind, start: body.start });
+  await reserve(db, {
+    action, id, guest, revision, kind: body.kind, start: body.start,
+    ...(owner ? { quiet: body.quiet, questions: body.questions } : {}),
+  });
   const result = await processCall(db, google, id);
   scheduleTransfer(db, id);
 
@@ -142,7 +169,8 @@ async function execute(request) {
   }
 
   if (result.state === 'confirmed' && action !== 'cancel') {
-    return json({ status: 'confirmed', start: Number(result.starts_at), ...preparationAccess(result) });
+    return json({ status: 'confirmed', start: Number(result.starts_at),
+      ...preparationAccess(result, owner && result.questions === 'owner') });
   }
 
   return json({ status: 'pending' }, 202);

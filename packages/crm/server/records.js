@@ -34,6 +34,8 @@ export function readEvent(input) {
 
   return {
     source,
+    ...(!enquiry && ['owner', 'client', 'skip'].includes(input.questions)
+      ? { questions: input.questions, quiet: input.quiet === true } : {}),
     qualification: input.type === 'prepared' ? qualification(input.kind, input.qualification) : null,
     eventId: [source, input.revision, input.type].join(':'),
     order: input.revision * 10 + stages[input.type],
@@ -118,6 +120,11 @@ export async function recordEvent(db, event, dryRun = false) {
     const status = event.type === 'prepared' ? 'confirmed' : event.type;
     const change = { type: event.type, source: event.source, order: event.order, start: event.start };
     const extra = {};
+
+    if (current && event.questions) {
+      extra.questions = event.questions;
+      extra.quiet = event.quiet;
+    }
 
     if (event.qualification && (!previous || (previous.status !== 'cancelled' &&
         previous.kind === event.kind && (previous.qualificationOrder || 0) < event.order))) {

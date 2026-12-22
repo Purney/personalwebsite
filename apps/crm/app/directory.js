@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { opportunitiesFor } from '../../../packages/crm/server/inbox.js';
-import { addManual, schedule, slots } from '../../../packages/crm/server/manual-intake.js';
+import { addManual, reopenQuestions, schedule, slots } from '../../../packages/crm/server/manual-intake.js';
 import { validId } from '../../../packages/crm/server/portal-access.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { canAddProject } from '../../../packages/crm/server/live-quotes.js';
@@ -21,7 +21,10 @@ const styles = `
 .directory .controls,.directory .pair{display:grid;gap:1rem;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 .directory .controls{grid-template-columns:2fr 1fr auto;margin:1.5rem 0}
 .directory label{display:block;margin:.75rem 0;color:var(--muted)}
-.directory :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;padding:.65rem;background:var(--ink);color:var(--paper);border:1px solid #51617e;margin-top:.35rem}
+.directory :is(input:not([type=checkbox]):not([type=radio]),textarea,select){display:block;width:100%;padding:.65rem;background:var(--ink);color:var(--paper);border:1px solid #51617e;margin-top:.35rem}
+.directory fieldset{min-width:0;border:1px solid var(--line);padding:1rem;margin:1.5rem 0}
+.directory fieldset label{display:flex;gap:.65rem;align-items:baseline;cursor:pointer}
+.directory fieldset input{flex:none;accent-color:var(--accent)}
 .directory .controls label{margin:0}
 .directory article{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:.9rem;padding:1.1rem 0;border-top:1px solid var(--line);align-items:center}
 .directory article a{display:inline-block;padding:.45rem 0}
@@ -52,9 +55,9 @@ function entry(mode, person, times) {
   const history = mode === 'history';
   const client = mode === 'client';
   const hint = {
-    schedule: 'Choose an available 30-minute slot in UK time. Confirming creates the calendar event and sends the usual booking emails and reminders.',
+    schedule: 'Choose an available 30-minute slot in UK time. Choose who completes the questions and whether to notify the guest.',
     history: 'Record a conversation that already took place. No calendar invitation or client email will be sent.',
-    client: 'Create a client record without a booking. Start a new project from their record. Existing terms stay unchanged. This does not record payment or grant portal access.',
+    client: 'Save privately without sending an email or calendar invitation. Start a new project from their record. Existing terms stay unchanged. This does not record payment or grant portal access.',
     prospect: 'Save a private lead for research and follow-up. No email or invitation will be sent.',
   };
 
@@ -70,11 +73,21 @@ function entry(mode, person, times) {
     ${history ? '<label>Call date and time (UK)<input name="start" type="datetime-local" required></label>' : ''}
     ${booking ? `<label>Available times (UK)<select name="start" required><option value="">Choose a time</option>
       ${times.map((slot) => '<option value="' + slot + '">' + time(slot) + '</option>').join('')}</select></label>
-      <label>Meeting topic (visible to the guest)<input name="topic" maxlength="500" required></label>
-      <label><input type="checkbox" name="confirm" value="yes" required> I checked the guest and time and approve sending this invitation and reminders.</label>` :
+      <label>Meeting topic (visible if invited)<input name="topic" maxlength="500" required></label>
+      <fieldset><legend>Pre-qualification and guest emails</legend>
+        <strong>No guest emails</strong>
+        <p>Save a private Google Meet event on your calendar. Share the meeting details yourself. Your private brief stays enabled.</p>
+        <label><input type="radio" name="delivery" value="owner-quiet" required> I’ll enter the answers myself</label>
+        <label><input type="radio" name="delivery" value="skip-quiet"> Skip the questions</label>
+        <strong>Send an invitation and reminders</strong>
+        <label><input type="radio" name="delivery" value="client"> Include a link for the guest to answer</label>
+        <label><input type="radio" name="delivery" value="owner"> I’ll enter the answers myself</label>
+        <label><input type="radio" name="delivery" value="skip"> Skip the questions</label>
+      </fieldset>
+      <label><input type="checkbox" name="confirm" value="yes" required> I’ve checked the guest, time and email choice.</label>` :
       '<label>Private notes (optional)<textarea name="note" rows="4" maxlength="2000"></textarea></label>'}
     ${history ? '<label><input name="attended" value="yes" type="checkbox" required> I confirm this call took place.</label>' : ''}
-    <button>${booking ? 'Book and send invitation' : actions[mode]}</button></form></section>`);
+    <button>${booking ? 'Book call' : client ? 'Save without emailing' : actions[mode]}</button></form></section>`);
 }
 
 function rowView(row, report, detail) {
@@ -169,6 +182,14 @@ async function list(db, fields) {
     </section>`);
 }
 
+function questionnaire(token) {
+  if (!/^[a-f0-9]{32}\.\d+\.\d{13}\.[a-f0-9]{64}$/.test(token)) {
+    return '<p>Check the call brief for the latest questionnaire status.</p>';
+  }
+
+  return '<a href="/manage#owner-questions=' + token + '">Enter pre-qualification answers →</a>';
+}
+
 export async function clientDirectory(request, target, db, actor) {
   const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   const post = request.method === 'POST';
@@ -185,6 +206,15 @@ export async function clientDirectory(request, target, db, actor) {
 
   if (validId(target) && !post) {
     return await profile(db, target) || missing();
+  }
+
+  const questions = /^questions-([a-f0-9]{32})$/.exec(target);
+
+  if (post && questions) {
+    const token = await reopenQuestions(db, questions[1]).catch(() => null);
+
+    return page('<a href="/crm?brief=booking:' + questions[1] + '">← Call brief</a><h1>Pre-qualification</h1>' +
+      questionnaire(token));
   }
 
   const match = /^(prospect|client|schedule|history)(?:-([a-f0-9]{32}))?$/.exec(target);
@@ -218,9 +248,13 @@ export async function clientDirectory(request, target, db, actor) {
 
   try {
     if (mode === 'schedule') {
-      const status = await schedule(db, actor, fields);
-      return page(back(id) + (status === 'confirmed'
-        ? '<h1>Call booked</h1><p>The booking will appear in the workspace after synchronisation.</p>'
+      const result = await schedule(db, actor, fields);
+      const notice = result.quiet ? 'No guest emails or invitations. Share the meeting details yourself.' :
+        result.questions === 'client' ? 'The invitation includes a link to the questionnaire.' : 'Guest invitation and reminders enabled.';
+
+      return page(back(id) + (result.confirmed
+        ? '<h1>Call booked</h1><p>' + notice + '</p>' +
+          (result.questions === 'owner' ? questionnaire(result.preparationToken) : '')
         : '<h1>Booking pending</h1><p>Check your calendar before trying again.</p>'));
     }
 

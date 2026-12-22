@@ -129,6 +129,26 @@ it('records previous calls in UK time and protects repeated, ambiguous and opted
   await expect(insert('client')).rejects.toThrow();
 });
 
+it('reopens only an unanswered owner questionnaire for the current booking revision', async () => {
+  const { reopenQuestions } = await import('./manual-intake.js');
+  const { isOwnerBooking } = await import('../../../lib/scheduling/owner-request.js');
+  const call = { ...event, start: Date.now() + 86400000, questions: 'owner', quiet: true, revision: 2 };
+  expect((await receive(call)).status).toBe(204);
+
+  const transport = vi.fn(async (url, options) => {
+    const body = JSON.parse(options.body);
+    expect(body).toEqual({ action: 'owner-questions', id: call.id, revision: 2 });
+    expect(isOwnerBooking(new Headers(options.headers), body)).toBe(true);
+
+    return Response.json({ preparationToken: 'temporary' });
+  });
+
+  expect(await reopenQuestions(db, call.id, transport)).toBe('temporary');
+  expect((await receive({ ...call, type: 'prepared' })).status).toBe(204);
+  await expect(reopenQuestions(db, call.id, transport)).rejects.toThrow();
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
 it('requires owner approval and signs the exact booking once without exposing scheduling credentials', async () => {
   const { schedule } = await import('./manual-intake.js');
   const { isOwnerBooking } = await import('../../../lib/scheduling/owner-request.js');
@@ -150,7 +170,10 @@ it('requires owner approval and signs the exact booking once without exposing sc
 
   await expect(schedule(db, 'owner', fields, transport)).rejects.toThrow();
   fields.set('confirm', 'yes');
-  expect(await schedule(db, 'owner', fields, transport)).toBe('confirmed');
+  await expect(schedule(db, 'owner', fields, transport)).rejects.toThrow();
+  fields.set('delivery', 'owner-quiet');
+  expect(await schedule(db, 'owner', fields, transport)).toMatchObject({ confirmed: true, quiet: true, questions: 'owner' });
+  expect(JSON.parse(transport.mock.calls[0][1].body)).toMatchObject({ quiet: true, questions: 'owner' });
   await expect(schedule(db, 'owner', fields, transport)).rejects.toThrow();
   expect(transport).toHaveBeenCalledTimes(1);
   expect(await db.collection('opportunities').countDocuments()).toBe(0);

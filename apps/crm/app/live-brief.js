@@ -139,6 +139,11 @@ function render(row, person, path, report) {
     <p>${escape(person.suppliedCompany || 'Company not supplied')} · ${escape(person.email)}<br>
     ${offers[row.kind]} · ${row.projectName ? escape(row.projectName) : row.start ? time(row.start) + ' UK' : 'Contact enquiry'}</p>
     <a href="/crm?clients=${escape(row.contactId)}">Contact and projects</a>
+    ${row.questions ? `<p>${row.quiet ? 'Private booking · No guest emails' : 'Guest invitation and reminders enabled'} ·
+      ${row.prepared ? 'Answers received' : row.questions === 'skip' ? 'Questions skipped' :
+        row.questions === 'client' ? 'Guest questionnaire' : 'Owner questionnaire'}</p>` : ''}
+    ${!disabled && row.questions === 'owner' && !row.prepared && row.start > Date.now() ?
+      `<form method="post" action="/crm?clients=questions-${escape(row._id.slice(8))}"><button>Enter pre-qualification answers</button></form>` : ''}
     ${row.note ? '<p class="reminder">Private notes · ' + escape(row.note) + '</p>' : ''}
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
