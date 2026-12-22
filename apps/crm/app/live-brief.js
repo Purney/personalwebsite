@@ -12,8 +12,8 @@ const styles = `
 .brief label{display:block;margin:1rem 0;color:#becbe0}
 .brief input,.brief textarea,.brief select{display:block;box-sizing:border-box;width:100%;padding:.7rem;margin-top:.25rem;
 background:#080f1f;border:1px solid #63799b;color:#fff;font:inherit;border-radius:.4rem;color-scheme:dark}
-.brief button{background:#ffbf00;color:#080f1f;font-weight:700;border:none;padding:.7rem 1rem}
-.brief button:hover{background:#ffe188;color:#080f1f}
+.brief button{background:var(--accent);color:#080f1f;font-weight:700;border:none;padding:.7rem 1rem}
+.brief button:hover{background:white;color:#080f1f}
 .brief fieldset{border:0;margin:0;padding:0;min-width:0}
 .brief legend{font-weight:bold}
 .brief summary{font-weight:600}
@@ -25,7 +25,7 @@ background:#080f1f;border:1px solid #63799b;color:#fff;font:inherit;border-radiu
 #pipeline legend{margin-bottom:.55rem}
 #pipeline .actions button{background:#17253b;color:#edf2f9;border:1px solid #63799b}
 #pipeline .actions button:hover{background:#29416a}
-#pipeline .actions button[value="optout"],#pipeline .actions button[value="lost"]{color:#ffcf53}
+#pipeline .actions button[value="optout"],#pipeline .actions button[value="lost"]{color:var(--accent)}
 @media(max-width:44rem){.brief aside{grid-row:auto}}
 `;
 

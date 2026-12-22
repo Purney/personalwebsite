@@ -1,8 +1,10 @@
+@font-face { font-family: Inter; src: url('/fonts/inter-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap }
+:root { --accent: #22d3ee; --panel: #0b1426 }
 * { box-sizing: border-box }
-body { background: #060b17; color: #edf2fb; font: 1rem/1.55 system-ui, sans-serif; max-width: 1160px; padding: 0 5%; margin: auto }
+body { background: #050a17; color: #f8fafc; font: 1rem/1.55 Inter, Arial, sans-serif; max-width: 1160px; padding: 0 5%; margin: auto }
 header, nav, .actions { display: flex; flex-wrap: wrap; gap: .6rem }
 header { justify-content: space-between; padding: 1.6rem 0; border-bottom: 1px solid #303c53 }
-header b, main > small { text-transform: uppercase; color: #ffca18; letter-spacing: .15em; font-size: .8rem; font-weight: 750 }
+header b, main > small { text-transform: uppercase; color: var(--accent); letter-spacing: .15em; font-size: .8rem; font-weight: 750 }
 nav { margin: 1.3rem 0 2rem }
 a, button, input, select, textarea { border: 1px solid #546580; padding: .65rem .9rem; background: #10192a; font: inherit; color: inherit; border-radius: .45rem; min-height: 44px }
 textarea { width: 100%; display: block; resize: vertical; margin-top: .4rem; background: #060b17 }
@@ -10,8 +12,8 @@ textarea { width: 100%; display: block; resize: vertical; margin-top: .4rem; bac
 .choices dd { margin-bottom: 1rem }
 .reminder { white-space: pre-line }
 a, button, summary { cursor: pointer; text-decoration: none }
-a:hover, button:hover { border-color: #ffca18 }
-[aria-current], .primary { background: #ffca18; color: #080e1b; font-weight: 700; border-color: #ffca18 }
+a:hover, button:hover { border-color: var(--accent) }
+[aria-current], .primary { background: var(--accent); color: #080e1b; font-weight: 700; border-color: var(--accent) }
 :focus-visible { outline: 3px solid white; outline-offset: 4px }
 h1, h2 { letter-spacing: -.035em; line-height: 1.16; margin: 0 0 .7rem }
 h1 { font-size: clamp(2.25rem, 5vw, 4rem); margin-top: .5rem }
@@ -21,23 +23,23 @@ p { color: #d5dfef; margin: .65rem 0 }
 .intro { font-size: 1.15rem; margin-bottom: 1.8rem }
 .columns { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1rem }
 section { padding: clamp(1rem, 3vw, 1.6rem); background: #10192a; border: 1px solid #293852; margin-bottom: 1rem; border-radius: .75rem; overflow-wrap: anywhere }
-.fit { border-top: 3px solid #ffca18 }
-strong { color: #ffca18; font-size: 1.55rem }
+.fit { border-top: 3px solid var(--accent) }
+strong { color: var(--accent); font-size: 1.55rem }
 small, dt, header span, footer { font-size: .9rem; color: #b5c6de }
 dl { display: grid; grid-template-columns: 7rem 1fr; gap: .8rem; margin: 1.2rem 0 }
 dd { margin: 0 }
 ol { padding-left: 1.3rem }
 li { padding: 0 0 .85rem .45rem }
-li::marker, summary, [role=alert] { color: #ffca18; font-weight: bold }
+li::marker, summary, [role=alert] { color: var(--accent); font-weight: bold }
 label, select, input { display: block; width: 100%; margin: .5rem 0 1rem }
 footer { padding: 1rem 0 3rem }
-.pricing { border-top: 3px solid #ffca18 }
+.pricing { border-top: 3px solid var(--accent) }
 .pricing h2 { margin: .4rem 0 1rem }
 .price-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem }
 .price-list div { padding: .65rem; background: #080f1f; border-radius: .45rem }
 .price-list dt { margin: 0; font-size: .85rem }
 .price-list dd { font-size: 1.35rem; font-weight: 700 }
-.price-list div:nth-child(even) dd, .caution { color: #ffcf53 }
+.price-list div:nth-child(even) dd, .caution { color: var(--accent) }
 .pricing ul { padding-left: 1.2rem }
 @media (max-width: 760px) {
   .columns, dl { display: block }

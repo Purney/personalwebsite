@@ -168,8 +168,8 @@ function entry() {
     <section id="verify" tabindex="-1" data-step hidden><h2>Check your inbox</h2>
     <p>Enter the code within five minutes. Keep this tab open while you check your email.</p>
     ${task('verify', 'Continue', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>')}</section>
-    <section id="choose" tabindex="-1" data-step hidden><h2>Choose how to sign in</h2>
-    <p>Use your device’s fingerprint, face recognition or PIN. Your project will open after setup.</p>
+    <section id="choose" tabindex="-1" data-step hidden><h2>Choose how to<br><em>sign in.</em></h2>
+    <p>Use your face, fingerprint or device PIN to create a passkey. Your project will open automatically.</p>
     ${task('register', 'Create a passkey')}<details><summary>Prefer an authenticator app?</summary>
     ${task('otp', 'Set up password and authenticator')}</details></section>
     <section id="otp" tabindex="-1" data-step hidden><h2>Connect your authenticator</h2>
@@ -200,19 +200,24 @@ export function devicePage(current, panel) {
   const nonce = randomBytes(18).toString('base64');
   const html = `<style>
     [data-task] input{display:block;background:var(--ink);color:var(--paper);width:100%;margin:.5rem 0 1rem;padding:.7rem;border:1px solid #8395ae;border-radius:.55rem}
-    [data-task] button{padding:.65rem 1rem;background:var(--gold);color:var(--ink);border:0;font-weight:700;margin:.4rem 0}
-    .focus{padding:1.3rem;border:1px solid var(--line);border-left:4px solid var(--gold);background:var(--panel);border-radius:.8rem;margin:1rem 0}
-    .focus h2{margin:.25rem 0 1rem}.focus a{display:inline-block;padding:.65rem 1rem;background:var(--gold);color:var(--ink);font-weight:700;text-decoration:none;border-radius:.5rem}
-    .focus progress{display:block;width:100%;margin:.5rem 0 1rem}.portal main>div>section{margin-bottom:1.6rem}
+    .portal [data-task] button{margin:.4rem 0}
+    .focus{padding:clamp(1.25rem,4vw,2.25rem);border:1px solid var(--line);background:linear-gradient(125deg,#0a2030,#10162b 70%);margin:1rem 0}
+    .focus h2{font-size:clamp(1.65rem,4vw,2.5rem);letter-spacing:-.045em;margin:.25rem 0 1rem}.focus a{display:inline-block}
+    .portal main>div>section{margin-bottom:1.6rem;overflow-wrap:anywhere}
+    .portal main>div>section:not(.focus){border-top:1px solid var(--line);padding-top:.5rem}
+    .portal main>div form:not([data-task]){margin:1rem 0}
+    .portal main>div form:not([data-task]) button{margin-top:.4rem}
     .portal main ul{padding-inline-start:1.3rem}.portal main li{margin-bottom:.8rem}.portal input:not([type=hidden]),.portal select{display:block;padding:.6rem;margin:.4rem 0;border:1px solid #8295ad;border-radius:.4rem;width:min(32rem,100%)}
     summary{cursor:pointer}#status:empty{display:none}section{min-width:0}
+    .portal main input,.portal main select{background:var(--ink);color:var(--paper)}
+    .portal main>div>details{border-top:1px solid var(--line);padding:1rem 0}
     </style><noscript>Enable JavaScript to use secure sign-in.</noscript>
     <p id="status" tabindex="-1" role="status"></p>
     ${current ? panel + controls(current) : entry()}
     <script nonce="${nonce}">${script}</script>`;
   const response = screen('portal', 200, html, null, Boolean(current));
   response.headers.set('Referrer-Policy', 'no-referrer');
-  response.headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
+  response.headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; " +
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'; script-src 'nonce-" + nonce + "'");
   return response;
 }

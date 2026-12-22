@@ -21,7 +21,7 @@ ${action === 'start' ? '<details><summary>Looking for your project?</summary><p>
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com",
       'Cache-Control': 'private, no-store',
       'Referrer-Policy': 'origin',
       'X-Robots-Tag': 'noindex, nofollow',

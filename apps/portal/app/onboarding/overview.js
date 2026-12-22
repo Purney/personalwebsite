@@ -6,7 +6,6 @@ export const overviewStyles = `
 .portal main,.portal header{max-width:70rem;margin:auto;padding:1.25rem clamp(1rem,4vw,3rem)}
 .portal header{display:flex;align-items:center;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .portal button{background:transparent;border:1px solid #617592;color:var(--paper);padding:.5rem 1rem}
-.portal main>h1{font-size:1rem;color:var(--gold);letter-spacing:0}
 .portal .identity h2{font-size:clamp(2rem,5vw,3.2rem);margin:.5rem 0}
 .identity p{margin:.4rem 0}
 .identity small{color:#b5dfd8}
@@ -14,7 +13,7 @@ export const overviewStyles = `
 .portal-jump a{display:flex;align-items:center;padding:.6rem .85rem;min-height:44px;background:#17283f;color:#e0ebff;border-radius:.5rem;text-decoration:none}
 .portal-jump a:hover{background:#254162}
 .project-view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.6rem 0}
-.project-view section{min-width:0;border:1px solid #304058;border-radius:.85rem;background:#121d30;padding:1.4rem;overflow-wrap:anywhere;margin:0}
+.project-view section{min-width:0;border:1px solid var(--line);background:var(--panel);padding:1.4rem;overflow-wrap:anywhere;margin:0}
 .project-view h2{font-size:1.25rem;margin:0 0 .4rem}
 .project-view ul{list-style:none;padding:0;margin:0}
 .project-view li{border-top:1px solid #304058;padding:.85rem 0;color:#e2e8f0;display:flex;gap:.8rem}
@@ -22,7 +21,7 @@ export const overviewStyles = `
 .project-view li:last-child{padding-bottom:0}
 .project-view p{color:#becbe0;margin:.3rem 0 1rem}
 .project-view .empty{margin:0;padding-top:.8rem;border-top:1px solid #293852}
-.project-view section:first-child{border-top:3px solid #ffbf00}
+.project-view section:first-child{border-top:3px solid var(--accent)}
 .project-view section:only-child{grid-column:1/-1}
 @media(max-width:44rem){.project-view{grid-template-columns:1fr}}
 `;

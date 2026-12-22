@@ -125,20 +125,20 @@ export const pipelineStyles = `
 .engagement form{margin:.5rem 0}
 .engagement button{white-space:normal;height:auto;max-width:100%;overflow-wrap:anywhere}
 .pipeline nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:1.5rem 0}
-.pipeline nav a{display:block;padding:1rem;background:#101b2e;border:1px solid #394961;border-radius:.7rem;text-decoration:none;color:#edf2f9}
+.pipeline nav a{display:block;padding:1rem;background:var(--panel);border:1px solid #394961;border-radius:.7rem;text-decoration:none;color:#edf2f9}
 .pipeline nav span,.pipeline small{display:block;font-size:.9rem;color:#b5c6de;margin-top:.3rem}
-.pipeline nav [aria-current]{background:#202333;border-color:#ffca18;color:#ffca18}
-.pipeline a:not(nav a){color:#ffcf53;text-underline-offset:.2rem;background:none;border:0;padding:0;text-decoration:underline}
+.pipeline nav [aria-current]{background:#202333;border-color:var(--accent);color:var(--accent)}
+.pipeline a:not(nav a){color:var(--accent);text-underline-offset:.2rem;background:none;border:0;padding:0;text-decoration:underline}
 .pipeline .panels{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:1rem}
-.pipeline section{background:#101829;border:1px solid #293852;padding:clamp(1rem,2vw,1.5rem);border-radius:.75rem;margin-bottom:1rem;overflow-wrap:anywhere}
+.pipeline section{background:var(--panel);border:1px solid #293852;padding:clamp(1rem,2vw,1.5rem);border-radius:.75rem;margin-bottom:1rem;overflow-wrap:anywhere}
 .pipeline h2{margin:.4rem 0;font-size:1.4rem}
-.pipeline strong,.pipeline legend{color:#ffcf53;font-size:.9rem;font-weight:700}
-.pipeline article{background:#080f1f;border-left:3px solid #ffcf53;padding:1rem}
+.pipeline strong,.pipeline legend{color:var(--accent);font-size:.9rem;font-weight:700}
+.pipeline article{background:#080f1f;border-left:3px solid var(--accent);padding:1rem}
 .pipeline .letter{white-space:pre-line}
 .pipeline fieldset{border:0;border-top:1px solid #394961;margin:1rem 0 0;padding:.5rem 0 0;min-width:0}
 .pipeline legend{padding-right:.8rem}
 .pipeline button{margin:.25rem .35rem .25rem 0}
-.pipeline button[value=approve],.pipeline button[value=attended]{background:#ffcf53;color:#060b17}
+.pipeline button[value=approve],.pipeline button[value=attended]{background:var(--accent);color:#060b17}
 .pipeline ol,.pipeline ul{list-style:none;padding:0;margin-bottom:0}
 .pipeline li{padding:.7rem 0;border-bottom:1px solid #293852}
 .pipeline li:last-child{border:0}

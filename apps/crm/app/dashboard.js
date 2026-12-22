@@ -160,47 +160,45 @@ export function ownerPage(content, styles = '', title = 'Owner workspace', navig
 <title>${escape(title)} | William Purnell</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#050a17;color:#edf2f9;font:1rem/1.55 system-ui,sans-serif}
 main,header{max-width:74rem;margin:auto;padding:1.5rem 5vw}
 header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #263148}
-strong,h3{font-size:.8rem;letter-spacing:.13em;color:#ffbf00;text-transform:uppercase}
+strong,h3{font-size:.8rem;letter-spacing:.13em;color:var(--accent);text-transform:uppercase}
 h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.05em;line-height:1.1;margin:1rem 0}
 h2{font-size:1.3rem}
 p,span,ol{color:#becbe0}
 span{display:block;font-size:.92rem}
 .grid{display:grid;grid-template-columns:2fr 1fr;gap:clamp(1rem,5vw,4rem)}
-a{color:#ffcf53;text-underline-offset:.23em}
+a{color:var(--accent);text-underline-offset:.23em}
 nav{display:flex;flex-wrap:wrap;gap:.6rem;margin:1.5rem 0}
 nav a{padding:.65rem .9rem;border-radius:.45rem;background:#142139;text-decoration:none}
-nav [aria-current]{background:#ffbf00;color:#050a17;font-weight:700}
-.brief section{padding:1.1rem;background:#101829;border:1px solid #293852;border-radius:.7rem;margin-bottom:1rem}
+nav [aria-current]{background:var(--accent);color:#050a17;font-weight:700}
+.brief section{padding:1.1rem;background:var(--panel);border:1px solid #293852;border-radius:.7rem;margin-bottom:1rem}
 .brief h2{margin-top:0}
 .brief dt,small{color:#becbe0}
 .brief dd{margin:0 0 .8rem}
 .brief li{margin-bottom:.7rem}
 .reminder{white-space:pre-line}
-.brief .pricing{border-top:3px solid #ffbf00}
+.brief .pricing{border-top:3px solid var(--accent)}
 .brief .pricing h2{margin:.4rem 0 1rem}
 .price-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
 .price-list div{padding:.65rem;background:#080f1f;border-radius:.45rem}
 .price-list dt{font-size:.85rem}
 .price-list div dd{margin:0;font-size:1.35rem;font-weight:700}
-.price-list div:nth-child(even) dd,.caution{color:#ffcf53}
+.price-list div:nth-child(even) dd,.caution{color:var(--accent)}
 .pricing ul{padding-left:1.2rem}
 .brief>div{min-width:0}
 section,aside{min-width:0;overflow-wrap:anywhere}
 summary,article{padding:1rem 0;border-top:1px solid #344056}
 summary{cursor:pointer}
-summary::marker{color:#ffbf00}
-.history{background:#101829;padding:.5rem 1rem;border-radius:.4rem}
+summary::marker{color:var(--accent)}
+.history{background:var(--panel);padding:.5rem 1rem;border-radius:.4rem}
 #retention{margin-top:2rem;border-top:1px solid #344056}
 #retention form{display:flex;gap:.6rem;flex-wrap:wrap;padding-bottom:1rem}
 #retention form p{flex-basis:100%;margin-bottom:.25rem}
 button{border:1px solid #63799b;background:transparent;color:#e2e8f0;font:inherit;padding:.55rem 1rem;border-radius:.35rem;cursor:pointer;min-height:44px}
 article button{margin-top:.6rem}
-button:hover,summary:hover{color:#ffcf53}
-:focus-visible{outline:3px solid #ffbf00;outline-offset:4px}
-mark{background:#ffbf00;color:#050a17;font-size:.8rem;padding:.12rem .4rem;border-radius:.2rem}
+summary:hover{color:var(--accent)}
+mark{background:var(--accent);color:#050a17;font-size:.8rem;padding:.12rem .4rem;border-radius:.2rem}
 @media(max-width:44rem){.grid{grid-template-columns:1fr}aside{grid-row:1}header{gap:.5rem}}
 ${styles}
 ${workspaceStyle}
@@ -209,35 +207,36 @@ main,header{max-width:80rem;padding:1.5rem clamp(1rem,4vw,3rem)}
 .appbar>a{text-decoration:none}
 .appbar nav{margin:0 auto 0 1rem;gap:.25rem}
 .appbar nav a{background:none;color:#c6d4eb;font-size:.95rem;font-weight:600}
-.appbar nav a:hover,.appbar nav a[aria-current]{background:#1b2a42;color:var(--gold)}
+.appbar nav a:hover,.appbar nav a[aria-current]{background:#1b2a42;color:var(--accent)}
 .appbar form{margin:0}
 .appbar button{font-size:.92rem}
 .grid{gap:1.25rem;grid-template-columns:minmax(0,1.8fr) minmax(17rem,1fr)}
 .grid>div{min-width:0}
 .desk h1{margin-bottom:0}
 .desk>p{margin-top:.35rem}
-.desk section,.report .grid>section,.report aside{background:var(--panel);border:1px solid var(--line);border-radius:.85rem;margin:0 0 1.25rem;padding:1.35rem}
+.desk section,.report .grid>section,.report aside{background:var(--panel);border:1px solid var(--line);margin:0 0 1.25rem;padding:1.35rem}
 .desk h2,.report .grid h2:first-child{margin:0}
 .desk h2+p{font-size:.94rem;margin-top:.45rem}
 .summary-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.85rem}
-.summary-links a{display:flex;align-items:center;gap:.9rem;color:#d6e1f2;border:1px solid var(--line);background:#101b2e;padding:1rem;font-size:.95rem;border-radius:.8rem}
-.summary-links a b{font-size:1.55rem;color:var(--gold);font-variant-numeric:tabular-nums}
-.summary-links a:hover,.jump a:hover{border-color:var(--gold)}
-.next-step{border:1px solid var(--line);border-left:4px solid var(--gold);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding:1rem;margin:1rem 0;border-radius:.75rem;background:var(--panel)}
+.summary-links a{display:flex;align-items:center;gap:.9rem;color:#d6e1f2;border:1px solid var(--line);background:var(--panel);padding:1rem;font-size:.95rem;border-radius:0;min-width:0;overflow-wrap:anywhere}
+.summary-links a b{font-size:1.55rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.summary-links a:hover,.jump a:hover{border-color:var(--accent)}
+.next-step{border:1px solid var(--line);border-left:4px solid var(--accent);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding:1rem;margin:1rem 0;border-radius:.75rem;background:var(--panel)}
 .next-step strong{color:var(--paper)}.next-step .open{display:inline-block}
 @media print{.next-step{display:none}}
 .opportunity{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5rem}
 .opportunity details{grid-column:1/-1}
 .opportunity summary{padding:.5rem 0;border:0;color:#b9c8df;font-size:.93rem}
-.open{border-radius:.5rem;background:var(--gold);color:var(--ink);padding:.75rem 1rem;font-weight:700;text-decoration:none}
-.open:hover{background:#ffdc81;color:var(--ink)}
+.open{display:inline-block}
+.open:hover{background:white;color:var(--ink)}
 main .jump a{border:1px solid var(--line);color:#e1ebfb}
 main h3,main strong{font-size:.95rem;letter-spacing:0;text-transform:none}
 main :is(input,select,textarea){border-radius:.45rem;min-width:0}
 main :is(input,select):not([type=checkbox],[type=hidden]){min-height:44px}
 main input[type=checkbox]{width:1.1rem;height:1.1rem;vertical-align:middle}
 main button{white-space:normal;overflow-wrap:anywhere}
-main button:hover{border-color:var(--gold)}
+main :is(.project,.quote,.recording,.brief) button{font-size:.85rem;letter-spacing:.06em;border-radius:0}
+main button:hover{border-color:var(--accent)}
 main summary{min-height:44px}
 main .project,main .quote,main .recording{margin-inline:auto}
 main .project form,main .quote form{margin-block:.9rem}
@@ -258,7 +257,7 @@ ${navigation ? `<nav aria-label="Owner navigation">
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'X-Robots-Tag': 'noindex, nofollow',
       'Referrer-Policy': 'origin',
       'X-Content-Type-Options': 'nosniff',

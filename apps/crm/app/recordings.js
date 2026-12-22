@@ -7,11 +7,11 @@ import { escape, time } from './guidance.js';
 
 const styles = `
 .recording{max-width:48rem;overflow-wrap:anywhere}
-.recording section{margin:1.5rem 0;padding:1rem;background:#101829;border:1px solid #293852;border-radius:.7rem}
+.recording section{margin:1.5rem 0;padding:1rem;background:var(--panel);border:1px solid #293852;border-radius:.7rem}
 .recording label{display:block;margin:1rem 0}
 .recording textarea{width:100%;background:#050a17;color:inherit;font:inherit;padding:.7rem;border:1px solid #8292ad}
 .recording input{width:1.25rem;height:1.25rem;vertical-align:middle}
-.recording button{background:#ffbf00;color:#080f1f;font-weight:bold;padding:.8rem}
+.recording button{background:var(--accent);color:#080f1f;font-weight:bold;padding:.8rem}
 `;
 
 export function discoveryPanel(row) {

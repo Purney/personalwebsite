@@ -21,6 +21,7 @@ const persistent = process.argv.includes('--persistent');
 const port = persistent ? 4318 : 4317;
 const origin = 'http://' + host + ':' + port;
 const css = await readFile(new URL('../apps/crm/preview/style.css', import.meta.url));
+const inter = await readFile(new URL('../public/fonts/inter-latin.woff2', import.meta.url));
 async function localCluster() {
   if (!persistent) {
     return MongoMemoryReplSet.create({ replSet: { count: 1, ip: host } });
@@ -57,7 +58,7 @@ for (const example of examples) {
 
 async function handle(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -65,6 +66,10 @@ async function handle(req, res) {
 
   if (req.headers.host !== host + ':' + port || !['GET', 'POST'].includes(req.method)) {
     return res.writeHead(403).end();
+  }
+
+  if (req.url === '/fonts/inter-latin.woff2' && req.method === 'GET') {
+    return res.writeHead(200, { 'Content-Type': 'font/woff2' }).end(inter);
   }
 
   if (req.url === '/style.css' && req.method === 'GET') {

@@ -27,7 +27,7 @@ ${app === 'portal' && action === 'start' ? '<details><summary>Can’t use your p
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https:",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https:",
       'Cache-Control': 'private, no-store',
       'Referrer-Policy': 'origin',
       'X-Robots-Tag': 'noindex, nofollow',
@@ -82,7 +82,7 @@ export function privateRoutes(app, env = process.env) {
               tlsAllowInvalidHostnames: false, maxPoolSize: 3 }).db(env.PORTAL_READ_DB);
             if (!id) {
               const agreements = await auth.agreements(request, published);
-              const links = agreements.map((value, i) => `<p><a style="color:#ffbf00" href="/portal?agreement=${value}">Open agreement ${i + 1}</a></p>`);
+              const links = agreements.map((value, i) => `<p><a style="color:var(--accent)" href="/portal?agreement=${value}">Open agreement ${i + 1}</a></p>`);
               return screen(app, 200, links.join('') || 'No active agreements.', 'logout');
             }
 

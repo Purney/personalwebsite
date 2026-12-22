@@ -10,13 +10,13 @@ import { approveBilling, billingView, stages } from '../../../packages/crm/serve
 
 const styles = `
 .quote{max-width:54rem;overflow-wrap:anywhere}
-.quote section{background:#101829;border:1px solid #344462;border-radius:.7rem;padding:1.25rem;margin:1.25rem 0}
+.quote section{background:var(--panel);border:1px solid #344462;border-radius:.7rem;padding:1.25rem;margin:1.25rem 0}
 .quote .fees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
 .quote label,.quote dt{display:block;color:#c9d8f2;margin:.8rem 0 .3rem}
 .quote dd{margin:0;white-space:pre-line}
 .quote input:not([type=checkbox]),.quote textarea{width:100%;display:block;font:inherit;background:#050a17;
 border:1px solid #7386a9;color:inherit;padding:.7rem;margin-top:.35rem;border-radius:.4rem}
-.quote button{margin-top:1rem;background:#ffbf00;color:#050a17;font-weight:700;padding:.8rem}
+.quote button{margin-top:1rem;background:var(--accent);color:#050a17;font-weight:700;padding:.8rem}
 .quote small{display:block;margin-top:1rem}
 @media print{body,.quote section{background:white;color:black}header,.quote>form,.quote>a,.quote details,.quote button,.quote .internal,.quote>p{display:none}
 .quote dt,.quote strong,.quote small{color:black}.quote dd{break-inside:avoid}}

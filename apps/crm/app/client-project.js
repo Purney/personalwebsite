@@ -18,10 +18,10 @@ const styles = overviewStyles + `
 .board ul{padding:0;list-style:none}
 .board li{border-left:3px solid #7896be;background:#090f1d;padding:.8rem;margin-bottom:.75rem}
 .board li strong{display:block;color:#a3e1d6}
-.project section{background:#101829;border:1px solid #344462;border-radius:.7rem;padding:1.2rem;margin:1.2rem 0}
+.project section{background:var(--panel);border:1px solid #344462;border-radius:.7rem;padding:1.2rem;margin:1.2rem 0}
 .project input:not([type=checkbox]),.project select{padding:.6rem;width:100%;background:#050a17;color:inherit;border:1px solid #8395ae;font:inherit}
 .project label{display:block;margin:.65rem 0}
-.project button{padding:.6rem .85rem;margin:.4rem .3rem .4rem 0;background:#ffbf00;color:#050a17;font-weight:bold}
+.project button{padding:.6rem .85rem;margin:.4rem .3rem .4rem 0;background:var(--accent);color:#050a17;font-weight:bold}
 .project summary{cursor:pointer;padding:.55rem 0}
 @media print{
   body:has(.handover-sheet) *:not(:has(.handover-sheet),.handover-sheet,.handover-sheet *){display:none!important}
@@ -29,7 +29,7 @@ const styles = overviewStyles + `
 }
 .project .project-view section{margin:0;background:#0b1525}
 .project .draft-item{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.project .draft-item button{background:transparent;color:#ffda77}
+.project .draft-item button{background:transparent;color:var(--accent)}
 .project .draft-item p{min-width:0}
 .project .draft-item small{margin:0}
 .project #preview{border-top:3px solid #75d9bf}
