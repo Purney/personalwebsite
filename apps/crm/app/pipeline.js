@@ -88,6 +88,11 @@ export function nextStep(row, report, now = Date.now()) {
     }
 
     if (!p.ready) {
+      const received = p.inputs.filter((input) => input.status === 'received').length;
+      if (received) {
+        return step('Onboarding · ' + received + ' awaiting review', 'Review submissions', project + '#onboarding');
+      }
+
       const count = p.inputs.filter((input) => ['approved', 'waived'].includes(input.status)).length;
       return step('Onboarding · ' + count + '/' + p.inputs.length + ' reviewed', 'Review inputs', project + '#onboarding');
     }
