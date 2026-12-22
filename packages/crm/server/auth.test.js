@@ -279,6 +279,138 @@ it('requires the pinned Workspace account, domain and signed MFA evidence', asyn
   }
 });
 
+async function googleOwner(amr, age = 0) {
+  const googleIssuer = 'https://accounts.google.com';
+  const subject = createHash('sha256').update(googleIssuer + '\nwill').digest('hex');
+  await db.collection('identities').updateOne({}, { $set: { issuer: googleIssuer, subject } });
+
+  return provider('crm', {
+    email: 'hello@william-purnell.com', hd: 'william-purnell.com', amr,
+    auth_time: Math.floor(Date.now() / 1000) - age,
+  }, false, true);
+}
+
+it('restricts owner enrolment to fresh Google MFA and consumes fallback attempts once', async () => {
+  const { auth, login, origin } = await googleOwner(['mfa']);
+  const fresh = await login();
+  const stale = await (await googleOwner(['mfa'], 360)).login();
+
+  expect(await auth.keys.view(stale, 'manage')).toBeNull();
+  expect((await auth.keys.view(fresh, 'manage')).mode).toBe('register');
+  expect(await auth.keys.view(new Request(origin), 'verify')).toBeNull();
+
+  const pending = await googleOwner(['pwd']);
+  const user = await db.collection('identities').findOne({});
+  await db.collection('login_limits').insertOne({
+    _id: 'owner-key:' + user.subject + ':1', app: 'crm', origin, audience: 'crm', issuer: user.issuer,
+    identityId, version: 1, key: 'test', id: 'AQID',
+  });
+
+  const start = async () => {
+    const result = await pending.auth.finish(await pending.begin());
+    expect(result.headers.get('location')).toBe(origin + '/crm?security=verify');
+    const cookie = result.headers.getSetCookie()[1].split(';')[0];
+    return new Request(origin, { headers: { cookie } });
+  };
+  const step = await start();
+  const post = (from) => new Request(origin, {
+    method: 'POST', headers: { origin: from, cookie: step.headers.get('cookie'), 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'wrong' }),
+  });
+
+  expect(await auth.resolveOwner(step)).toBeNull();
+  expect(await auth.keys.view(step, 'manage')).toBeNull();
+  expect((await auth.keys.submit(post('https://other.example'), 'verify')).status).toBe(403);
+  expect((await auth.keys.view(step, 'verify')).options.userVerification).toBe('required');
+  expect((await auth.keys.submit(post(origin), 'verify')).status).toBe(403);
+  expect(await auth.keys.view(step, 'verify')).toBeNull();
+
+  const expired = await start();
+  await db.collection('login_attempts').updateMany({ key: 'test' }, { $set: { expiresAt: new Date(0) } });
+  expect(await auth.keys.view(expired, 'verify')).toBeNull();
+  expect(await db.collection('sessions').countDocuments()).toBe(2);
+});
+
+it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey in Chrome after signed Google proof', async () => {
+  const { chromium } = await import('@playwright/test');
+  const { auth, login, origin } = await googleOwner(['mfa']);
+  const { ownerKeyPage } = await import('../../../apps/crm/app/owner-key.js');
+  const fresh = await login();
+  const browser = await chromium.launch({ channel: 'chrome' });
+
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(6000);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    } });
+
+    let current = fresh;
+    let signedIn;
+    let replay;
+    await page.route('**/*', async (route) => {
+      const source = route.request();
+      const url = new URL(source.url());
+
+      if (url.origin !== origin || url.pathname !== '/crm') {
+        return route.abort();
+      }
+
+      const mode = url.searchParams.get('security');
+
+      if (!mode) {
+        return route.fulfill({ body: 'Returned to CRM' });
+      }
+
+      if (source.method() === 'GET') {
+        const view = await auth.keys.view(current, mode);
+        const pageResponse = await ownerKeyPage(view);
+        return route.fulfill({ headers: Object.fromEntries(pageResponse.headers), body: await pageResponse.text() });
+      }
+
+      const request = new Request(url, {
+        method: 'POST', headers: { ...await source.allHeaders(), cookie: current.headers.get('cookie') },
+        body: source.postData(),
+      });
+      replay = request.clone();
+      const result = await auth.keys.submit(request, mode);
+
+      if (mode === 'verify' && result.status === 204) {
+        signedIn = new Request(origin, { headers: { cookie: result.headers.getSetCookie()[1].split(';')[0] } });
+      }
+
+      return route.fulfill({ status: result.status });
+    });
+
+    await page.goto(origin + '/crm?security=manage');
+    await page.getByText('Create owner passkey').click();
+    await page.getByText(/Owner passkey saved/).waitFor();
+    expect((await auth.keys.submit(replay, 'manage')).status).toBe(403);
+
+    const fallback = await googleOwner(['pwd']);
+    const result = await fallback.auth.finish(await fallback.begin());
+    current = new Request(origin, { headers: { cookie: result.headers.getSetCookie()[1].split(';')[0] } });
+    await page.goto(result.headers.get('location'));
+    await page.getByText('Verify with owner passkey').click();
+    await page.waitForURL(origin + '/crm');
+    expect(await auth.resolveOwner(signedIn)).toBe(identityId);
+    expect(await auth.keys.view(signedIn, 'manage')).toBeNull();
+    expect((await auth.keys.submit(replay, 'verify')).status).toBe(403);
+
+    current = fresh;
+    await page.goto(origin + '/crm?security=manage');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Remove owner passkey' }).click();
+    await page.getByText('Owner passkey removed.').waitFor();
+    expect(await auth.resolveOwner(signedIn)).toBeNull();
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
 it('verifies the owner, stores only a token digest and revokes access on logout', async () => {
   const { auth, login, origin } = provider();
   const request = await login();

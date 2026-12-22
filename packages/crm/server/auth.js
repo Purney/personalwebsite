@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { createPortalReader, validId } from './portal-access.js';
 import { invitationDigest } from './invitations.js';
+import { ownerKeys } from './owner-keys.js';
 
 const minute = 60000;
 const sessionLifetime = 8 * 60 * minute;
@@ -98,6 +99,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   const sessionCookie = '__Host-' + namespace + '-session';
   const base = googleOwner ? origin + '/crm' : owner ? origin : origin + '/portal';
   const callback = base + '/auth/callback';
+  const keys = googleOwner ? ownerKeys({
+    db, context, ownerSubject, identity, digest, cookieId, cookie, respond, issueSession,
+    sessionCookie, resolve, sameOriginPost, base,
+  }) : null;
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
@@ -160,7 +165,13 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       expiresAt: new Date(Date.now() + 5 * minute),
     });
 
-    return respond(303, url.href, [cookie(loginCookie, token, 300)]);
+    const cookies = [cookie(loginCookie, token, 300)];
+
+    if (keys) {
+      cookies.push(keys.clear);
+    }
+
+    return respond(303, url.href, cookies);
   }
 
   async function identity(subject) {
@@ -253,7 +264,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       }
 
       if (!claims.amr.includes('mfa')) {
-        return denied('mfa');
+        return await keys.begin(request, clear) ?? denied('mfa');
       }
     }
 
@@ -294,6 +305,10 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       await accounts.recordLogin(user._id, 'passkey');
     }
 
+    return issueSession(request, user, clear, googleOwner ? { googleMfaAt: claims.auth_time * 1000 } : {});
+  }
+
+  async function issueSession(request, user, clear, proof) {
     const previous = cookieId(request, sessionCookie);
 
     if (previous) {
@@ -310,11 +325,18 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       subject: user.subject,
       version: user.version,
       acr: requiredAcr,
+      ...proof,
       lastSeen: new Date(now),
       expiresAt: new Date(now + sessionLifetime),
     });
 
-    return respond(303, base === origin ? origin + '/' : base, [clear, cookie(sessionCookie, token, sessionLifetime / 1000)]);
+    const cookies = [clear, cookie(sessionCookie, token, sessionLifetime / 1000)];
+
+    if (proof.ownerKey) {
+      return respond(204, null, cookies);
+    }
+
+    return respond(303, base === origin ? origin + '/' : base, cookies);
   }
 
   async function resolve(request) {
@@ -339,7 +361,8 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
     const user = await identity(session.subject);
 
-    if (!user || user._id !== session.identityId || user.version !== session.version) {
+    if (!user || user._id !== session.identityId || user.version !== session.version ||
+        (session.ownerKey && !await keys?.valid(user, session.ownerKey))) {
       // A later reinstatement must require a fresh sign-in.
       await sessions.deleteOne({ ...context, _id: id, identityId: session.identityId });
       return null;
@@ -360,11 +383,17 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     const expired = [cookie(sessionCookie, '', 0)];
+
+    if (keys) {
+      await keys.cancel(request);
+      expired.push(keys.clear);
+    }
+
     return respond(204, null, expired);
   }
 
   if (owner) {
-    return { start, finish, logout, resolveOwner: resolve };
+    return { start, finish, logout, resolveOwner: resolve, keys };
   }
 
   return {

@@ -15,7 +15,7 @@ const signInHelp = {
   account: 'Choose the registered Google Workspace owner account.',
   signals: 'Google did not provide the required verification details. Check the Google client’s session age and authentication method settings.',
   age: 'The Google sign-in response expired or its timing could not be verified. Start again in this tab.',
-  mfa: 'Google did not confirm two-step verification. Sign out of the owner account at Google, then sign back in with two steps.',
+  mfa: 'Google did not confirm two-step verification. To set up your first owner passkey, open the CRM in a new Chrome profile. Choose your password and complete a second Google check. Then open Owner passkey on the dashboard within five minutes.',
 };
 
 let records;
@@ -85,13 +85,36 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return new Response(null, { status: 404, headers: privateHeaders });
     }
 
+    if (auth.keys && url.searchParams.has('security')) {
+      const mode = url.searchParams.get('security');
+
+      if (!['verify', 'manage'].includes(mode) || url.searchParams.getAll('security').length !== 1) {
+        return new Response(null, { status: 400, headers: privateHeaders });
+      }
+
+      if (post) {
+        return auth.keys.submit(canonical, mode, request.body);
+      }
+
+      const state = await auth.keys.view(canonical, mode);
+
+      if (!state) {
+        const reason = mode === 'verify' ? signInHelp.challenge :
+          'To add or remove an owner passkey, sign in with Google using your password and a second step within the last five minutes. Use a new browser profile if Google skips the second step.';
+        return screen('crm', 200, reason, 'start');
+      }
+
+      const { ownerKeyPage } = await import('./owner-key.js');
+      return ownerKeyPage(state);
+    }
+
     const actor = await auth.resolveOwner(canonical);
 
     if (!actor) {
       const hint = url.searchParams.get('signin');
       const message = Object.hasOwn(signInHelp, hint)
         ? signInHelp[hint]
-        : 'Choose your Google Workspace owner account. Google must confirm two-step verification.';
+        : 'Choose your Google Workspace owner account. If Google skips two-step verification, use your registered owner passkey.';
 
       return screen('crm', post ? 403 : 200, message, 'start');
     }

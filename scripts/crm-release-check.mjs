@@ -5,6 +5,8 @@ const pages = [
   ['/', null],
   ['/crm', 'Sign in with Google'],
   ['/crm?report=overview', 'Sign in with Google'],
+  ['/crm?security=manage', 'To add or remove an owner passkey'],
+  ['/crm?security=verify', 'This sign-in expired'],
   ['/portal', 'Activate your invitation'],
   ['/portal/device', 'Sign in with a saved passkey'],
 ];

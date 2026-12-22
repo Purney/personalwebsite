@@ -2,7 +2,15 @@
 
 ## Live owner access · 17 December 2026
 
-Use [the owner workspace](https://www.william-purnell.com/crm) in a normal browser. Select the pinned Workspace account. Google must attest to MFA in the signed token and provide a valid authentication time. A password-only result, missing MFA, unverified email, wrong domain or different subject fails closed. If MFA evidence is missing, sign out of that Google account and complete a two-step login.
+Use [the owner workspace](https://www.william-purnell.com/crm) in a normal browser. Choose the pinned Workspace account. A fresh signed Google response with MFA opens the dashboard. If the authentication methods omit MFA, complete the second step with the registered owner passkey. Missing authentication signals, an unverified email, wrong domain or different subject still block access.
+
+### First setup or lost owner device
+
+1. Start with a fresh Google login. If Google skips the second step, use a separate Chrome profile and choose password followed by a second check. Use a passkey provider available in your usual browser or save the passkey on your phone.
+2. Within five minutes of Google two-step verification open [Owner passkey](https://www.william-purnell.com/crm?security=manage). Choose **Create owner passkey** and confirm the device prompt. Wait for confirmation.
+3. For a lost device use the same fresh Google MFA process, then choose **Remove owner passkey**. Removal invalidates dependent sessions on their next request. Set up the replacement from the same menu. A fallback session cannot manage credentials.
+
+The CRM stores one credential per owner version in the owner authentication database. Preserve the durable `owner-key:` record in `login_limits` when clearing rate buckets. It contains public verification material and has no expiry field. Incrementing the identity version invalidates existing enrolment. Each fallback challenge expires after five minutes and can be submitted once. Run the Chrome rehearsal with CRM_BROWSER_TEST=true and the auth.test.js suite using synthetic Google responses.
 
 Google's [security bundle](https://developers.google.com/identity/siwg/security-bundle) reports the last Google sign-in and does not support forced reauthentication. Accept a previously authenticated Google session regardless of age only when a newly issued token proves MFA for the pinned owner. The challenge expires after five minutes. The token must match the state-bound nonce and audience, be at most five minutes old and be issued within the challenge window allowing 30 seconds of clock skew. The login still uses PKCE and one-time state. A person using an unlocked browser with that Google session could re-enter the CRM without a second prompt. Lock the device and sign out of Google on shared devices.
 
