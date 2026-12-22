@@ -9,19 +9,22 @@ const prefix = direct ? '#join=' : '#activate=';
 
 if (location.hash.startsWith(prefix)) {
   invitationLink = location.hash.slice(prefix.length);
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + '#activate');
 }
 
-if ((location.hash === '#activate' || invitationLink !== undefined) && document.getElementById('activate')) {
+const returning = document.getElementById('returning');
+
+if (location.hash === '#activate' && returning) {
   const linked = /^[a-f0-9]{64}$/.test(invitationLink);
   document.getElementById('linked').hidden = !linked || direct;
   document.getElementById('activate').open = !linked;
-  document.getElementById('returning').hidden = true;
-  document.getElementById('back').textContent = 'Already registered? Sign in';
 
   if (linked) {
     document.querySelector('#activate summary').textContent = 'Enter details manually';
   }
+} else if (returning) {
+  returning.hidden = false;
+  document.getElementById('back').hidden = true;
 }
 
 const statusLine = document.querySelector('#status');
@@ -86,6 +89,7 @@ async function run(input) {
     reveal('verify');
     document.querySelector('#verify input').focus();
   } else if (result.name || result.choose) {
+    document.getElementById('back').hidden = false;
     reveal('choose');
   } else if (result.qr) {
     document.querySelector('#qr').src = result.qr;
@@ -135,6 +139,12 @@ document.addEventListener('submit', async (event) => {
   }
 });
 
+window.addEventListener('hashchange', () => {
+  if (returning && /^#(join=|activate(?:=|$))/.test(location.hash)) {
+    location.reload();
+  }
+});
+
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) {
     location.reload();
@@ -154,22 +164,25 @@ function entry() {
     task('setup', 'Verify my email', '<label>Invited work email<input name="email" type="email" autocomplete="email" required></label>' +
       '<label>Invitation code<input type="password" name="code" autocomplete="one-time-code" required></label>');
 
-  return `<section id="start" tabindex="-1" data-step><div id="returning">
-    ${task('authenticate', 'Sign in with a passkey')}
-    <details><summary>Use password and authenticator</summary>
-    ${task('password', 'Sign in', '<label>Work email<input name="email" type="email" autocomplete="username" required></label>' +
-      '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' + code)}</details></div>
+  return `<section id="start" tabindex="-1" data-step>
     <div id="linked" hidden><h2>Activate your portal</h2>
     <p>We’ll send an eight-digit code to the email address that received your invitation.</p>
     ${task('linked', 'Send verification code')}</div>
-    <details id="activate"><summary>Activate your invitation</summary>${activate}</details>
+    <details id="activate"><summary>First visit? Activate your invitation</summary>
+    <p>Open <strong>Activate your portal</strong> in your latest welcome email to set up your account, or enter your invitation details below.</p>
+    ${activate}</details>
+    <div id="returning" hidden><h2>Already registered?</h2>
+    ${task('authenticate', 'Sign in with a saved passkey')}
+    <details><summary>Use password and authenticator</summary>
+    ${task('password', 'Sign in', '<label>Work email<input name="email" type="email" autocomplete="username" required></label>' +
+      '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' + code)}</details></div>
     <details><summary>Lost access?</summary><p>Contact William for an independent identity check. Never share passwords or codes.</p>
     <a href="mailto:hello@william-purnell.com">Get help</a></details></section>
     <section id="verify" tabindex="-1" data-step hidden><h2>Check your inbox</h2>
     <p>Enter the code within five minutes. Keep this tab open while you check your email.</p>
     ${task('verify', 'Continue', '<label>Eight-digit email code<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" required></label>')}</section>
-    <section id="choose" tabindex="-1" data-step hidden><h2>Choose how to<br><em>sign in.</em></h2>
-    <p>Use your face, fingerprint or device PIN to create a passkey. Your project will open automatically.</p>
+    <section id="choose" tabindex="-1" data-step hidden><h2>Set up your<br><em>account.</em></h2>
+    <p>Create a passkey using your face, fingerprint or device PIN. You’ll use it to sign in next time.</p>
     ${task('register', 'Create a passkey')}<details><summary>Prefer an authenticator app?</summary>
     ${task('otp', 'Set up password and authenticator')}</details></section>
     <section id="otp" tabindex="-1" data-step hidden><h2>Connect your authenticator</h2>
@@ -177,7 +190,7 @@ function entry() {
     <img id="qr" alt="Authenticator setup QR code" style="max-width:100%">
     <details><summary>Show setup key</summary><code id="secret"></code></details>
     ${task('confirm', 'Save sign-in details', '<label>New password (15–256 characters)<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>' + code)}</section>
-    <p><a id="back" href="/portal/device">Restart sign-in</a></p>`;
+    <p><a id="back" href="/portal/device">Already registered? Sign in</a></p>`;
 }
 
 function controls(current) {
@@ -209,6 +222,8 @@ export function devicePage(current, panel) {
     .portal main>div form:not([data-task]) button{margin-top:.4rem}
     .portal main ul{padding-inline-start:1.3rem}.portal main li{margin-bottom:.8rem}.portal input:not([type=hidden]),.portal select{display:block;padding:.6rem;margin:.4rem 0;border:1px solid #8295ad;border-radius:.4rem;width:min(32rem,100%)}
     summary{cursor:pointer}#status:empty{display:none}section{min-width:0}
+    .entry #back[hidden]{display:none}
+    .entry #returning h2{font-size:1rem;letter-spacing:0;margin:1.5rem 0 0}
     .portal main input,.portal main select{background:var(--ink);color:var(--paper)}
     .portal main>div>details{border-top:1px solid var(--line);padding:1rem 0}
     </style><noscript>Enable JavaScript to use secure sign-in.</noscript>

@@ -6,7 +6,7 @@ const pages = [
   ['/crm', 'Sign in with Google'],
   ['/crm?report=overview', 'Sign in with Google'],
   ['/portal', 'Activate your invitation'],
-  ['/portal/device', 'Sign in with a passkey'],
+  ['/portal/device', 'Sign in with a saved passkey'],
 ];
 
 for (const [path, expected] of pages) {

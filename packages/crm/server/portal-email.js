@@ -68,7 +68,7 @@ export function invitationHtml(code, reader = false, recovery = false) {
     copy: recovery ? 'Open your recovery link and request a verification code to confirm your email before replacing your sign-in details.' :
       (reader ? 'You can follow the updates I publish for your project.' :
       'Your project checklist is ready. We’ll use this space to share progress and review demos together.') +
-      '<br><br>Choose a passkey or a password with an authenticator app. Once you’ve set it up, your project will open automatically.',
+      '<br><br>Create your first passkey or set up a password with an authenticator app. Your project will open automatically.',
     url: activationUrl(code, recovery), button: recovery ? 'Recover your account' : 'Activate your portal',
     hint: 'Your invitation is valid for 24 hours. Please don’t forward it.<br><br>If the button doesn’t work, open ' +
       '<a href="' + home + '" style="color:#F8FAFC">manual setup</a> and enter this email address and invitation code:<br>' +

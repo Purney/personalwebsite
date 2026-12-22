@@ -5,6 +5,7 @@ import { MongoClient } from 'mongodb';
 import { TOTP } from 'otpauth';
 import { nativeAuth, nativeIssuer } from '../packages/crm/server/native-auth.js';
 import { deviceRequest } from '../apps/crm/app/portal/device/handler.js';
+import { activationUrl } from '../packages/crm/server/portal-email.js';
 
 const server = await MongoMemoryServer.create();
 const client = await MongoClient.connect(server.getUri());
@@ -21,11 +22,13 @@ try {
     const email = name + '@example.invalid';
     const code = name[0].repeat(22);
     let proof;
-    const { invitationDigest } = await import('../packages/crm/server/invitations.js');
+    const { activationKey, invitationDigest } = await import('../packages/crm/server/invitations.js');
     const { previewAccounts } = await import('../apps/crm/app/portal/device/preview.js');
     const grant = invitationDigest(code);
     await db.collection('welcome_preview').insertOne({ _id: grant, expires: time + 86400000 });
-    const accounts = previewAccounts(db, { grant, email }, () => time);
+    const accounts = previewAccounts(db, {
+      grant, email, directSetup: true, linkDigest: invitationDigest(activationKey(code)),
+    }, () => time);
     const auth = nativeAuth(db, { space: 'preview', accounts, key: 'c'.repeat(64), now: () => time,
       send: async (to, subject, text) => {
         assert.equal(to, email);
@@ -69,24 +72,50 @@ try {
     });
 
     const click = (label) => page.getByRole('button', { name: label, exact: true }).click();
-    await page.goto(nativeIssuer);
-    await page.getByText('Activate your invitation').click();
-    await page.getByLabel('Invited work email').fill(email);
-    await page.getByLabel('Invitation code').fill(code);
-    await click('Verify my email');
-    await page.getByLabel('Eight-digit email code').waitFor();
-    await page.getByLabel('Eight-digit email code').fill(proof);
-    await click('Continue');
+    const saved = 'Sign in with a saved passkey';
+    if (name === 'north') {
+      await page.goto(new URL('/portal', nativeIssuer).href);
+      await page.getByText(saved).waitFor();
+    }
+
+    await page.goto(activationUrl(code));
+    await page.getByRole('button', { name: 'Create a passkey' }).waitFor();
+    assert.equal(await page.getByText(saved).isVisible(), false);
+    assert.equal(new URL(page.url()).hash, '#activate');
+    assert.equal(proof, undefined);
+
+    if (name === 'north') {
+      await page.reload();
+      await page.getByLabel('Invited work email').waitFor();
+      assert.equal(await page.getByText(saved).isVisible(), false);
+      await page.getByLabel('Invited work email').fill(email);
+      await page.getByLabel('Invitation code').fill(code);
+      await click('Verify my email');
+      await page.getByLabel('Eight-digit email code').waitFor();
+      await page.getByLabel('Eight-digit email code').fill(proof);
+      await click('Continue');
+    }
+
+    const password = 'offline test password only';
+    let app;
+
     if (fallback) {
-      const password = 'offline test password only';
       await page.getByText('Prefer an authenticator app?').click();
       await click('Set up password and authenticator');
       await page.getByText('Show setup key').click();
-      const app = new TOTP({ secret: await page.locator('#secret').textContent() });
+      app = new TOTP({ secret: await page.locator('#secret').textContent() });
       await page.locator('#otp input[name=password]').fill(password);
       await page.locator('#otp input[name=code]').fill(app.generate({ timestamp: time }));
       await click('Save sign-in details');
-      await page.getByText('Go to sign-in').click();
+    } else {
+      await click('Create a passkey');
+    }
+
+    await page.getByRole('heading', { name: 'Confirm the project contact' }).waitFor();
+    await click('Sign out');
+    await page.getByText(saved).waitFor();
+
+    if (fallback) {
       time += 30000;
       await page.getByText('Use password and authenticator').click();
       await page.getByLabel('Work email', { exact: true }).fill(email);
@@ -94,9 +123,7 @@ try {
       await page.locator('#returning input[name=code]').fill(app.generate({ timestamp: time }));
       await click('Sign in');
     } else {
-      await click('Create a passkey');
-      await page.getByText('Go to sign-in').click();
-      await click('Sign in with a passkey');
+      await click(saved);
     }
 
     await page.getByRole('heading', { name: 'Confirm the project contact' }).waitFor();
@@ -107,7 +134,7 @@ try {
     const token = (await context.cookies()).find((item) => item.name === '__Host-device-session').value;
     assert.equal((await auth.session(token)).member, grant);
     await click('Sign out');
-    await page.getByText('Sign in with a passkey').waitFor();
+    await page.getByText(saved).waitFor();
     assert.equal(await auth.session(token), null);
     await context.close();
     console.log(company, width, fallback ? 'authenticator' : 'passkey', 'enrolment, reload, isolation and logout passed');
