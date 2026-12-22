@@ -1,3 +1,4 @@
+import { actionBar, paymentEvidence } from './pipeline.js';
 import { liveBrief, saveResearch, validSource } from '../../../packages/crm/server/live-research.js';
 import { needLabels, ownerLabels } from '../../../packages/crm/server/research-context.js';
 import { auditPackages } from '../../../packages/crm/server/offers.js';
@@ -118,7 +119,7 @@ function salesPanel(row, path) {
     ${approvals ? '<h3>Approval history</h3><ol>' + approvals + '</ol>' : ''}</details></section>`;
 }
 
-function render(row, person, path) {
+function render(row, person, path, report) {
   const saved = row.research || {};
   const { brief, context, version, suggested, selected, choice } = liveBrief(row);
   const { guest, differences } = context;
@@ -138,6 +139,7 @@ function render(row, person, path) {
     ${offers[row.kind]} · ${row.start ? time(row.start) + ' UK' : 'Contact enquiry'}</p>
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
+    ${actionBar(row, report)}
     <nav class="jump" aria-label="Call brief sections">
       <a href="#pipeline">Sales and follow-ups</a><a href="#research">Research</a>
       <a href="#pricing">Pricing guidance</a>
@@ -207,5 +209,5 @@ export async function briefRoute(request, id, db, actor) {
   const row = await db.collection('opportunities').findOne({ _id: id });
   const person = row && await db.collection('contacts').findOne({ _id: row.contactId });
 
-  return person ? render(row, person, path) : missing();
+  return person ? render(row, person, path, await paymentEvidence(db, [row])) : missing();
 }

@@ -8,6 +8,7 @@ import { clientMode, issueCode } from '../../../packages/crm/server/client-area.
 import { sendInvitation } from '../../../packages/crm/server/client-mail.js';
 import { management } from './client-management.js';
 import { publishPdf } from '../../../packages/crm/server/client-documents.js';
+import { actionBar, paymentEvidence } from './pipeline.js';
 import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
 
@@ -80,15 +81,11 @@ export function depositStatus(row, rows) {
   return 'Deposit matched to this agreement in the CRM payment records.';
 }
 
-async function accessPanel(row, db) {
+function accessPanel(row, report) {
   let status = 'Live payment records unavailable. Check the deposit in Stripe.';
 
-  if (liveConfigured()) {
-    try {
-      status = depositStatus(row, (await liveReport(db)).rows);
-    } catch {
-      status = 'Could not load payment records. Check the deposit in Stripe.';
-    }
+  if (report) {
+    status = depositStatus(row, report.rows);
   }
 
   return `<section><h2>Client access</h2><p>${status}</p>
@@ -184,7 +181,9 @@ function delivery(p, form) {
     <p>${stats.hours.toFixed(1)} build hours logged (7 per costed day)${p.plan ? ' · ' + p.plan.hours + ' estimated' : ''}</p>
     ${planner}<div class="board">${tasks}</div><p>Quote changes separately. Closing a request does not approve new work.</p>
     ${p.finalAccepted ? '' : form('task', 'Add task', select('kind', 'Classification', ['Build', 'Defect', 'Change request']) + input('title', 'Task'))}
-    <h3>Reviewed demos</h3><ol>${demos}</ol>
+    <h3 id="demos">Demos</h3>
+    ${p.finalAccepted ? '' : '<a href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;text=Project%20demo" target="_blank" rel="noopener noreferrer">Schedule demo in Google Calendar ↗</a>'}
+    ${demos ? '<ol>' + demos + '</ol>' : ''}
     ${p.sharedDemo ? '<p>Client decision · ' + escape(p.sharedDemo.decision?.value || 'Pending') + '</p>'
       : latest && p.member && !p.finalAccepted && !p.end ? form('share-demo', 'Request decision',
         '<input type="hidden" name="hash" value="' + latest.hash + '"><label><input name="confirmed" type="checkbox" required value="yes">Publish the latest demo title and version to this client.</label>') : ''}
@@ -442,14 +441,17 @@ export async function projectRoute(request, id, db, actor) {
     <button name="action" value="${action}">${label}</button></form>`;
   const p = row.project;
 
+  const report = await paymentEvidence(db, [row]);
+
   return ownerPage(`<div class="project"><a href="/crm?brief=${id}">← Call brief</a>
     <h1>${escape(terms.customer)}</h1><strong>Private project · Quote v${terms.version}</strong>
+    ${actionBar(row, report)}
     <nav class="jump" aria-label="Project workflow"><a href="/crm?quote=${id}">Signed fees and billing</a>
       ${p ? '<a href="#contacts">Manage contacts</a><a href="#onboarding">Client inputs</a><a href="#preview">Portal preview</a>' : ''}
       ${p?.ready ? '<a href="#delivery">Delivery</a><a href="#handover">Handover</a>' : ''}
       ${p?.handover ? '<a href="#support">Support and offboarding</a>' : ''}</nav>
     <p>${escape(terms.scope)}</p><p>Acceptance · ${escape(terms.acceptance)}</p>
-    ${await accessPanel(row, db)}
+    <div id="onboard">${accessPanel(row, report)}</div>
     ${await management(row, db, form)}
     ${onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}

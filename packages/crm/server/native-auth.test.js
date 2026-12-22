@@ -5,11 +5,16 @@ import { TOTP } from 'otpauth';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { cleanupDevices, nativeAuth, nativeIssuer } from './native-auth.js';
 import { digest } from './commercial.js';
-import { nativePilot, nativeLive, deviceRequest, testAccounts } from '../../../apps/crm/app/portal/device/handler.js';
+import { nativeLive, deviceRequest } from '../../../apps/crm/app/portal/device/handler.js';
+import { previewAccounts, previewConfig } from '../../../apps/crm/app/portal/device/preview.js';
+import { invitationDigest } from './invitations.js';
 
 const key = 'a'.repeat(64);
-const env = { PORTAL_NATIVE_KEY: key, PORTAL_TEST_PIN: 'b'.repeat(64), PORTAL_CEDAR_PIN: 'c'.repeat(64),
-  VERCEL_ENV: 'production', PORTAL_TEST_SIGNIN: 'enabled', PORTAL_PILOT_ENABLED: 'false' };
+const email = 'sample@example.invalid';
+const code = 'a'.repeat(22);
+const grant = invitationDigest(code);
+const env = { PORTAL_NATIVE_KEY: key, CRM_MAILGUN_KEY: 'fake', VERCEL_ENV: 'production',
+  PORTAL_PREVIEW: Buffer.from(JSON.stringify({ grant, email })).toString('base64url') };
 let server;
 let client;
 
@@ -23,15 +28,27 @@ afterAll(async () => {
   await server?.stop();
 });
 
-it('isolates pilot pins and rejects cross-site form submissions', async () => {
-  expect(nativePilot(env)).toBe(true);
+it('isolates the invitation and rejects cross-site form submissions', async () => {
+  expect(previewConfig(env)).toEqual({ grant, email });
   expect(nativeLive(env)).toBe(false);
-  expect(nativePilot({ ...env, PORTAL_LIVE: 'enabled' })).toBe(false);
-  expect(nativePilot({ ...env, PORTAL_NATIVE_KEY: '' })).toBe(false);
-  const accounts = testAccounts(env);
-  expect((await accounts.identity(nativeIssuer, accounts.subject('cedar')))._id).toBe('cedar');
-  expect(await accounts.identity('other', accounts.subject('north'))).toBeNull();
-  expect(await testAccounts({ ...env, PORTAL_TEST_PIN: key }).identity(nativeIssuer, accounts.subject('north'))).toBeNull();
+  expect(previewConfig({ ...env, PORTAL_LIVE: 'enabled' })).toBeNull();
+  expect(previewConfig({ ...env, PORTAL_NATIVE_KEY: '' })).toBeNull();
+  const db = client.db('preview');
+  const accounts = previewAccounts(db, { grant, email });
+  await db.collection('welcome_preview').insertOne({ _id: grant, expires: Date.now() + 60000 });
+  expect(await accounts.invited(grant, 'other@example.invalid')).toBe(false);
+  expect(await accounts.invited(grant, email)).toBe(true);
+  const verified = { issuer: nativeIssuer, subject: 'one', email };
+  await accounts.redeem(grant, verified);
+  await expect(accounts.redeem(grant, verified)).rejects.toThrow();
+  expect(await accounts.identity(nativeIssuer, 'other')).toBeNull();
+  await expect(accounts.project('other')).rejects.toThrow();
+  const view = await accounts.project(grant);
+  const fields = new URLSearchParams({ version: view.version, action: 'input', index: '0', text: 'private sample' });
+  await accounts.submit(grant, fields);
+  expect((await accounts.project(grant)).requests[0].requested).toBe(false);
+  await expect(accounts.submit(grant, fields)).rejects.toThrow();
+  expect(JSON.stringify(await db.collection('welcome_preview').findOne())).not.toContain('private sample');
 
   const act = vi.fn();
   await expect(deviceRequest(new Request(nativeIssuer, { method: 'POST', body: '{}',
@@ -55,16 +72,17 @@ it('only purges unlinked live credentials after the grace period', async () => {
 
 it('consumes browser challenges once and expires setup and rate limits repeated attempts', async () => {
   let time = 1800000000000;
-  const auth = nativeAuth(client.db('challenge'), { space: 'pilot', accounts: testAccounts(env), key,
-    bootstrap: async () => 'north', now: () => time });
+  let proof;
+  const auth = nativeAuth(client.db('challenge'), { space: 'preview', key, accounts: { invited: async () => true },
+    send: async (to, subject, message) => { proof = message.match(/[0-9]{8}/)[0]; }, now: () => time });
   await auth.prepare();
-  const act = (action, flow) => auth.act({ action }, flow, '', 'test');
-  const setup = await act('setup');
+  const act = (action, flow) => auth.act({ action, email, code: action === 'verify' ? proof : code }, flow, '', 'test');
+  const setup = await act('verify', (await act('setup')).flow);
   const { options } = await act('register', setup.flow);
   expect(options.authenticatorSelection.userVerification).toBe('required');
   expect(options.rp.id).toBe('www.william-purnell.com');
   await expect(act('register', setup.flow)).rejects.toThrow();
-  const other = await act('setup');
+  const other = await act('verify', (await act('setup')).flow);
   time += 601000;
   await expect(act('otp', other.flow)).rejects.toThrow();
 

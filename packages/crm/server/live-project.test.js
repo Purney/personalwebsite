@@ -279,58 +279,14 @@ it('checks the file grant again after reading and limits document-only access', 
   await expect(read()).rejects.toThrow();
 });
 
-it('keeps invitation codes in same-origin POST bodies and returns only the bound project', async () => {
-  const { pilotRequest } = await import('../../../apps/crm/app/portal/test-handler.js');
-  const { row } = projectCase();
+it('rejects unsigned client project updates and cross-origin requests', async () => {
+  const { projectRequest } = await import('../../../apps/crm/app/portal/device/handler.js');
   const origin = 'https://www.william-purnell.com';
-  const home = origin + '/portal';
-  const member = 'one';
-  const code = 'a'.repeat(64);
-  let active = null;
-  let received;
-  const client = {
-    resolveClient: async () => active,
-    start: async (request, grant, method) => {
-      received = [request.url, grant, method];
-      return new Response(null, { status: 303 });
-    },
-  };
-  const records = {
-    collection: () => ({
-      findOne: async (query) => {
-        expect(query).toEqual({ $or: [{ 'project.member.id': member }, { 'project.readers.id': member }] });
-        return row;
-      },
-    }),
-  };
-  const route = (request) => pilotRequest(request, client, null, 'client', records);
-  const post = (sender) => route(new Request(home + '/auth/start', {
-    method: 'POST', headers: { origin: sender }, body: new URLSearchParams({ code }),
-  }));
-  expect((await post('https://example.org')).status).toBe(403);
-  expect(received).toBeUndefined();
-  expect((await post(origin)).status).toBe(303);
-  expect(received).toEqual([home + '/auth/start', code, 'passkey']);
-
-  for (const provider of ['google', 'microsoft', 'register']) {
-    const response = await route(new Request(home + '/auth/start', {
-      method: 'POST', headers: { origin }, body: new URLSearchParams({ code, provider }),
-    }));
-    expect(response.status).toBe(303);
-    expect(received).toEqual([home + '/auth/start', code, provider]);
-  }
-
-  expect((await route(new Request(home + '/auth/start', {
-    method: 'POST', headers: { origin }, body: new URLSearchParams('provider=google&provider=microsoft'),
-  }))).status).toBe(400);
-  expect((await route(new Request(home + '?code=' + code))).status).toBe(404);
-  expect(await (await route(new Request(home))).text()).toContain('Activate your invitation');
-  active = member;
-  row.project.member = { id: member, hash: row.project.hash };
-  row.project.published = [{ section: 'milestones', title: 'Visible' }];
-  const response = await route(new Request(home));
-  expect(response.headers.get('cache-control')).toContain('no-store');
-  expect(await response.text()).toContain('Visible');
+  const post = (sender) => projectRequest(new Request(origin + '/portal/auth/start', {
+    method: 'POST', headers: { origin: sender }, body: new URLSearchParams({ action: 'input' }),
+  }), { auth: { session: async () => null } });
+  await expect(post('https://example.org')).rejects.toThrow();
+  await expect(post(origin)).rejects.toThrow();
 });
 
 function handoverCase() {

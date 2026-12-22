@@ -3,6 +3,7 @@ import { databaseFor } from '../../../packages/crm/server/setup.js';
 import { workspace, changeInbox } from '../../../packages/crm/server/inbox.js';
 import { classifyProspect, retentionReview } from '../../../packages/crm/server/prospect-retention.js';
 import { dashboard, ownerPage } from './dashboard.js';
+import { paymentEvidence } from './pipeline.js';
 import { screen } from './screen.js';
 
 const origin = 'https://www.william-purnell.com';
@@ -80,22 +81,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return result.ok ? back(new Headers(result.headers)) : result;
     }
 
-    const passkey = path === '/auth/passkey';
-
-    if ((!passkey && path !== '/') || (!post && request.method !== 'GET')) {
+    if (path !== '/' || (!post && request.method !== 'GET')) {
       return new Response(null, { status: 404, headers: privateHeaders });
     }
 
     const actor = await auth.resolveOwner(canonical);
-
-    if (passkey) {
-      if (!actor || rehearsal) {
-        return new Response(null, { status: 404, headers: privateHeaders });
-      }
-
-      const { passkeyTest } = await import('./passkey-test.js');
-      return passkeyTest(canonical);
-    }
 
     if (!actor) {
       const hint = url.searchParams.get('signin');
@@ -194,7 +184,8 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       const data = await workspace(db);
       const retention = rehearsal ? null : await retentionReview(db);
 
-      return dashboard({ ...data, retention, mailReady: mailReady && !rehearsal, rehearsal, editable: rehearsal && Boolean(board) });
+      const report = rehearsal ? null : await paymentEvidence(db, data.opportunities);
+      return dashboard({ ...data, report, retention, mailReady: mailReady && !rehearsal, rehearsal, editable: rehearsal && Boolean(board) });
     }
 
     if (request.headers.get('content-type') !== 'application/x-www-form-urlencoded' ||

@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { createPortalReader, validId } from './portal-access.js';
 import { invitationDigest } from './invitations.js';
-import { workProof } from './client-login.js';
 
 const minute = 60000;
 const sessionLifetime = 8 * 60 * minute;
@@ -68,29 +67,13 @@ export async function createAuthIndexes(db) {
 }
 
 // Each deployment supplies its own confidential OIDC client and isolated auth database.
-export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, accounts, probe, pilotPin, cedarPin, connections }) {
+export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, portalAcr, redeem, accounts }) {
   const owner = app === 'crm';
   const metadata = config.serverMetadata();
   const issuer = metadata.issuer;
   const audience = config.clientMetadata().client_id;
   const googleOwner = owner && issuer === 'https://accounts.google.com';
   const requiredAcr = owner ? ownerAcr : portalAcr;
-  const auth0Passkey = !owner && requiredAcr === 'auth0-passkey-v1';
-  const pilot = pilotPin !== undefined;
-
-  if (cedarPin !== undefined && (!pilot || typeof cedarPin !== 'string' ||
-      !/^[a-f0-9]{64}$/.test(cedarPin) || cedarPin === pilotPin)) {
-    throw new Error('Invalid second test identity');
-  }
-
-  if (pilot && (!auth0Passkey || probe || redeem || typeof pilotPin !== 'string' || !/^[a-f0-9]{64}$/.test(pilotPin))) {
-    throw new Error('Invalid portal pilot');
-  }
-
-  if (probe && (!auth0Passkey || redeem || !/^[a-f0-9]{64}$/.test(probe.pin) ||
-      !/^[a-f0-9]{64}$/.test(probe.binding))) {
-    throw new Error('Invalid passkey test');
-  }
 
   if (
     (!owner && app !== 'portal') ||
@@ -106,21 +89,15 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
   oidc.enableNonRepudiationChecks(config);
 
-  const namespace = pilot ? 'portal-pilot' : app;
+  const namespace = app;
   const context = { app: namespace, issuer, audience, origin };
   const attempts = db.collection('login_attempts');
   const sessions = db.collection('sessions');
   const identities = db.collection('identities');
-  const loginCookie = probe ? '__Host-portal-probe' : '__Host-' + namespace + '-login';
+  const loginCookie = '__Host-' + namespace + '-login';
   const sessionCookie = '__Host-' + namespace + '-session';
   const base = googleOwner ? origin + '/crm' : owner ? origin : origin + '/portal';
-  const callback = probe ? origin + '/crm/auth/passkey' : base + '/auth/callback';
-  const pilotSubject = pilot ? digest('portal-pilot:' + pilotPin) : null;
-  const cedarSubject = cedarPin ? digest('portal-cedar:' + pilotPin + ':' + cedarPin) : null;
-  const challengeContext = { ...context, probe: probe?.binding ?? cedarSubject ?? pilotSubject };
-  const workPolicies = auth0Passkey && accounts && !pilot && !probe
-    ? ['google', 'microsoft'].filter((key) => connections?.[key]).map((key) => 'work-mfa-v1:' + key + ':' + connections[key])
-    : [];
+  const callback = base + '/auth/callback';
 
   function sameOriginPost(request) {
     return request.method === 'POST' && new URL(request.url).origin === origin &&
@@ -133,13 +110,6 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     const invite = invitationDigest(invitation);
-    const selected = method !== 'passkey';
-
-    if (selected && (!auth0Passkey || !accounts || pilot || probe ||
-        !['google', 'microsoft', 'register'].includes(method) || !connections?.[method] ||
-        (method === 'register' && !invite))) {
-      return respond(403);
-    }
 
     if (invitation !== undefined && (owner || !invite || typeof redeem !== 'function')) {
       return respond(403);
@@ -170,10 +140,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       state,
       nonce,
       ...(!googleOwner ? { max_age: '300' } : {}),
-      ...(!googleOwner && !auth0Passkey ? { acr_values: requiredAcr } : {}),
-      ...(auth0Passkey ? { prompt: 'login' } : {}),
-      ...(selected ? { connection: connections[method] } : {}),
-      ...(method === 'register' ? { screen_hint: 'signup' } : {}),
+      ...(!googleOwner ? { acr_values: requiredAcr } : {}),
       ...(googleOwner ? {
         hd: 'william-purnell.com',
         prompt: 'select_account',
@@ -182,7 +149,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     });
 
     await attempts.insertOne({
-      ...challengeContext,
+      ...context,
       _id: digest(token),
       invite,
       method,
@@ -199,12 +166,6 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   async function identity(subject) {
     if (typeof subject !== 'string' || !subject || (owner && subject !== ownerSubject)) {
       return null;
-    }
-
-    if (pilot) {
-      const allowed = subject === pilotSubject || subject === cedarSubject;
-
-      return allowed ? { _id: subject.slice(0, 32), subject, version: 1 } : null;
     }
 
     const user = !owner && accounts ? await accounts.identity(issuer, subject)
@@ -231,8 +192,6 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
       if (googleOwner) {
         response.headers.set('X-CRM-Signin', reason);
-      } else if (pilot) {
-        response.headers.set('X-Pilot-Signin', reason);
       }
 
       return response;
@@ -243,7 +202,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     const attempt = await attempts.findOneAndDelete({
-      ...challengeContext,
+      ...context,
       _id: id,
       state: url.searchParams.get('state'),
       expiresAt: { $gt: new Date() },
@@ -265,35 +224,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
 
       claims = tokens.claims();
     } catch {
-      return denied(pilot && url.searchParams.has('error') ? 'provider' : 'exchange');
+      return denied('exchange');
     }
 
-    const evidence = auth0Passkey ? claims?.['https://www.william-purnell.com/portal/authentication'] : claims?.acr;
-
-    if (auth0Passkey && claims?.['https://www.william-purnell.com/portal/setup'] !== undefined) {
-      return denied('setup');
-    }
-
-    const work = auth0Passkey && accounts && !pilot && !probe &&
-      ['google', 'microsoft'].includes(attempt.method);
-    const timedPasskey = auth0Passkey && evidence === 'auth0-passkey-timed-v2';
-
-    if (!claims || claims.aud !== audience ||
-        (work ? !workProof(claims, attempt, connections, Date.now()) :
-          !googleOwner && !timedPasskey && evidence !== requiredAcr)) {
+    if (!claims || claims.aud !== audience || (!googleOwner && claims.acr !== requiredAcr)) {
       return denied('proof');
-    }
-
-    if (timedPasskey) {
-      const at = claims['https://www.william-purnell.com/portal/authentication/at'];
-      const started = attempt.startedAt?.getTime();
-      const now = Date.now();
-
-      if (!Number.isSafeInteger(at) || !Number.isFinite(started) || at < started ||
-          at < now - 300000 || at > now + 30000 || !Number.isSafeInteger(claims.auth_time) ||
-          Math.abs(claims.auth_time * 1000 - at) > 5000) {
-        return denied('freshness');
-      }
     }
 
     if (googleOwner) {
@@ -322,35 +257,12 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       }
     }
 
-    let testSubject;
-
     if (!owner) {
       const now = Math.floor(Date.now() / 1000);
 
       if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.email ||
           !Number.isSafeInteger(claims.auth_time) || claims.auth_time < now - 300 || claims.auth_time > now + 30) {
         return denied('freshness');
-      }
-
-      // A probe can attest to one identity only. Never enter the session or invitation paths.
-      if (probe) {
-        const matches = typeof claims.sub === 'string' &&
-          digest([issuer, claims.sub, claims.email].join('\n')) === probe.pin;
-
-        return respond(matches ? 204 : 403, null, [clear]);
-      }
-
-      if (pilot) {
-        if (typeof claims.sub !== 'string' || !claims.sub) {
-          return respond(403, null, [clear]);
-        }
-
-        const pin = digest([issuer, claims.sub, claims.email].join('\n'));
-        testSubject = pin === pilotPin ? pilotSubject : pin === cedarPin ? cedarSubject : null;
-
-        if (!testSubject) {
-          return denied('identity');
-        }
       }
 
       if (attempt.invite) {
@@ -371,15 +283,15 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     // Match the confirmed fingerprint displayed during the isolated enrolment check.
-    const subject = testSubject ?? (googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub);
+    const subject = googleOwner ? digest(issuer + '\n' + claims.sub) : claims.sub;
     const user = await identity(subject);
 
-    if (!user || (!owner && !pilot && user.email !== claims.email)) {
+    if (!user || (!owner && user.email !== claims.email)) {
       return respond(403, null, [clear]);
     }
 
     if (accounts?.recordLogin) {
-      await accounts.recordLogin(user._id, work ? attempt.method : 'passkey');
+      await accounts.recordLogin(user._id, 'passkey');
     }
 
     const previous = cookieId(request, sessionCookie);
@@ -397,7 +309,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       identityId: user._id,
       subject: user.subject,
       version: user.version,
-      acr: work ? 'work-mfa-v1:' + attempt.method + ':' + connections[attempt.method] : requiredAcr,
+      acr: requiredAcr,
       lastSeen: new Date(now),
       expiresAt: new Date(now + sessionLifetime),
     });
@@ -416,7 +328,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     const session = await sessions.findOneAndUpdate({
       ...context,
       _id: id,
-      acr: workPolicies.length ? { $in: [requiredAcr, ...workPolicies] } : requiredAcr,
+      acr: requiredAcr,
       expiresAt: { $gt: new Date(now) },
       lastSeen: { $gt: new Date(now - idleLifetime) },
     }, { $max: { lastSeen: new Date(now) } });
@@ -448,34 +360,11 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     }
 
     const expired = [cookie(sessionCookie, '', 0)];
-
-    if (pilot) {
-      expired.push(cookie(loginCookie, '', 0));
-    }
-
     return respond(204, null, expired);
-  }
-
-  if (probe) {
-    return { start, finish };
   }
 
   if (owner) {
     return { start, finish, logout, resolveOwner: resolve };
-  }
-
-  if (pilot) {
-    async function projectFor(request) {
-      const id = await resolve(request);
-
-      if (id === pilotSubject.slice(0, 32)) {
-        return 'north';
-      }
-
-      return cedarSubject && id === cedarSubject.slice(0, 32) ? 'cedar' : null;
-    }
-
-    return { start, finish, logout, projectFor, signedIn: async (request) => Boolean(await projectFor(request)) };
   }
 
   return {

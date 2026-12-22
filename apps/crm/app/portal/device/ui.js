@@ -3,6 +3,12 @@ import { screen } from '../../../../../packages/crm/server/http.js';
 import { escape } from '../../guidance.js';
 
 const script = `
+if (location.hash === '#activate' && document.getElementById('activate')) {
+  document.getElementById('activate').open = true;
+  document.getElementById('returning').hidden = true;
+  document.getElementById('back').textContent = 'Already registered? Sign in';
+}
+
 const statusLine = document.querySelector('#status');
 const reveal = (id) => {
   for (const item of document.querySelectorAll('[data-step]')) {
@@ -51,7 +57,7 @@ async function run(input) {
     document.querySelector('#otp').remove();
     reveal('ready');
   } else {
-    location.replace('/portal/device');
+    location.replace('/portal');
   }
 }
 
@@ -95,23 +101,17 @@ function task(action, label, content = '') {
 
 const code = '<label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>';
 
-function entry(pilot, company) {
-  const activate = pilot ? (company
-    ? '<p>Set up a separate test login for <strong>' + escape(company) + '</strong>. This closes your current portal session.</p>' +
-      task('setup', 'Set up test login')
-    : '<a href="/portal">Sign in with your existing test passkey first</a>') :
+function entry() {
+  const activate =
     task('setup', 'Verify my email', '<label>Invited work email<input name="email" type="email" autocomplete="email" required></label>' +
       '<label>Invitation code<input type="password" name="code" autocomplete="one-time-code" required></label>');
 
-  return `<section id="start" tabindex="-1" data-step>
-    ${pilot ? '<p>Fictional projects only · New sign-in test</p>' : ''}
-    ${company ? activate : task('authenticate', 'Sign in with a passkey')}
-    ${company ? '<p>Already set up?</p>' + task('authenticate', 'Use new passkey') : ''}
+  return `<section id="start" tabindex="-1" data-step><div id="returning">
+    ${task('authenticate', 'Sign in with a passkey')}
     <details><summary>Use password and authenticator</summary>
-    ${task('password', 'Sign in', '<label>' + (pilot ? 'Test name (north or cedar)' : 'Work email') +
-      '<input name="email" type="' + (pilot ? 'text' : 'email') + '" autocomplete="username" required></label>' +
-      '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' + code)}</details>
-    ${company ? '' : '<details><summary>' + (pilot ? 'First time here?' : 'Activate your invitation') + '</summary>' + activate + '</details>'}
+    ${task('password', 'Sign in', '<label>Work email<input name="email" type="email" autocomplete="username" required></label>' +
+      '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' + code)}</details></div>
+    <details id="activate"><summary>Activate your invitation</summary>${activate}</details>
     <details><summary>Lost access?</summary><p>Contact William for an independent identity check. Never share passwords or codes.</p>
     <a href="mailto:hello@william-purnell.com">Get help</a></details></section>
     <section id="verify" tabindex="-1" data-step hidden><h2>Check your inbox</h2>
@@ -127,7 +127,7 @@ function entry(pilot, company) {
     ${task('confirm', 'Save sign-in details', '<label>New password (15–256 characters)<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>' + code)}</section>
     <section id="ready" tabindex="-1" data-step hidden><h2>Setup complete</h2>
     <p>Sign in with your new passkey or wait for the next authenticator code.</p><a href="/portal/device">Go to sign-in</a></section>
-    <p><a href="/portal/device">Restart sign-in</a>${pilot ? ' · <a href="/portal">Original portal</a>' : ''}</p>`;
+    <p><a id="back" href="/portal/device">Restart sign-in</a></p>`;
 }
 
 function controls(current) {
@@ -143,15 +143,19 @@ function controls(current) {
     task('revoke', 'Sign out on all devices') + '</details>';
 }
 
-export function devicePage(pilot, company, current, panel) {
+export function devicePage(current, panel) {
   const nonce = randomBytes(18).toString('base64');
   const html = `<style>
     [data-task] input{display:block;background:var(--ink);color:var(--paper);width:100%;margin:.5rem 0 1rem;padding:.7rem;border:1px solid #8395ae;border-radius:.55rem}
     [data-task] button{padding:.65rem 1rem;background:var(--gold);color:var(--ink);border:0;font-weight:700;margin:.4rem 0}
+    .focus{padding:1.3rem;border:1px solid var(--line);border-left:4px solid var(--gold);background:var(--panel);border-radius:.8rem;margin:1rem 0}
+    .focus h2{margin:.25rem 0 1rem}.focus a{display:inline-block;padding:.65rem 1rem;background:var(--gold);color:var(--ink);font-weight:700;text-decoration:none;border-radius:.5rem}
+    .focus progress{display:block;width:100%;margin:.5rem 0 1rem}.portal main>div>section{margin-bottom:1.6rem}
+    .portal main ul{padding-inline-start:1.3rem}.portal main li{margin-bottom:.8rem}.portal input:not([type=hidden]),.portal select{display:block;padding:.6rem;margin:.4rem 0;border:1px solid #8295ad;border-radius:.4rem;width:min(32rem,100%)}
     summary{cursor:pointer}#status:empty{display:none}section{min-width:0}
     </style><noscript>Enable JavaScript to use secure sign-in.</noscript>
     <p id="status" tabindex="-1" role="status"></p>
-    ${current ? controls(current) + panel : entry(pilot, company)}
+    ${current ? panel + controls(current) : entry()}
     <script nonce="${nonce}">${script}</script>`;
   const response = screen('portal', 200, html, null, Boolean(current));
   response.headers.set('Referrer-Policy', 'no-referrer');

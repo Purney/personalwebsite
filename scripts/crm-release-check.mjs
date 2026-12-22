@@ -5,7 +5,7 @@ const pages = [
   ['/', null],
   ['/crm', 'Sign in with Google'],
   ['/crm?report=overview', 'Sign in with Google'],
-  ['/portal', 'Test access only'],
+  ['/portal', 'Activate your invitation'],
   ['/portal/device', 'Sign in with a passkey'],
 ];
 
@@ -22,7 +22,7 @@ for (const [path, expected] of pages) {
     const cache = response.headers.get('cache-control') || '';
     assert.ok(/\bno-store\b/i.test(cache) && /\bprivate\b/i.test(cache), path + ' missing private no-store');
     assert.ok(html.includes(expected), path + ' expected sign-in state is missing');
-    assert.ok(!/North Quay Studio|Cedar Works|Activate your invitation|Project reviews|Service forecast/i.test(html),
+    assert.ok(!/North Quay Studio|Cedar Works|Project reviews|Service forecast/i.test(html),
       path + ' unexpected workspace content');
     assert.ok(!response.headers.get('set-cookie')?.includes('-session='), path + ' unexpected session');
   }

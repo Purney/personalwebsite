@@ -1,12 +1,11 @@
-import { nativeAuth, nativeIssuer, nativeOrigin } from '../../../../../packages/crm/server/native-auth.js';
+import { nativeAuth, nativeOrigin } from '../../../../../packages/crm/server/native-auth.js';
 import { databaseFor } from '../../../../../packages/crm/server/setup.js';
-import { deploymentAuth } from '../../../../../packages/crm/server/deployment.js';
+import { previewAccounts, previewConfig } from './preview.js';
 import { boundedText } from '../../../../../packages/crm/server/recording-review.js';
-import { check, digest } from '../../../../../packages/crm/server/commercial.js';
-import { clientAccounts, clientMode, clientView, memberQuery } from '../../../../../packages/crm/server/client-area.js';
+import { check } from '../../../../../packages/crm/server/commercial.js';
+import { clientAccounts, clientMode, clientView, memberQuery, submitClient } from '../../../../../packages/crm/server/client-area.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
-import { pilotOverview } from '../../passkey-test.js';
-import { portalOverview } from '../../../../portal/app/onboarding/overview.js';
+import { downloadPdf } from '../../../../../packages/crm/server/client-documents.js';
 import { clientPanel } from '../client.js';
 import { devicePage } from './ui.js';
 
@@ -15,7 +14,6 @@ const cookieName = '__Host-device-session';
 const flowName = '__Host-device-flow';
 let authDb;
 let records;
-let legacy;
 let ready;
 
 function read(request, name) {
@@ -33,83 +31,43 @@ export function nativeLive(env) {
   return clientMode(env) && env.PORTAL_NATIVE_LIVE === 'enabled';
 }
 
-export function nativePilot(env) {
-  return env.VERCEL_ENV === 'production' && env.PORTAL_TEST_SIGNIN === 'enabled' &&
-    env.PORTAL_PILOT_ENABLED === 'false' && env.PORTAL_LIVE !== 'enabled' &&
-    /^[a-f0-9]{64}$/.test(env.PORTAL_NATIVE_KEY?.trim()) &&
-    [env.PORTAL_TEST_PIN, env.PORTAL_CEDAR_PIN].every((pin) => /^[a-f0-9]{64}$/.test(pin)) &&
-    env.PORTAL_TEST_PIN !== env.PORTAL_CEDAR_PIN;
-}
-
-export function testAccounts(env) {
-  function subject(name) {
-    check(['north', 'cedar'].includes(name));
-    return digest(['device-pilot', name, env.PORTAL_TEST_PIN, env.PORTAL_CEDAR_PIN]);
-  }
-
-  return {
-    subject,
-
-    async identity(issuer, id) {
-      const name = ['north', 'cedar'].find((value) => subject(value) === id);
-      return issuer === nativeIssuer && name ? { active: true, _id: name, email: name } : null;
-    },
-
-    async recordLogin() {
-      // Fictional sign-ins stay in the isolated authentication audit.
-    },
-  };
-}
-
-function connect(env, request) {
-  const pilot = nativePilot(env);
-  check(pilot || nativeLive(env));
+function connect(env) {
+  const preview = previewConfig(env);
+  check(preview || nativeLive(env));
   authDb ??= databaseFor('portal', env).db;
 
-  if (pilot) {
-    legacy ??= deploymentAuth('portal', authDb, env, undefined, env.PORTAL_TEST_PIN);
-  } else {
+  if (!preview) {
     records ??= databaseFor('records', env).db;
   }
 
-  const bootstrap = () => legacy.projectFor(new Request(nativeIssuer, { headers: request.headers }));
+  const accounts = preview ? previewAccounts(authDb, preview) : clientAccounts(records);
   const auth = nativeAuth(authDb, {
-    space: pilot ? 'pilot' : 'live', key: env.PORTAL_NATIVE_KEY.trim(), bootstrap,
-    accounts: pilot ? testAccounts(env) : clientAccounts(records),
-    send: async (...args) => {
-      check(!pilot && env.PORTAL_MAIL === 'enabled' && env.CRM_MAILGUN_KEY);
-      await sendAlert(...args);
+    space: preview ? 'preview' : 'live', key: env.PORTAL_NATIVE_KEY.trim(), accounts,
+    send: async (email, subject, message) => {
+      check(preview ? email === preview.email : env.PORTAL_MAIL === 'enabled' && env.CRM_MAILGUN_KEY);
+      await sendAlert(email, subject, message);
     },
   });
-  return { auth, pilot, bootstrap, legacy, records };
-}
-
-export async function nativeMember(request, env) {
-  check(nativeLive(env));
-  const { auth } = connect(env, request);
-  return (await auth.session(read(request, cookieName)))?.member;
+  return { auth, preview, accounts, records };
 }
 
 export async function deviceRequest(request, services) {
-  const { auth, pilot, bootstrap, legacy, records, load } = services;
+  const { auth, preview, accounts, records } = services;
   const token = read(request, cookieName);
 
   if (request.method === 'GET') {
     const current = await auth.session(token).catch(() => null);
 
     if (!current) {
-      return devicePage(pilot, pilot ? await bootstrap() : null);
+      return devicePage();
     }
 
-    if (pilot) {
-      const company = current.member;
-      check(['north', 'cedar'].includes(company));
-      return devicePage(true, null, current, '<h2>' + (company === 'north' ? 'North Quay Studio' : 'Cedar Works') +
-        '</h2><p>Fictional project · Read only</p>' + portalOverview(await load(company)));
+    if (preview) {
+      return devicePage(current, clientPanel(await accounts.project(current.member)));
     }
 
     const row = await records.collection('opportunities').findOne(memberQuery(current.member));
-    return devicePage(false, null, current, clientPanel(clientView(row, current.member, Date.now())));
+    return devicePage(current, clientPanel(clientView(row, current.member, Date.now())));
   }
 
   check(request.method === 'POST' && request.headers.get('origin') === nativeOrigin &&
@@ -127,37 +85,53 @@ export async function deviceRequest(request, services) {
     }
 
     headers.append('Set-Cookie', cookie(cookieName, session || '', 28800));
-    if (pilot) {
-      const response = await legacy.logout(new Request(nativeIssuer, { method: 'POST', headers: request.headers }));
-      check(response.ok);
-      for (const item of response.headers.getSetCookie()) {
-        headers.append('Set-Cookie', item);
-      }
-    }
   }
 
   return Response.json(body, { headers });
+}
+
+export async function projectRequest(request, { auth, preview, accounts, records }) {
+  check(request.method === 'POST' && request.headers.get('origin') === nativeOrigin &&
+    request.headers.get('content-type')?.split(';')[0] === 'application/x-www-form-urlencoded');
+  const resolve = async () => (await auth.session(read(request, cookieName)))?.member;
+  const fields = new URLSearchParams(await boundedText(request.body, 12000));
+  const member = await resolve();
+  check(member);
+
+  if (preview) {
+    await accounts.submit(member, fields);
+  } else if (fields.size === 1 && fields.has('download')) {
+    return downloadPdf(records, resolve, fields.get('download'));
+  } else {
+    await submitClient(records, member, fields);
+  }
+
+  return new Response(null, { status: 303, headers: { ...baseHeaders, Location: nativeOrigin + '/portal' } });
 }
 
 export async function handleDevice(request) {
   const url = new URL(request.url);
   const env = process.env;
 
-  if ((!nativePilot(env) && !nativeLive(env)) ||
+  if ((!previewConfig(env) && !nativeLive(env)) ||
       ![nativeOrigin, 'https://william-purnell-crm.vercel.app'].includes(url.origin) ||
-      url.pathname !== '/portal/device' || (url.search && (url.searchParams.size !== 1 ||
+      !['/portal', '/portal/device', '/portal/auth/start'].includes(url.pathname) || (url.search && (url.searchParams.size !== 1 ||
         url.searchParams.get('host') !== new URL(nativeOrigin).host))) {
     return new Response(null, { status: 404, headers: baseHeaders });
   }
 
   try {
-    const services = connect(env, request);
+    const services = connect(env);
     ready ??= services.auth.prepare().catch((error) => {
       ready = null;
       throw error;
     });
     await ready;
-    services.load = (company) => pilotOverview(env, env.PORTAL_TEST_PIN, company);
+
+    if (url.pathname === '/portal/auth/start') {
+      return await projectRequest(request, services);
+    }
+
     return await deviceRequest(request, services);
   } catch {
     return new Response('Sign-in unavailable. Return to /portal and try again.', {

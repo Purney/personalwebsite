@@ -1,5 +1,7 @@
 # Phase 15C · Client sign-in on our own website
 
+**Superseded by [Phase 15D](15d-pipeline.md).** The previous two users and provider application have been deleted. The following migration notes are historical. Do not use the old setup or rollback instructions.
+
 Status — implemented for a two-company pilot. Keep Auth0 until both hosted journeys, recovery and a controlled invitation have passed. No Auth0 changes or paid features are needed. Mailgun delivery, MongoDB storage and Vercel usage still apply. Owner Google MFA is separate. Backups remain deferred.
 
 ## Pilot checklist

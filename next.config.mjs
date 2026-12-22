@@ -6,12 +6,12 @@ const nextConfig = {
 
     return [
       { source: '/crm', has: host, destination: crm + '/' },
-      ...['/portal', '/portal/device', '/portal/auth/start', '/portal/auth/callback', '/portal/auth/logout'].map((path) => ({
+      ...['/portal', '/portal/device', '/portal/auth/start'].map((path) => ({
         source: path,
         has: host,
         destination: crm + path,
       })),
-      ...['start', 'callback', 'logout', 'passkey'].map((action) => ({
+      ...['start', 'callback', 'logout'].map((action) => ({
         source: '/crm/auth/' + action,
         has: host,
         destination: crm + '/auth/' + action,

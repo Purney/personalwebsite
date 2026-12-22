@@ -1,3 +1,4 @@
+import { nextStep } from './pipeline.js';
 import { brand, workspaceStyle } from '../../../packages/crm/server/workspace-style.js';
 
 const service = {
@@ -28,18 +29,19 @@ function contact(item) {
   return [item.name, item.company].filter(Boolean).map(escape).join(' · ');
 }
 
-function opportunity(item, activities) {
+function opportunity(item, activities, report) {
+  const step = nextStep(item, report);
   const history = activities.filter((event) => event.source === item._id);
   const timeline = history.map((event) => `<li>${label(event)} · ${ukDate.format(event.receivedAt)}</li>`).join('');
   const badge = item.review ? '<mark>Check match</mark>' : '';
 
   return `<article class="opportunity">
     <div><b>${contact(item)}</b> ${badge}
-      <span>${service[item.kind]} · ${labels[item.status]}</span>
-      <span>${item.start ? ukDate.format(item.start) : 'Awaiting follow-up'}</span></div>
-    <a class="open" href="/crm?brief=${escape(item._id)}" aria-label="Open brief for ${contact(item)}">Open brief →</a>
+      <span>${service[item.kind]} · ${escape(step.label)}</span>
+      ${item.start && item.start > new Date() ? '<span>' + ukDate.format(item.start) + '</span>' : ''}</div>
+    <a class="open" href="${escape(step.href)}" aria-label="${escape(step.action)} for ${contact(item)}">${escape(step.action)} →</a>
     <details><summary>Contact and activity</summary>
-    <div class="history"><p>${escape(item.email)}</p>
+    <div class="history"><a href="/crm?brief=${escape(item._id)}">Open call brief</a><p>${escape(item.email)}</p>
     ${item.briefReminder?.state === 'review' ? '<p>Check reminder delivery before retrying.</p>' : ''}
     <p>${item.prepared ? 'Preparation received. See the private briefing email.' : ''}</p>
     <h3>Activity received</h3>${timeline ? '<ol>' + timeline + '</ol>' : '<p>No recent updates.</p>'}</div>
@@ -99,7 +101,7 @@ function reviewList(groups) {
     return '';
   }
 
-  const leads = groups.flatMap((group) => group.links)
+  const leads = groups.flatMap((group) => group.links).filter((lead) => lead.due || lead.next)
     .sort((a, b) => Number(b.due) - Number(a.due) || (a.next?.due ?? Infinity) - (b.next?.due ?? Infinity));
   const due = leads.filter((lead) => lead.due).length;
   const rows = leads.map((row) => {
@@ -109,7 +111,7 @@ function reviewList(groups) {
       <span>${escape(row.stage)} · ${row.due ? '<mark>Due now</mark>' : ''} ${task}</span></article>`;
   }).join('');
 
-  return `<section id="reviews"><h2>Sales pipeline · ${due} due</h2>
+  return `<section id="reviews"><h2>Scheduled reviews · ${due} due</h2>
     <p>Open a name to confirm attendance, review a draft or record a reply.</p>
     ${rows || '<p>Attendance checks and follow-ups will appear here after your first enquiry or booking.</p>'}</section>`;
 }
@@ -125,7 +127,7 @@ export function dashboard(data) {
         <button name="read" value="${escape(entry._id)}" aria-label="Mark read · ${label(entry)} · ${item ? contact(item) : ukDate.format(entry.createdAt)}">Mark read</button>
       </form></article>`;
   }).join('');
-  const rows = data.opportunities.map((item) => opportunity(item, data.activities)).join('');
+  const rows = data.opportunities.map((item) => opportunity(item, data.activities, data.report)).join('');
   const alerts = data.email ? 'Pause email alerts' : 'Enable email alerts';
 
   const due = data.retention?.flatMap((group) => group.links).filter((lead) => lead.due).length;
@@ -141,9 +143,8 @@ ${data.retention ? '<a href="#retention"><b>↘</b>Review retention</a>' : ''}
 ${data.rehearsal ? '<p><a href="/crm?meeting=demo-call-1">View a fictional client from discovery to support →</a></p>' : ''}
 ${data.editable ? '<p><a href="/crm?work=demo-call-1">Open editable fictional workspace →</a></p>' : ''}
 ${data.rehearsal ? '<p><a href="/crm?pipeline=demo-detail">Open fictional sales pipeline →</a></p><p><a href="/crm?research=demo-detail">Explore fictional discovery calls →</a></p>' : ''}
-<div class="grid"><div>${reviewList(data.retention)}<section id="opportunities"><h2>Opportunities</h2>
-<p>Open a brief for research, pricing and next steps.</p>
-${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section></div>
+<div class="grid"><div><section id="opportunities"><h2>Client pipeline</h2>
+${rows || '<p>No calls or enquiries have been synced yet.</p>'}</section>${reviewList(data.retention)}</div>
 <aside><section id="inbox"><h2>Inbox · ${data.unread.length}</h2>${notices ? '<p>Marking an update read removes it from this list. The activity stays on the contact.</p>' + notices : '<p>No unread activity.</p>'}</section>
 <section><h2>Owner email alerts</h2>
 <p>Changes affect your notifications only. Nothing is sent to prospects.</p>
@@ -222,6 +223,9 @@ main,header{max-width:80rem;padding:1.5rem clamp(1rem,4vw,3rem)}
 .summary-links a{display:flex;align-items:center;gap:.9rem;color:#d6e1f2;border:1px solid var(--line);background:#101b2e;padding:1rem;font-size:.95rem;border-radius:.8rem}
 .summary-links a b{font-size:1.55rem;color:var(--gold);font-variant-numeric:tabular-nums}
 .summary-links a:hover,.jump a:hover{border-color:var(--gold)}
+.next-step{border:1px solid var(--line);border-left:4px solid var(--gold);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding:1rem;margin:1rem 0;border-radius:.75rem;background:var(--panel)}
+.next-step strong{color:var(--paper)}.next-step .open{display:inline-block}
+@media print{.next-step{display:none}}
 .opportunity{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5rem}
 .opportunity details{grid-column:1/-1}
 .opportunity summary{padding:.5rem 0;border:0;color:#b9c8df;font-size:.93rem}

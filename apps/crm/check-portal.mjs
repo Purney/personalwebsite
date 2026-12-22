@@ -1,8 +1,6 @@
 import { MongoClient } from 'mongodb';
 import { createAuthIndexes } from '../../packages/crm/server/auth.js';
 import { createPortalIndexes } from '../../packages/crm/server/portal-indexes.js';
-import { deploymentAuth } from '../../packages/crm/server/deployment.js';
-
 const auth = 'portal_auth_production';
 const published = 'portal_published_production';
 
@@ -34,15 +32,13 @@ async function verifiedClient(uri, user, role, databases, action) {
 
 // This one-off credential expires in Atlas. Never run migrations on portal requests.
 export async function provisionPortal(env) {
-  if (env.VERCEL_ENV !== 'production' || env.PORTAL_PILOT_ENABLED !== 'false' ||
-      env.PORTAL_AUTH_DB !== auth || env.PORTAL_READ_DB !== published ||
-      env.PORTAL_OIDC_ISSUER !== 'https://dev-vuyze785gwn4gtrj.eu.auth0.com/' ||
-      env.PORTAL_OIDC_PASSKEY_ACR !== 'auth0-passkey-v1') {
+  if (env.VERCEL_ENV !== 'production' || env.PORTAL_AUTH_DB !== auth ||
+      env.PORTAL_READ_DB !== published || !env.PORTAL_NATIVE_KEY) {
     throw new Error('Unexpected pilot configuration');
   }
 
   await verifiedClient(env.PORTAL_AUTH_URI, 'portal_auth_runtime', 'readWrite', [auth], async (client) => {
-    deploymentAuth('portal', client.db(auth), env);
+    await client.db(auth).collection('device_live').findOne({ _id: 'permission-check' });
   });
   await verifiedClient(env.PORTAL_READ_URI, 'portal_published_reader', 'read', [published], async (client) => {
     await client.db(published).collection('portal_memberships').findOne({ _id: 'permission-check' });

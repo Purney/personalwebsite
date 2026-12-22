@@ -10,7 +10,6 @@ import { databaseFor, initialiseAuth } from './setup';
 import { privateRoutes } from './http';
 import { googleCheck } from '../../../apps/crm/app/handlers';
 import { ownerRoutes } from '../../../apps/crm/app/workspace';
-import { pilotRequest } from '../../../apps/crm/app/portal/test-handler';
 import { invitationRedeemer, ownerInvitations, ownerWithdrawal, reverseDeposit, suspendForRecovery } from './invitations';
 import { createPortalIndexes } from './portal-indexes';
 
@@ -62,8 +61,8 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr, probe, pilotPin, cedarPin, options = {}) {
-  const origin = pilotPin ? 'https://www.william-purnell.com' : 'https://' + app + '.example';
+function provider(app = 'crm', overrides = {}, invalidSignature = false, google = false, redeem, portalAcr = ownerAcr) {
+  const origin = 'https://' + app + '.example';
   const providerIssuer = google ? 'https://accounts.google.com' : issuer;
   const config = new oidc.Configuration({
     issuer: providerIssuer,
@@ -117,7 +116,7 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
     app, db, config, origin,
     ownerSubject: google ? createHash('sha256').update(providerIssuer + '\nwill').digest('hex') : 'will',
     ownerAcr: google ? 'google-mfa' : ownerAcr,
-    portalAcr, redeem, probe, pilotPin, cedarPin, ...options,
+    portalAcr, redeem,
   });
 
   async function begin(invite, method) {
@@ -150,210 +149,6 @@ function provider(app = 'crm', overrides = {}, invalidSignature = false, google 
 
   return { auth, begin, login, origin, config, capture: (query) => { params = query; } };
 }
-
-it('binds work MFA to the selected connection, challenge and currently enabled session policy', async () => {
-  const claim = 'https://www.william-purnell.com/portal/authentication';
-  const accounts = {
-    identity: async (issuer, subject) => ({ _id: identityId, active: true, version: 1, email, issuer, subject }),
-  };
-  const connections = { google: 'google-work', microsoft: 'entra-work' };
-  const create = (overrides, choices = connections) => provider('portal', {
-    get [claim]() {
-      const now = Date.now();
-      return { policy: 'work-mfa-v1', method: 'google', connection: 'google-work',
-        factor: 'otp', login: now, mfa: now, ...overrides };
-    },
-  }, false, false, undefined, 'auth0-passkey-v1', undefined, undefined, undefined, { accounts, connections: choices });
-
-  for (const overrides of [{ method: 'microsoft' }, { factor: 'email' }, { login: 1 },
-    { mfa: 1 }, { connection: 'other' }, { policy: 'password' }]) {
-    const visitor = create(overrides);
-    expect((await visitor.auth.finish(await visitor.begin(undefined, 'google'))).status).toBe(403);
-  }
-
-  const visitor = create({});
-  expect((await visitor.auth.finish(await visitor.begin())).status).toBe(403);
-  const response = await visitor.auth.finish(await visitor.begin(undefined, 'google'));
-  expect(response.status).toBe(303);
-  const request = new Request(visitor.origin, { headers: { cookie: response.headers.getSetCookie()[1].split(';')[0] } });
-  expect(await visitor.auth.resolveClient(request)).toBe(identityId);
-  expect(await create({}, {}).auth.resolveClient(request)).toBeNull();
-});
-
-it('binds a one-time passkey check to the owner session without creating any portal session', async () => {
-  const policy = 'auth0-passkey-v1';
-  const claim = 'https://www.william-purnell.com/portal/authentication';
-  const pin = createHash('sha256').update([issuer, 'will', email].join('\n')).digest('hex');
-  const make = (overrides = {}, binding = '1'.repeat(64)) =>
-    provider('portal', { [claim]: policy, ...overrides }, false, false, undefined, policy, { pin, binding });
-  const pilot = make();
-  const callback = await pilot.begin();
-
-  expect(new URL(callback.url).pathname).toBe('/crm/auth/passkey');
-  expect((await make({}, '2'.repeat(64)).auth.finish(callback)).status).toBe(403);
-  const result = await pilot.auth.finish(callback);
-  expect(result.status).toBe(204);
-  expect(result.headers.get('set-cookie')).toContain('__Host-portal-probe=;');
-  expect((await pilot.auth.finish(callback)).status).toBe(403);
-
-  for (const evidence of [undefined, policy]) {
-    const setup = make({ [claim]: evidence, 'https://www.william-purnell.com/portal/setup': 'password-only' });
-    expect((await setup.auth.finish(await setup.begin())).status).toBe(403);
-  }
-
-  for (const overrides of [{ sub: 'other' }, { email: 'other@example.com' }, { [claim]: undefined }]) {
-    const wrong = make(overrides);
-    expect((await wrong.auth.finish(await wrong.begin())).status).toBe(403);
-  }
-
-  expect(await db.collection('sessions').countDocuments()).toBe(0);
-  const route = ownerRoutes({ resolveOwner: async () => null }, () => { throw new Error('Unexpected records'); });
-  expect((await route(new Request('https://www.william-purnell.com/crm/auth/passkey'))).status).toBe(404);
-});
-
-it('requires mixed-session passkey proof to match this challenge and authentication time', async () => {
-  const claim = 'https://www.william-purnell.com/portal/authentication';
-  const pin = createHash('sha256').update([issuer, 'will', email].join('\n')).digest('hex');
-  const guest = (at, changes = {}) => provider('portal', {
-    [claim]: 'auth0-passkey-timed-v2',
-    get [claim + '/at']() {
-      return at === 'current' ? Date.now() : at;
-    },
-    ...changes,
-  }, false, false, undefined, 'auth0-passkey-v1', undefined, pin);
-
-  for (const at of [undefined, Date.now() - 1000, Date.now() + 60000, String(Date.now())]) {
-    const bad = guest(at);
-    expect((await bad.auth.finish(await bad.begin())).status).toBe(403);
-  }
-
-  const mismatched = guest('current', { auth_time: Math.floor(Date.now() / 1000) - 60 });
-  expect((await mismatched.auth.finish(await mismatched.begin())).status).toBe(403);
-
-  const current = guest('current');
-  const callback = await current.begin();
-  expect((await current.auth.finish(callback)).status).toBe(303);
-});
-
-it('restricts the independent test portal to a pinned passkey and ends access on logout', async () => {
-  const policy = 'auth0-passkey-v1';
-  const claim = 'https://www.william-purnell.com/portal/authentication';
-  const pin = createHash('sha256').update([issuer, 'will', email].join('\n')).digest('hex');
-  const pilot = (changes = {}, key = pin) =>
-    provider('portal', { [claim]: policy, ...changes }, false, false, undefined, policy, undefined, key);
-
-  for (const changes of [{ sub: 'someone' }, { email: 'other@example.com' }, { [claim]: 'password' }]) {
-    const wrong = pilot(changes);
-    expect((await wrong.auth.finish(await wrong.begin())).status).toBe(403);
-  }
-
-  const { auth, login, origin } = pilot();
-  const failed = await pilotRequest(new Request(origin + '/portal/auth/callback?error_description=private-detail'),
-    auth, null, 'test');
-  const errorPage = await failed.text();
-  expect(failed.status).toBe(403);
-  expect(errorPage).toContain('expired or was replaced');
-  expect(errorPage).toContain('Reset portal sign-in');
-  expect(errorPage).not.toContain('private-detail');
-  expect(failed.headers.has('X-Pilot-Signin')).toBe(false);
-  expect(auth.agreements).toBeUndefined();
-  expect(auth.readOverview).toBeUndefined();
-  const original = await login();
-  expect(await pilot({}, 'a'.repeat(64)).auth.signedIn(original)).toBe(false);
-  expect(await auth.signedIn(original)).toBe(false);
-  const session = await login();
-  const cookie = session.headers.get('cookie');
-  expect(cookie).toMatch(/^__Host-portal-pilot-session=/);
-  const upstream = 'https://william-purnell-crm.vercel.app/portal';
-  let reads = 0;
-
-  async function load() {
-    reads++;
-    return { inputs: [], milestones: [], tickets: [], documents: [] };
-  }
-
-  const visit = (path = '', value = cookie) =>
-    pilotRequest(new Request(upstream + path, { headers: { cookie: value } }), auth, load, 'test');
-  expect(await (await visit('', cookie.replace('portal-pilot', 'crm'))).text()).toContain('Continue with a passkey');
-  expect((await visit('?agreement=' + agreementId)).status).toBe(404);
-  expect((await visit('?host=other.example')).status).toBe(404);
-  expect((await visit('?host=www.william-purnell.com&agreement=' + agreementId)).status).toBe(404);
-  expect(reads).toBe(0);
-  const result = await visit('?host=www.william-purnell.com');
-  expect(result.headers.get('cache-control')).toContain('no-store');
-  expect(await result.text()).toContain('North Quay Studio');
-  expect(await (await visit()).text()).toContain('North Quay Studio');
-
-  const logout = (source) => pilotRequest(new Request(upstream + '/auth/logout', {
-    method: 'POST', headers: { origin: source, cookie },
-  }), auth, load, 'test');
-  expect((await logout('https://other.example')).status).toBe(403);
-  expect(await auth.signedIn(session)).toBe(true);
-  const response = await logout(origin);
-  expect(new URL(response.headers.get('location')).searchParams.get('returnTo')).toBe(origin + '/portal');
-  expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
-  expect(await (await visit()).text()).toContain('Continue with a passkey');
-  expect(reads).toBe(2);
-});
-
-it('maps two passkeys to distinct projects and revokes a removed test identity', async () => {
-  const policy = 'auth0-passkey-v1';
-  const fingerprint = (sub, address) => createHash('sha256').update([issuer, sub, address].join('\n')).digest('hex');
-  const pin = fingerprint('will', email);
-  const second = { sub: 'other', email: 'other@example.com' };
-  const cedar = fingerprint(second.sub, second.email);
-  const make = (changes, secondPin) => provider('portal', {
-    'https://www.william-purnell.com/portal/authentication': policy, ...changes,
-  }, false, false, undefined, policy, undefined, pin, secondPin);
-
-  expect(() => make({}, pin)).toThrow();
-  const first = make({}, cedar);
-  const other = make(second, cedar);
-  const north = await first.login();
-  const prior = await other.login();
-  expect(await first.auth.projectFor(north)).toBe('north');
-  expect(await first.auth.projectFor(prior)).toBe('cedar');
-  expect(await make({}).auth.projectFor(prior)).toBeNull();
-  expect(await first.auth.projectFor(prior)).toBeNull();
-  const south = await other.login();
-
-  const load = async (company) => ({
-    documentsOnly: true, documents: [{ title: company + ' document' }],
-  });
-  const view = async (session) => {
-    const request = new Request(first.origin + '/portal', { headers: session.headers });
-    return (await pilotRequest(request, first.auth, load, 'test')).text();
-  };
-
-  expect(await view(north)).not.toContain('cedar document');
-  const html = await view(south);
-  expect(html).toContain('Cedar Works');
-  expect(html).toContain('cedar document');
-  expect(html).not.toContain('North Quay');
-  const unverified = make({ ...second, email_verified: false }, cedar);
-  expect((await unverified.auth.finish(await unverified.begin())).status).toBe(403);
-
-  for (const account of [{}, second]) {
-    for (const proof of [undefined, policy]) {
-      const setup = make({
-        ...account,
-        'https://www.william-purnell.com/portal/setup': 'password-only',
-        'https://www.william-purnell.com/portal/authentication': proof,
-      }, cedar);
-      const result = await setup.auth.finish(await setup.begin());
-      expect(result.status).toBe(403);
-      expect(result.headers.get('set-cookie')).not.toContain('__Host-portal-pilot-session=');
-    }
-  }
-
-  expect(await db.collection('sessions').countDocuments({ app: 'portal-pilot' })).toBe(2);
-
-  await first.auth.logout(new Request(first.origin + '/portal/auth/logout', {
-    method: 'POST', headers: { origin: first.origin, cookie: south.headers.get('cookie') },
-  }));
-  expect(await first.auth.projectFor(south)).toBeNull();
-  expect(await first.auth.projectFor(north)).toBe('north');
-});
 
 it('keeps the hosted check separate and requires signed Google MFA before showing success', async () => {
   const origin = 'https://www.william-purnell.com';
@@ -740,25 +535,6 @@ it('withdraws only the selected pending invitation, even during passkey login', 
   const replacement = await issue();
   expect((await guest.auth.finish(await guest.begin(replacement.token))).status).toBe(303);
   expect(await withdraw(replacement.invitationId)).toBe(false);
-});
-
-it('requires the signed portal-specific passkey claim for the Auth0 policy', async () => {
-  const { issue, visitor } = await invitationFixture();
-  const { token } = await issue();
-  const policy = 'auth0-passkey-v1';
-  const claim = 'https://www.william-purnell.com/portal/authentication';
-
-  for (const value of [undefined, 'recovery', true]) {
-    const guest = visitor({ acr: policy, [claim]: value }, policy);
-    expect((await guest.auth.finish(await guest.begin(token))).status).toBe(403);
-  }
-
-  const guest = visitor({ [claim]: policy }, policy);
-  const callback = await guest.begin(token);
-  expect(new URL(callback.url).pathname).toBe('/portal/auth/callback');
-  const response = await guest.auth.finish(callback);
-  expect(response.status).toBe(303);
-  expect(response.headers.get('location')).toBe(guest.origin + '/portal');
 });
 
 it('requires verified work email and passkey evidence before activating or resuming access', async () => {

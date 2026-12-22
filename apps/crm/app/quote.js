@@ -1,3 +1,4 @@
+import { actionBar, paymentEvidence } from './pipeline.js';
 import { descriptions, amounts, quoteContext, saveQuote } from '../../../packages/crm/server/live-quotes.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import { priceGuide, serviceSplit } from '../../../packages/crm/server/offers.js';
@@ -85,7 +86,7 @@ function editor(row, person, { choice, latest, revision }) {
 }
 
 function signatureReview(row, latest, revision) {
-  return `<p>Approved internally · ${time(row.quote.approval.at)} UK. Print this quote or save it as PDF with browser headers and footers off.</p>
+  return `<p id="agreement">Approved internally · ${time(row.quote.approval.at)} UK. Print this quote or save it as PDF with browser headers and footers off.</p>
     <form method="post" autocomplete="off">
       <input type="hidden" name="revision" value="${revision}">
       <input type="hidden" name="hash" value="${latest.hash}">
@@ -184,13 +185,14 @@ export async function quoteRoute(request, id, db, actor) {
 
   return ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← Call brief</a><h1>Implementation quote</h1>
     <p>${escape(person.name)} · ${signature ? 'Billing actions create a Stripe draft or a link for you to review and share. They do not charge the client.' : 'Arrange signing separately. Saving a quote does not send it.'}</p>
+    ${signature || (approved && !reason && !stale) ? actionBar(row, await paymentEvidence(db, [row])) : ''}
     ${latest ? schedule(latest, approved && (signature || (!reason && !stale))) : ''}
     ${signature ? `<p>Manual signature recorded · ${escape(signature.name)} · ${escape(signature.signedOn)} · ${escape(signature.reference)}. Version locked.</p>`
       : reason ? `<p>${reason}</p>` : stale ? '<p>Expired or changed. Review and save a new version.</p>'
       : approved ? signatureReview(row, latest, revision)
         : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
-    ${billingPanel(await billingView(db, row, person), row, person)}
+    <div id="billing">${billingPanel(await billingView(db, row, person), row, person)}</div>
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
     ${reason ? '' : editor(row, person, context)}</div>`, styles, 'Implementation quote and billing');
 }

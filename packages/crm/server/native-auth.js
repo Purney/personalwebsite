@@ -51,9 +51,8 @@ function authenticator(secret, label) {
   return new TOTP({ issuer: 'William Purnell', label, secret, period: 30, digits: 6 });
 }
 
-export function nativeAuth(db, { key, space, accounts, bootstrap, send, now = Date.now }) {
-  check(/^[a-f0-9]{64}$/.test(key) && ['live', 'pilot'].includes(space));
-  const pilot = space === 'pilot';
+export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
+  check(/^[a-f0-9]{64}$/.test(key) && ['live', 'preview'].includes(space));
   const users = db.collection('device_' + space);
   const transient = db.collection('device_flows');
   const audit = db.collection('device_audit');
@@ -149,31 +148,20 @@ export function nativeAuth(db, { key, space, accounts, bootstrap, send, now = Da
   }
 
   async function start(input) {
-    let name;
-    let grant;
-
-    if (pilot) {
-      name = await bootstrap();
-      check(['north', 'cedar'].includes(name));
-    } else {
-      check(typeof input.email === 'string' && input.email.length <= 254);
-      name = input.email.trim().toLowerCase();
-      grant = invitationDigest(input.code);
-      check(grant && await accounts.invited(grant, name));
-    }
+    check(typeof input.email === 'string' && input.email.length <= 254);
+    const name = input.email.trim().toLowerCase();
+    const grant = invitationDigest(input.code?.trim());
+    check(grant && await accounts.invited(grant, name));
 
     const id = mac(['name', name]);
     await limit(['setup', id], 5);
     const previous = await users.findOne({ _id: id });
 
     if (previous) {
-      check(!pilot && !await accounts.identity(nativeIssuer, previous.subject));
+      check(!await accounts.identity(nativeIssuer, previous.subject));
     }
 
-    const data = { id, name, grant, subject: pilot ? accounts.subject(name) : random(), previous: previous?.subject };
-    if (pilot) {
-      return { flow: await save('setup', data), name };
-    }
+    const data = { id, name, grant, subject: random(), previous: previous?.subject };
 
     const code = String(randomInt(10000000, 100000000));
     const flow = await save('email', { data, proof: mac([data.subject, code]) });
@@ -185,22 +173,20 @@ export function nativeAuth(db, { key, space, accounts, bootstrap, send, now = Da
   async function enrol(data, fields) {
     const user = { _id: data.id, subject: data.subject, version: 1, created: now(), ...fields };
     if (data.previous) {
-      check(!pilot && !await accounts.identity(nativeIssuer, data.previous));
+      check(!await accounts.identity(nativeIssuer, data.previous));
       const result = await users.replaceOne({ _id: data.id, subject: data.previous, created: { $lt: now() - 5 * minute } }, user);
       check(result.modifiedCount === 1);
     } else {
       await users.insertOne(user);
     }
 
-    if (!pilot) {
-      try {
-        await accounts.redeem(data.grant, { issuer: nativeIssuer, subject: user.subject, email: data.name });
-      } catch (error) {
-        if (!await accounts.identity(nativeIssuer, user.subject)) {
-          await users.deleteOne({ _id: user._id, subject: user.subject });
-        }
-        throw error;
+    try {
+      await accounts.redeem(data.grant, { issuer: nativeIssuer, subject: user.subject, email: data.name });
+    } catch (error) {
+      if (!await accounts.identity(nativeIssuer, user.subject)) {
+        await users.deleteOne({ _id: user._id, subject: user.subject });
       }
+      throw error;
     }
 
     await log(user.subject, 'enrolled');

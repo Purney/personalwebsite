@@ -5,7 +5,8 @@ import { screen as ownerScreen } from '../apps/crm/app/screen.js';
 import { screen } from '../packages/crm/server/http.js';
 import { portalOverview } from '../apps/portal/app/onboarding/overview.js';
 import { projectRoute } from '../apps/crm/app/client-project.js';
-import { welcome, clientPanel } from '../apps/crm/app/portal/client.js';
+import { devicePage } from '../apps/crm/app/portal/device/ui.js';
+import { clientPanel } from '../apps/crm/app/portal/client.js';
 import { briefRoute } from '../apps/crm/app/live-brief.js';
 import { quoteRoute } from '../apps/crm/app/quote.js';
 import { businessReport } from '../apps/crm/app/reports/live.js';
@@ -55,10 +56,7 @@ client.project.reviewDue = Date.now();
 client.project.tickets = [{ tag: 'Question', title: 'Sample', status: 'open', ref: 'T1', due: Date.now() }];
 pages.push(await projectRoute({ method: 'GET' }, id, db, 'owner'));
 pages.push(await businessReport(db));
-pages.push(screen('portal', 200, welcome({
-  PORTAL_CONNECTION_GOOGLE: 'google-work', PORTAL_CONNECTION_MICROSOFT: 'entra',
-  PORTAL_CONNECTION_REGISTER: 'invited',
-})));
+pages.push(devicePage());
 pages.push(screen('portal', 200, clientPanel({
   documents: [], tickets: [], milestones: [], inputs: [], version: hash,
   requests: [{ title: 'Drawing register', requested: true, status: 'requested' }], messages: [],
@@ -138,10 +136,10 @@ try {
     await page.setContent(html[11]);
     await page.getByText('Activate your invitation').press('Enter');
     await page.getByLabel('Invitation code').fill('x'.repeat(22));
-    assert.ok(await page.getByRole('button', { name: 'Create a passkey on this device' }).isVisible());
+    assert.ok(await page.getByRole('button', { name: 'Verify my email' }).isVisible());
     await page.setContent(html[13]);
     await page.getByText('Preview this contact’s portal').first().click();
-    assert.ok(await page.getByRole('button', { name: 'Submit for review' }).first().isDisabled());
+    assert.ok(await page.getByRole('button', { name: 'Request support' }).first().isDisabled());
     await page.close();
   }
 

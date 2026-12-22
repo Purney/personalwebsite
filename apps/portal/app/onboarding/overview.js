@@ -32,12 +32,13 @@ function section(id, title, rows, hint, empty) {
   const body = items ? `<p>${hint}</p><ul>${items}</ul>` : `<p class="empty">${empty}</p>`;
 
   return {
+    count: rows.length,
     link: `<a href="#${id}">${title}</a>`,
     panel: `<section id="${id}" tabindex="-1"><h2>${title}</h2>${body}</section>`,
   };
 }
 
-export function portalOverview(data) {
+export function portalOverview(data, hideEmpty = false) {
   const documents = section('documents', 'Shared documents', data.documents,
     'Reference list only. Open files in your restricted project folder.', 'No documents have been shared yet.');
   const panels = data.documentsOnly ? [documents] : [
@@ -45,10 +46,10 @@ export function portalOverview(data) {
     section('milestones', 'Project milestones', data.milestones, 'Updates on the main stages of delivery.', 'No milestones have been published yet.'),
     documents,
     section('tickets', 'Support history', data.tickets, 'Requests and updates for this project.', 'No support requests yet.'),
-  ];
+  ].filter((panel) => !hideEmpty || panel.count);
 
   const navigation = data.documentsOnly ? '<p>Service has ended. Only document references are available.</p>'
-    : `<nav class="portal-jump" aria-label="Project sections">${panels.map((item) => item.link).join('')}</nav>`;
+    : panels.length < 2 ? '' : `<nav class="portal-jump" aria-label="Project sections">${panels.map((item) => item.link).join('')}</nav>`;
 
   return navigation + `<div class="project-view">${panels.map((item) => item.panel).join('')}</div>`;
 }

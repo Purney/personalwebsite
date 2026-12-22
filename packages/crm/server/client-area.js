@@ -8,7 +8,7 @@ import { supportTag } from './usage.js';
 
 export function clientMode(env = process.env) {
   return env.VERCEL_ENV === 'production' && env.PORTAL_LIVE === 'enabled' &&
-    env.PORTAL_TEST_SIGNIN === 'disabled' && !env.PORTAL_TEST_PIN && !env.PORTAL_CEDAR_PIN;
+    env.PORTAL_TEST_SIGNIN === 'disabled' && !env.PORTAL_PREVIEW && !env.PORTAL_TEST_PIN && !env.PORTAL_CEDAR_PIN;
 }
 
 export function available(row, now) {
