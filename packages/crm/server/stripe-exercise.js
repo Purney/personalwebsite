@@ -1,13 +1,13 @@
 import { approve, check, digest, invoice, revise, sign } from './commercial.js';
-import { sandboxReport } from './stripe-reconciliation.js';
+import { bindPayment, paymentPlan, reconcileSandbox, sandboxReport } from './stripe-reconciliation.js';
 import { sandboxStripe } from './stripe.js';
 
 const key = 'sandbox-exercise:v1';
 const retryWindow = 23 * 3600000;
 
-function example(now) {
+function example(now, id = 'crm-sandbox-exercise-v1') {
   const deal = {
-    id: 'crm-sandbox-exercise-v1', offer: 'detail', contact: 'fictional', versions: [], invoices: [],
+    id, offer: 'detail', contact: 'fictional', versions: [], invoices: [],
   };
   revise(deal, {
     setup: '2750', monthly: '350', hourly: '50', daily: '350', scope: 'Synthetic payment check',
@@ -17,6 +17,44 @@ function example(now) {
   sign(deal, deal.approval.hash, deal.contact, now);
 
   return deal;
+}
+
+// Prepare before creating a Stripe test-clock subscription. Keep this separate
+// from the refund exercise, which deliberately has a reversed payment.
+export function renewalPlan(customer, signedAt) {
+  check(/^cus_[a-zA-Z0-9]+$/.test(customer) && Number.isSafeInteger(signedAt) && signedAt > 0);
+  const deal = example(signedAt, 'crm-sandbox-renewal-v1');
+  deal.customer = customer;
+  return paymentPlan(deal, 'monthly');
+}
+
+// Only match an independently pinned test-clock run. Metadata alone cannot
+// select the customer, subscription, invoice pair or signed agreement.
+export async function verifyRenewal(db, fixture) {
+  const { customer, signedAt, subscription, first, renewal, reference } = fixture;
+  const plan = renewalPlan(customer, signedAt);
+  check(plan.reference === reference && plan.amountPence === 35000 && /^sub_[a-zA-Z0-9]+$/.test(subscription) &&
+    first !== renewal && [first, renewal].every((id) => /^in_[a-zA-Z0-9]+$/.test(id)));
+
+  const records = db.collection('preferences');
+  const evidence = await records.find({
+    _id: { $regex: '^sandbox-receipt:[a-f0-9]{64}$' },
+  }).limit(5001).toArray();
+  check(evidence.length <= 5000);
+  const binding = { ...plan, providerHash: digest(subscription) };
+  const { rows } = reconcileSandbox([binding], evidence);
+  const matches = (id, reason) => rows.some((row) => row.invoice === digest(id) &&
+    row.agreement === plan.agreement && row.quoteHash === plan.quoteHash && row.state === 'Matched' &&
+    row.stage === 'monthly' && row.amount === 35000 && row.reason === reason);
+
+  if (!matches(first, 'subscription_create') || !matches(renewal, 'subscription_cycle')) {
+    return false;
+  }
+
+  await bindPayment(db, plan, subscription);
+  const report = await sandboxReport(db);
+  const payments = report.rows.filter((row) => row.agreement === plan.agreement && row.state === 'Matched');
+  return payments.length === 2 && payments.every((row) => row.amount === 35000 && row.quoteHash === plan.quoteHash);
 }
 
 export function nextExercise(run, rows) {

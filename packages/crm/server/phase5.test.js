@@ -22,7 +22,8 @@ import { sandboxReceipt } from './stripe-test-receiver';
 import { sandboxStripe } from './stripe';
 import { bindPayment, paymentPlan, sandboxReport } from './stripe-reconciliation';
 import { activeJourney } from './journey-fixture';
-import { exerciseRecord, issueExample } from './stripe-exercise';
+import { exerciseRecord, issueExample, renewalPlan, verifyRenewal } from './stripe-exercise';
+import { deploymentHealth } from './deployment-health';
 
 const secret = 'x'.repeat(40);
 const origin = 'https://www.william-purnell.com';
@@ -277,6 +278,40 @@ it('matches equal sandbox payments to signed stages and keeps evidence out of re
   expect(html).not.toContain(deal.customer);
   const guest = ownerRoutes({ resolveOwner: async () => null }, () => db);
   expect(await (await guest(new Request(path))).text()).not.toContain('Refund review');
+  expect(await db.collection('opportunities').countDocuments()).toBe(0);
+});
+
+it('binds a test clock only after two independent verified payments for the pinned agreement', async () => {
+  const customer = 'cus_example';
+  const signedAt = Date.now();
+  const plan = renewalPlan(customer, signedAt);
+  const fixture = { customer, signedAt, subscription: 'sub_example', first: 'in_a', renewal: 'in_b',
+    reference: plan.reference };
+  const records = db.collection('preferences');
+  const receipt = (invoice, reason, payment) => ({
+    _id: 'sandbox-receipt:' + digest(invoice), objectHash: digest(invoice), type: 'invoice.paid',
+    subscriptionHash: digest(fixture.subscription), billingReason: reason, received: new Date(),
+    created: Math.ceil(signedAt / 1000), reference: plan.reference, customerHash: digest(customer),
+    paidInFull: true, amountPence: 35000, paymentHash: digest(payment),
+  });
+
+  await records.insertOne(receipt('in_a', 'subscription_create', 'pi_a'));
+  expect(await verifyRenewal(db, fixture)).toBe(false);
+  const renewal = receipt('in_b', 'subscription_cycle', 'pi_a');
+  await records.insertOne(renewal);
+  expect(await verifyRenewal(db, fixture)).toBe(false);
+  await records.updateOne({ _id: renewal._id }, { $set: { paymentHash: digest('pi_b') } });
+  expect(await verifyRenewal(db, { ...fixture, subscription: 'sub_other' })).toBe(false);
+  await expect(verifyRenewal(db, { ...fixture, customer: 'cus_other' })).rejects.toThrow();
+  expect(await records.findOne({ _id: plan._id })).toBeNull();
+  expect(await verifyRenewal(db, fixture)).toBe(true);
+  expect(await verifyRenewal(db, fixture)).toBe(true);
+  expect((await sandboxReport(db)).matchedPence).toBe(70000);
+
+  await records.insertOne({ _id: 'sandbox-receipt:' + digest('refund'), type: 'charge.refunded',
+    refundedPence: 35000, paymentHash: digest('pi_b'), received: new Date() });
+  expect(await verifyRenewal(db, fixture)).toBe(false);
+  expect((await sandboxReport(db)).matchedPence).toBe(35000);
   expect(await db.collection('opportunities').countDocuments()).toBe(0);
 });
 
@@ -803,6 +838,31 @@ it('holds outdated drafts on rebooking and suppresses linked and future work aft
   await receive({ ...event, type: 'enquiry', start: null, id: 'c'.repeat(32), name: 'Different name' });
   expect(await rows.countDocuments({ salesHold: 'Opted out' })).toBe(3);
   expect((await retentionReview(db)).flatMap((group) => group.links).every((row) => !row.due)).toBe(true);
+});
+
+it('includes a failed deployment in one owner digest and stops after recovery', async () => {
+  const project = 'booking:' + event.id;
+  const host = 'demo-client.vercel.app';
+  const env = { VERCEL_ENV: 'production', CRM_HEALTH_TARGETS: JSON.stringify([{ project, host }]) };
+  const day = new Date('2027-06-02T07:00:00Z');
+  const send = vi.fn();
+  const rows = db.collection('opportunities');
+  await rows.insertOne({ _id: project, status: 'confirmed', outcome: 'client',
+    project: { revision: 1, deployment: { version: 'current' } } });
+  await changeInbox(db, 'owner', 'email', 'on');
+  expect(await dailyReviews(db, send, day)).toBe(false);
+
+  const observe = (build, elapsed) => deploymentHealth(db, env, async () =>
+    new Response(null, { status: 204, headers: { 'x-build-version': build } }), +day + elapsed);
+  await observe('stale', 0);
+  await Promise.all([dailyReviews(db, send, day), dailyReviews(db, send, day)]);
+  expect(send).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledWith('hello@william-purnell.com', 'Your CRM reviews are due',
+    expect.stringContaining('/crm?report=overview#projects'));
+  expect(JSON.stringify(send.mock.calls)).not.toContain(host);
+  await observe('current', 300000);
+  expect(await dailyReviews(db, send, new Date(+day + 86400000))).toBe(false);
+  expect(send).toHaveBeenCalledOnce();
 });
 
 it('sends at most one generic daily review after 8am London and respects owner preferences', async () => {

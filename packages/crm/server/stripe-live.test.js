@@ -7,6 +7,11 @@ import { digest, sign } from './commercial';
 import { approveBilling, billable, billingView } from './live-billing';
 import { liveConfigured, liveReceipt, liveReport } from './stripe-live';
 import { sandboxReport } from './stripe-reconciliation';
+import { TOTP } from 'otpauth';
+import { nativeAuth, nativeIssuer } from './native-auth';
+import { activationKey } from './invitations';
+import { clientPanel } from '../../../apps/crm/app/portal/client';
+import { nextStep } from '../../../apps/crm/app/pipeline';
 
 const env = {
   VERCEL_ENV: 'production', CRM_STRIPE_LIVE_ENABLED: 'true', CRM_STRIPE_LIVE_INVOICES: 'true',
@@ -169,8 +174,112 @@ function pay(invoice) {
 }
 
 describe('live billing controls with simulated Stripe responses', () => {
+  it('takes a paid invitation through corrections, publication, a demo and verified recovery', async () => {
+    const { clientAccounts, clientView, submitClient, issueCode } = await import('./client-area.js');
+    const { projectVersion, saveProject } = await import('./live-project.js');
+    const records = db.collection('opportunities');
+    const read = () => records.findOne({ _id: id });
+    const accounts = clientAccounts(db);
+    let time = Date.now();
+    const send = vi.fn();
+    const auth = nativeAuth(db, { key: 'f'.repeat(64), space: 'live', accounts, send, now: () => time });
+    await auth.prepare();
+    const act = (input, flow) => auth.act(input, flow, '', 'fixture');
+    const owner = async (action, values = {}) => saveProject(db, 'owner', id, new URLSearchParams({
+      action, version: projectVersion(await read()), ...values,
+    }));
+    const invite = async (values) => issueCode(db, 'owner', id, new URLSearchParams({
+      action: 'invite', delivery: 'email', recipient: person.email, confirm: 'yes',
+      version: projectVersion(await read()), ...values,
+    }));
+    const enrol = async (flow) => {
+      const otp = await act({ action: 'otp' }, flow);
+      const code = new TOTP({ secret: otp.secret }).generate({ timestamp: time });
+      return act({ action: 'confirm', password: 'fictional onboarding test', code }, otp.flow);
+    };
+
+    try {
+      for (const [name, value] of Object.entries({ ...env, PORTAL_LIVE: 'enabled', PORTAL_NATIVE_LIVE: 'enabled',
+        PORTAL_TEST_SIGNIN: 'disabled', PORTAL_TEST_PIN: '', PORTAL_CEDAR_PIN: '', PORTAL_PREVIEW: '',
+        PORTAL_MAIL: 'enabled', CRM_MAILGUN_KEY: 'fake' })) {
+        vi.stubEnv(name, value);
+      }
+
+      await submit('deposit');
+      await deliver('invoice.paid', pay(invoices.in_0));
+      const first = await invite({ onboard: 'yes' });
+      const start = await act({ action: 'setup', link: activationKey(first.code) });
+      const original = await enrol(start.flow);
+      expect(send).not.toHaveBeenCalled();
+      const { member, user } = await auth.session(original.session);
+      const view = async () => clientView(await read(), member, time);
+      const reply = async (index, text, action = 'input') => new URLSearchParams({
+        version: (await view()).version, action, index, text,
+      });
+
+      const other = structuredClone(await read());
+      other._id = 'booking:' + 'b'.repeat(32);
+      other.project.member = { id: 'other', hash, email: 'second@example.invalid',
+        binding: digest([nativeIssuer, 'second']) };
+      other.project.published = [{ section: 'documents', title: 'Another company only' }];
+      await records.insertOne(other);
+      expect((await accounts.identity(nativeIssuer, 'second'))._id).toBe('other');
+      expect(() => clientView(other, member, time)).toThrow();
+      expect(clientPanel(await view())).not.toContain('Another company only');
+      const stale = await reply('0', 'First submission');
+      await expect(submitClient(db, 'other', stale)).rejects.toThrow();
+      await submitClient(db, member, stale);
+      expect(nextStep(await read(), await liveReport(db)).action).toBe('Review submissions');
+      await owner('rejected', { index: '0', reason: 'Internal review note' });
+      expect(clientPanel(await view())).toContain('Update needed');
+      expect(clientPanel(await view())).not.toContain('Internal review note');
+      await expect(submitClient(db, member, stale)).rejects.toThrow();
+
+      const count = (await view()).requests.length;
+      for (let i = 0; i < count; i++) {
+        await submitClient(db, member, await reply(String(i), 'Corrected sample ' + i));
+      }
+
+      expect(clientPanel(await view())).toContain('Information submitted');
+      await expect(owner('ready')).rejects.toThrow();
+      for (let i = 0; i < count; i++) {
+        await owner('approved', { index: String(i) });
+      }
+
+      await owner('ready');
+      await owner('portal-add', { section: 'milestones', title: 'Implementation scheduled' });
+      expect(clientPanel(await view())).not.toContain('Implementation scheduled');
+      await owner('publish', { confirmed: 'yes' });
+      expect(clientPanel(await view())).toContain('Implementation scheduled');
+      expect((await records.findOne({ _id: other._id })).project).toEqual(other.project);
+      await owner('demo', { title: 'First demo', build: 'one', decision: 'Review' });
+      const demo = (await read()).project.milestones.at(-1);
+      await owner('share-demo', { hash: demo.hash, confirmed: 'yes' });
+      await submitClient(db, member, await reply(demo.hash, 'Request changes', 'decision'));
+      expect(clientPanel(await view())).toContain('Decision received');
+
+      await owner('suspend-login', { member, confirmed: 'yes' });
+      await expect(auth.session(original.session)).rejects.toThrow();
+      await expect(invite({ recovery: member })).rejects.toThrow();
+      time += 6 * 60000;
+      const replacement = await invite({ recovery: member, callback: 'yes' });
+      const recovery = await act({ action: 'setup', link: activationKey(replacement.code) });
+      expect(recovery.verify).toBe(true);
+      await expect(act({ action: 'otp' }, recovery.flow)).rejects.toThrow();
+      const code = send.mock.calls[0][2].match(/[0-9]{8}/)[0];
+      const verified = await act({ action: 'verify', code }, recovery.flow);
+      const restored = await enrol(verified.flow);
+      expect((await auth.session(restored.session)).member).toBe(member);
+      expect(await accounts.identity(nativeIssuer, user.subject)).toBeNull();
+      await expect(auth.session(original.session)).rejects.toThrow();
+      expect((await accounts.identity(nativeIssuer, 'second'))._id).toBe('other');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rechecks a matched deposit and invalidates replaced, consumed and withdrawn grants', async () => {
-    const { clientAccounts, issueCode } = await import('./client-area.js');
+    const { canRedeem, clientAccounts, issueCode } = await import('./client-area.js');
     const { invitationDigest } = await import('./invitations.js');
     const { projectVersion, saveProject } = await import('./live-project.js');
     const records = db.collection('opportunities');
@@ -194,6 +303,10 @@ describe('live billing controls with simulated Stripe responses', () => {
       const first = await invite();
       const second = await invite();
       const token = invitationDigest(second.code);
+      const pending = await read();
+      const expiry = pending.project.invitation.expires;
+      expect(canRedeem(pending, token, verified, expiry - 1)).toBe(true);
+      expect(canRedeem(pending, token, verified, expiry)).toBe(false);
       expect(JSON.stringify(await read())).not.toContain(second.code);
       await expect(accounts.redeem(invitationDigest(first.code), verified)).rejects.toThrow();
       await expect(accounts.redeem(token, { ...verified, email: 'wrong@example.invalid' })).rejects.toThrow();
@@ -300,7 +413,6 @@ describe('live billing controls with simulated Stripe responses', () => {
       const replacement = await issueCode(db, 'owner', id, await fields({
         recovery: primary.id, callback: 'yes', delivery: 'email', recipient: person.email,
       }));
-      const { activationKey } = await import('./invitations.js');
       expect((await accounts.resolveLink(invitationDigest(activationKey(replacement.code)))).direct).toBe(false);
       const grant = invitationDigest(replacement.code);
       expect(await accounts.invited(grant, reader)).toBe(false);
@@ -389,6 +501,14 @@ describe('live billing controls with simulated Stripe responses', () => {
     expect(await deliver('invoice.paid', invoices.in_first)).toBe(204);
     expect((await liveReport(db)).matchedPence).toBe(275000 + monthly);
     expect((await billingView(db, row, person, env, api)).link).toBeUndefined();
+
+    invoices.in_cycle = pay({ ...invoices.in_first, id: 'in_cycle', billing_reason: 'subscription_cycle' });
+    expect(await deliver('invoice.paid', invoices.in_cycle)).toBe(204);
+    expect(await deliver('invoice.paid', invoices.in_cycle)).toBe(204);
+    const result = await liveReport(db);
+    expect(result.matchedPence).toBe(275000 + 2 * monthly);
+    expect(result.rows.filter((entry) => entry.stage === 'monthly' && entry.quoteHash === fingerprint &&
+      entry.agreement === digest(terms.agreement) && entry.state === 'Matched')).toHaveLength(2);
   });
 
   it('links monthly payments after handover and holds failed renewals through retry', async () => {

@@ -174,7 +174,10 @@ try {
       }
 
       assert.equal(await tab.getByRole('button').count(), 1);
-      assert.equal(await tab.getByRole('navigation').getByRole('link').count(), 4);
+      const attendees = tab.getByRole('navigation', { name: 'Fictional attendees' });
+      const owner = tab.getByRole('navigation', { name: 'Owner navigation' });
+      assert.equal(await attendees.getByRole('link').count(), 4);
+      assert.equal(await owner.getByRole('link').count(), 4);
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
 
