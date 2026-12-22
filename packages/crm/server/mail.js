@@ -4,7 +4,8 @@ export async function sendAlert(to, subject, text, html) {
     method: 'POST',
     headers: { Authorization: 'Basic ' + credentials },
     body: new URLSearchParams({
-      from: 'William Purnell CRM <support@mg.william-purnell.com>', to, subject, text,
+      from: html ? 'William Purnell <support@mg.william-purnell.com>' : 'William Purnell CRM <support@mg.william-purnell.com>',
+      to, subject, text,
       ...(html ? { html, 'o:tracking': 'no', 'h:Reply-To': 'hello@william-purnell.com' } : {}),
     }),
     redirect: 'error',

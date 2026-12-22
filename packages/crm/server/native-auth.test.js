@@ -114,6 +114,8 @@ it('verifies invited email, requires both factors, rejects replay and respects i
   expect(send).not.toHaveBeenCalled();
   const start = await act(setup);
   const code = send.mock.calls[0][2].match(/[0-9]{8}/)[0];
+  expect(send.mock.calls[0][3]).toContain(code);
+  expect(send.mock.calls[0][3]).toContain('Confirm your');
   expect(JSON.stringify(start)).not.toContain(code);
   await expect(act({ action: 'otp' }, start.flow)).rejects.toThrow();
   const verified = await act({ action: 'verify', code }, start.flow);

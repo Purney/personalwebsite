@@ -256,6 +256,8 @@ describe('live billing controls with simulated Stripe responses', () => {
       await Promise.all([remindInvitations(db, send, later), remindInvitations(db, send, later)]);
       expect(send).toHaveBeenCalledTimes(2);
       expect(send.mock.calls[1][2]).not.toContain(code);
+      expect(send.mock.calls[1][3]).toContain('expires soon');
+      expect(send.mock.calls[1][3]).not.toContain(code);
       await accounts.redeem(invitationDigest(code), { issuer, subject: 'primary', email: person.email });
       const primary = (await read()).project.member;
       await records.updateOne({ _id: id }, { $set: {

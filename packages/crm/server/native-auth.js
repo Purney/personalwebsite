@@ -7,6 +7,7 @@ import {
 import { TOTP, Secret } from 'otpauth';
 import QRCode from 'qrcode';
 import { check, digest } from './commercial.js';
+import { verificationHtml } from './portal-email.js';
 import { invitationDigest } from './invitations.js';
 import { clientMode } from './client-area.js';
 import { databaseFor } from './setup.js';
@@ -166,7 +167,8 @@ export function nativeAuth(db, { key, space, accounts, send, now = Date.now }) {
     const code = String(randomInt(10000000, 100000000));
     const flow = await save('email', { data, proof: mac([data.subject, code]) });
     await send(name, 'Verify your project invitation', 'Enter ' + code +
-      ' in the portal within five minutes. Never share this code. If you did not start setup, contact William.');
+      ' in the portal within five minutes. Never share this code. If you did not start setup, contact William.',
+      verificationHtml(code));
     return { flow, verify: true };
   }
 

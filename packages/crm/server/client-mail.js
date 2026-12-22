@@ -1,3 +1,4 @@
+import { invitationHtml, reminderHtml } from './portal-email.js';
 import { available, clientMode, issueCode } from './client-area.js';
 import { invitationDigest } from './invitations.js';
 import { sendAlert } from './mail.js';
@@ -19,24 +20,7 @@ export function invitationText(code, reader) {
   ].join('\n\n');
 }
 
-export function invitationHtml(code, reader) {
-  if (!/^[A-Za-z0-9_-]{22}$/.test(code)) {
-    throw new Error('Invalid invitation');
-  }
-
-  return `<div style="background:#eef2f7;padding:24px 12px;font:16px/1.6 Arial,sans-serif;color:#142239">
-    <div style="max-width:540px;margin:auto;background:white;border-radius:12px;overflow:hidden">
-    <div style="background:#101b2e;padding:22px 28px;color:#ffc83d;font-weight:bold">William Purnell</div>
-    <div style="padding:8px 28px 24px"><h1 style="font-size:25px">Welcome to your project</h1>
-    <p>${reader ? 'Use your client portal to follow published project updates.' :
-      'Your workspace is ready. Start with your checklist, then follow progress and review demos in one place.'}</p>
-    <p>Open the portal and enter the email address that received this invitation. Paste your private invitation code below.</p>
-    <p style="background:#f0f4fa;padding:14px;font:16px monospace;text-align:center;overflow-wrap:anywhere">${code}</p>
-    <a href="${home}#activate" style="display:inline-block;padding:12px 20px;border-radius:7px;background:#ffc83d;color:#101b2e;font-weight:bold;text-decoration:none">Activate your invitation →</a>
-    <p>We’ll email you an eight-digit verification code. Then choose a passkey or a password with an authenticator app.</p>
-    <p style="font-size:14px;color:#485a70">Your invitation works once and expires in 24 hours. Keep both codes private. If you need help, reply to this email.</p>
-    <p>William Purnell</p></div></div></div>`;
-}
+export { invitationHtml };
 
 export function welcomeEmail(email, code, reader = false, send = sendAlert) {
   return send(email, 'Welcome to your project | William Purnell', invitationText(code, reader), invitationHtml(code, reader));
@@ -107,7 +91,8 @@ export async function remindInvitations(db, send = sendAlert, now = Date.now()) 
 
     await send(invite.email, 'Your portal invitation expires soon | William Purnell',
       'Your private invitation expires at ' + new Date(invite.expires).toUTCString() +
-      '. Use the code from your original email at ' + home + '. For help, contact hello@william-purnell.com.');
+      '. Use the code from your original email at ' + home + '. For help, contact hello@william-purnell.com.',
+      reminderHtml(invite.expires));
     await rows.updateOne(query, { $set: { 'project.invitation.followUp': 'accepted' } });
   }
 }

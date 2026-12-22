@@ -34,6 +34,10 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/fonts/inter-latin.woff2',
+        headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+      },
+      {
         source: "/(.*)",
         headers: [
           {

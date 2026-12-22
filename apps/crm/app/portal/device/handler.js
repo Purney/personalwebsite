@@ -43,9 +43,9 @@ function connect(env) {
   const accounts = preview ? previewAccounts(authDb, preview) : clientAccounts(records);
   const auth = nativeAuth(authDb, {
     space: preview ? 'preview' : 'live', key: env.PORTAL_NATIVE_KEY.trim(), accounts,
-    send: async (email, subject, message) => {
+    send: async (email, subject, message, html) => {
       check(preview ? email === preview.email : env.PORTAL_MAIL === 'enabled' && env.CRM_MAILGUN_KEY);
-      await sendAlert(email, subject, message);
+      await sendAlert(email, subject, message, html);
     },
   });
   return { auth, preview, accounts, records };
