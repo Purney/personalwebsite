@@ -1,8 +1,9 @@
-import Breadcrumbs from "@/components/Breadcrumbs";
-import { getBreadcrumbSchema, getSEOTags } from "@/lib/seo";
+import Breadcrumbs from '@/components/Breadcrumbs';
+import { companyName, registeredOffice, registration } from '@/lib/company';
+import { getBreadcrumbSchema, getSEOTags } from '@/lib/seo';
 
 export const metadata = getSEOTags({
-  title: "Privacy Policy | William Purnell",
+  title: `Privacy Policy | ${companyName}`,
   description: "Privacy policy for william-purnell.com and contact form enquiries.",
   canonicalUrlRelative: "/privacy",
 });
@@ -23,12 +24,20 @@ export default function Privacy() {
           ]}
         />
         <h1 className="text-3xl font-semibold text-white">Privacy Policy</h1>
-        <p className="mb-6 mt-3 text-sm text-slate-300"><strong className="text-white">Last updated</strong> 16 December 2026</p>
+        <p className="mb-6 mt-3 text-sm text-slate-300">
+          <strong className="text-white">Last updated</strong> 22 December 2026
+        </p>
 
         <div className="space-y-8 text-slate-300">
           <section>
             <p>
-              At William Purnell, we are committed to protecting your privacy. This Privacy Policy outlines how we collect, use, and safeguard your information when you use this website.
+              {companyName} is the data controller for personal information
+              collected through this website. {registration} Our registered
+              office is at {registeredOffice}.
+            </p>
+            <p className="mt-3">
+              Where this policy uses “I” or “my”, it refers to William Purnell
+              acting on behalf of {companyName}.
             </p>
           </section>
 

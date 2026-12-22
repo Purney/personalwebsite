@@ -1,8 +1,9 @@
-import Breadcrumbs from "@/components/Breadcrumbs";
-import { getBreadcrumbSchema, getSEOTags } from "@/lib/seo";
+import Breadcrumbs from '@/components/Breadcrumbs';
+import { companyName, registeredOffice, registration } from '@/lib/company';
+import { getBreadcrumbSchema, getSEOTags } from '@/lib/seo';
 
 export const metadata = getSEOTags({
-  title: "Terms and Conditions | William Purnell",
+  title: `Terms and Conditions | ${companyName}`,
   description: "Terms and conditions for using william-purnell.com.",
   canonicalUrlRelative: "/termsandconditions",
 });
@@ -10,9 +11,9 @@ export const metadata = getSEOTags({
 export default function TermsAndConditions() {
   const sections = [
     ["1. Use of the Website", "You agree to use this website solely for lawful purposes and in a way that does not infringe upon the rights of, restrict, or inhibit anyone else's use of the website."],
-    ["2. Contact Form Submissions", "When using the contact form, you provide your name, email address, service needed, and message. This information is forwarded to our email inbox and used solely to respond to your enquiry."],
-    ["3. Analytics", "We use Vercel Analytics to track anonymised data about website performance and visitor behaviour. This data is aggregated and does not include personally identifiable information."],
-    ["4. Intellectual Property", "Unless otherwise stated, all content on this website, including text, images, and portfolio items, is owned by William Purnell and may not be reproduced without permission."],
+    ['2. Enquiries and Bookings', 'We use the details you submit to respond to enquiries, arrange appointments and follow up with you. Our Privacy Policy explains how we handle personal data.'],
+    ['3. Analytics', 'With your consent, we use Google Analytics and Vercel Analytics to understand how visitors use this website. You can change your choice in Analytics settings.'],
+    ['4. Intellectual Property', 'Website content, including text, images and portfolio items, belongs to us or the respective rights holders. Unless the law allows otherwise, you need permission from the rights holder to reproduce it.'],
     ["5. Third-Party Services and Links", "This website uses third-party services such as Vercel and Mailgun, and may include links to external websites. Accessing third-party websites is at your own risk."],
     ["6. Limitation of Liability", "We make every effort to ensure the accuracy of information on this website, but we do not guarantee that it will be error-free or uninterrupted."],
     ["7. Changes to the Terms and Conditions", "We may update or modify these terms at any time. Continued use of the website after changes have been made constitutes acceptance of the updated terms."],
@@ -35,9 +36,13 @@ export default function TermsAndConditions() {
           ]}
         />
         <h1 className="text-3xl font-semibold text-white">Terms and Conditions</h1>
-        <p className="mb-6 mt-3 text-sm text-slate-300"><strong className="text-white">Last Updated:</strong> 20/01/2025</p>
+        <p className="mb-6 mt-3 text-sm text-slate-300">
+          <strong className="text-white">Last updated</strong> 22 December 2026
+        </p>
         <p className="mb-8 max-w-3xl text-slate-300">
-          Welcome to the website of William Purnell. By accessing or using this website, you agree to be bound by these Terms and Conditions.
+          {companyName} operates this website. {registration} Our registered
+          office is at {registeredOffice}. By using this website, you agree to
+          these terms and conditions.
         </p>
 
         <div className="space-y-8 text-slate-300">

@@ -1,13 +1,19 @@
-import Link from "next/link";
-import { FaGithub, FaLinkedin } from "react-icons/fa";
+import Link from 'next/link';
+import { FaGithub, FaLinkedin } from 'react-icons/fa';
+import { companyName, registeredOffice, registration } from '@/lib/company';
 
 export default function Footer() {
   return (
     <footer className="border-t border-white/10 bg-background-dark py-16 text-slate-300">
       <div className="mx-auto flex max-w-7xl flex-col-reverse justify-between gap-8 px-8 md:flex-row">
-        <p className="self-center text-xs md:self-end md:text-sm">
-          © {new Date().getFullYear()} William Purnell. All Rights Reserved.
-        </p>
+        <div className="max-w-sm self-center text-balance text-center text-xs leading-5 text-slate-400 md:self-end md:text-left">
+          <p className="mb-1 text-slate-300 md:text-sm">
+            <span className="inline-block">© {new Date().getFullYear()} {companyName}.</span>{' '}
+            <span className="inline-block">All rights reserved.</span>
+          </p>
+          <p>{registration}</p>
+          <p>Registered office: {registeredOffice}</p>
+        </div>
 
         <div className="flex flex-col gap-4 text-center text-sm md:text-left">
           <b className="text-white">Case studies</b>
