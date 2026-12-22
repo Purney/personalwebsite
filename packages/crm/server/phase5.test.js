@@ -451,7 +451,12 @@ it.each(['sign', 'revise'])('binds approved quotes to attended calls and exact f
     response: 'One working day', setup: '2750.01', monthly: '350', hourly: '50', daily: '350',
   };
 
-  expect(await render()).toContain('attendance confirmed');
+  const beforeCall = await render();
+  expect(beforeCall).toContain('Confirm attendance after the call');
+  expect(beforeCall).toContain('£2,750.00');
+  expect(beforeCall).toContain('Check attendance');
+  expect(beforeCall).not.toContain('Save private draft');
+  expect(beforeCall).not.toContain('first-year ROI');
   await salesAction(db, 'owner', id, '11-0-0', 'attended');
   const choose = async (offer) => saveResearch(db, 'owner', id, new URLSearchParams({
     version: liveBrief(await read()).version, action: 'decide', offer, reason: 'Confirmed by client',
@@ -459,6 +464,7 @@ it.each(['sign', 'revise'])('binds approved quotes to attended calls and exact f
   expect(await choose('audit')).toBe(true);
   expect(await render()).toContain('Audit pricing stays separate');
   expect(await choose('detail')).toBe(true);
+  expect(await render()).toContain('Edit scope and fees');
   fields.revision = quoteContext(await read()).revision;
   expect(await post(fields, 'https://example.com')).toBe(403);
   expect(await post({ ...fields, monthly: '349.99' })).toBe(409);

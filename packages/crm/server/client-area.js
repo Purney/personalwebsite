@@ -220,6 +220,8 @@ export function clientView(row, member, now) {
   }
 
   data.support = Boolean(p.handover);
+  data.company = p.terms.customer;
+  data.inDelivery = Boolean(p.ready);
   data.version = digest([member, projectVersion(row)]);
   data.requests = p.inputs.map(({ title, status, owner }) => ({ title, status, requested: owner !== 'William' && !p.ready && ['requested', 'rejected'].includes(status) }));
   data.messages = (p.tickets || []).filter((item) => item.client === member)

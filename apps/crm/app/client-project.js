@@ -34,6 +34,29 @@ const styles = overviewStyles + `
 .project .draft-item small{margin:0}
 .project #preview{border-top:3px solid #75d9bf}
 .project .portal-jump a{font-size:.9rem}
+.project #support{border-radius:0;border-top:3px solid var(--accent)}
+#support h2{margin:.2rem 0}
+#support .queue{list-style:none;padding:0}
+#support .case{padding:1rem 0;border-top:1px solid var(--line)}
+#support .case h3{margin:.45rem 0;font-size:1.22rem}
+#support .case p{margin:.5rem 0}
+#support .case small{display:block;color:var(--accent);font-size:.85rem}
+#support .case .urgent{color:#ffbc9c}
+#support summary{font-weight:600;min-height:44px}
+#support .case details{border-top:1px solid var(--line);margin-top:.65rem}
+#support .case .reply{padding:.9rem;background:var(--ink);border-left:2px solid var(--accent);user-select:all}
+#support .case .secondary button{color:var(--muted);background:none;border:1px solid #657898}
+#support meter{width:100%;height:1rem}
+#support .case h3{color:var(--paper);line-height:1.35}
+#support .case summary{border:0}
+#support .case small{font-weight:600}
+#support .service-links{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem 1rem}
+#support .service-links summary{color:var(--accent)}
+#support .service-links details[open]{flex-basis:100%}
+@media(min-width:54rem){
+  #support .support-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:2rem}
+  #support .terms{border-left:1px solid var(--line);padding-left:1.6rem}
+}
 `;
 
 function previewPanel(project, form) {
@@ -53,13 +76,17 @@ function previewPanel(project, form) {
       return '';
     }
 
-    return `<div class="draft-item"><p><small>${portalSections[item.section]}</small><br>${escape(item.title)}</p>
+    const category = item.section === 'meetings' ? 'Meeting · ' + time(item.at) + ' UK' : portalSections[item.section];
+    return `<div class="draft-item"><p><small>${category}</small><br>${escape(item.title)}</p>
       ${form('portal-remove', 'Remove from preview', `<input type="hidden" name="index" value="${index}">`)}</div>`;
   }).join('');
 
   return `<section id="preview"><h2>Client portal preview</h2>
     <p>Only you can see this draft. Adding an update does not invite anyone, publish files or send a message.</p>
-    ${editor}${items ? '<details><summary>Manage preview updates</summary>' + items + '</details>' : ''}
+    ${editor}${draft.documentsOnly ? '' : '<details><summary>Add a scheduled meeting</summary>' +
+      '<p>Use the existing calendar invitation. Publishing shows the title and UK time to all project contacts. It does not schedule a call.</p>' +
+      form('portal-meeting', 'Preview meeting', input('title', 'Meeting title') + input('start', 'Start time (UTC)', 'datetime-local')) + '</details>'}
+    ${items ? '<details><summary>Manage preview updates</summary>' + items + '</details>' : ''}
     <h3>Client view</h3>${portalOverview(draft)}</section>`;
 }
 
@@ -273,7 +300,7 @@ async function handover(row, form, db) {
 }
 
 function issueUpdates(p, form, now) {
-  const { remaining, from } = allowance(p, now);
+  const { from } = allowance(p, now);
   const fields = input('ref', 'Unique update reference') + input('minutes', 'Total minutes', 'number');
   const extra = p.extra;
   const history = (p.usage || []).map((item, index) => {
@@ -286,8 +313,7 @@ function issueUpdates(p, form, now) {
       ${(item.history || []).map((entry) => escape(entry.reference)).join(' · ')}${record}</li>`;
   });
 
-  return `<h3>Issue sheets</h3><p>${remaining} of 120 minutes left. Unused minutes expire.</p>
-    <meter min="0" max="120" value="${remaining}" aria-label="Remaining minutes"></meter>
+  return `<h3 id="issue-time">Issue sheet processing</h3><p>Unused minutes expire. Quote any extra time before starting.</p>
     ${extra ? `<p>Quote ${escape(extra.ref)} · ${extra.minutes - extra.included} extra minutes · £${(extra.price / 100).toFixed(2)}.
       No work reserved or billed.</p>
       ${from === extra.from ? form('authorise', 'Reserve approved work', input('evidence', 'External approval reference')) : 'Cycle changed. Discard and recalculate.'}
@@ -309,11 +335,36 @@ function serviceSummary(p, now) {
       Approved additional work · £${(extra / 100).toFixed(2)}. Check billing separately.</p></details>`;
 }
 
+function priority(ticket, now) {
+  if (ticket.status === 'closed') {
+    return 6;
+  }
+
+  if (ticket.escalated) {
+    return 0;
+  }
+
+  if (ticket.due && ticket.due <= now && !ticket.replies?.length) {
+    return 1;
+  }
+
+  if (ticket.needsReview) {
+    return 2;
+  }
+
+  return ticket.status === 'draft' ? 3 : ticket.replies?.length ? 5 : 4;
+}
+
 function support(p, form) {
   const now = Date.now();
   const active = !p.end || now < p.end;
   const tags = ['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'];
-  const tickets = (p.tickets || []).map((t, i) => {
+  const queue = (p.tickets || []).map((t, i) => ({ t, i, rank: priority(t, now) }))
+    .sort((a, b) => a.rank - b.rank || (a.t.due || Infinity) - (b.t.due || Infinity));
+  const pending = queue.filter(({ t }) => t.status !== 'closed');
+  const remaining = active && now >= p.handover.at ? allowance(p, now).remaining : null;
+
+  function ticketCard({ t, i, rank }) {
     const key = `<input type="hidden" name="index" value="${i}">`;
     const draft = {
       'New work': 'I’ll check the scope and send a separate estimate for approval before starting.',
@@ -322,41 +373,65 @@ function support(p, form) {
       'Issue sheet': 'Please place the latest issue sheet in your restricted folder. I’ll check your remaining allowance before processing.',
       Question: 'Could you confirm the outcome you’re trying to achieve so I can suggest the next step?',
     };
+    const portal = active && p.member && t.client === p.member.id && t.status === 'open';
+    const suggested = 'Thanks for getting in touch. ' + draft[t.tag];
     const controls = !active ? '' : t.status === 'draft'
       ? form('open', 'Confirm classification', key + select('tag', 'Category', [t.tag, ...tags.filter((tag) => tag !== t.tag)]) +
         (t.gmail ? '<label><input type="checkbox" name="verified" value="yes" required> I verified the sender and project in Gmail. Email subjects are untrusted.</label>' : '') +
         (!t.due ? input('due', 'Respond by (UTC)', 'datetime-local') : '')) +
         (t.gmail ? form('reject-mail', 'Discard draft and keep original email', key) : '')
-      : t.status === 'open' ? '<details><summary>Review response draft</summary><p>Thanks for getting in touch. ' + draft[t.tag] +
-        '</p><p>Copy and send manually. No email is sent here.</p></details>' +
-        form('reply', 'Record sent reply', key + input('reference', 'Reply reference')) +
-        form('resolve', 'Close ticket', key + input('notes', 'Resolution or separate quote reference')) : '';
+      : t.status === 'open' ? `<details><summary>Review response draft</summary><p class="reply">${escape(suggested)}</p>
+        ${portal ? form('client-reply', 'Publish reply in portal', key +
+          '<label>Client-facing reply<input name="message" required maxlength="300" value="' + escape(suggested) + '"></label>' +
+          '<label><input type="checkbox" required name="confirmed" value="yes">I reviewed this reply for the active client.</label>') :
+          '<p>Copy and send manually. No email is sent here.</p>'}
+        ${form('reply', 'Record sent reply', key + input('reference', 'External reply reference'))}</details>
+        <div class="secondary">${t.escalated ? form('deescalate', 'Clear escalation', key) :
+          form('escalate', 'Escalate for review', key)}</div>
+        <details><summary>Resolve ticket</summary>${form('resolve', 'Close ticket', key +
+          input('notes', 'Resolution or separate quote reference'))}</details>` : '';
+    const coverage = t.tag === 'New work' ? 'Separate quote required' : t.tag === 'Issue sheet' ?
+      'Uses issue sheet allowance' : t.tag === 'Defect' ? 'Included within agreed scope' : 'Service support';
+    const label = ['Escalated', 'Overdue', 'New client reply', 'Review draft', 'Awaiting reply', 'Replied', 'Closed'][rank];
+    const history = [...(t.conversation || []), ...(t.replies || []).filter((entry) => entry.reference !== 'Portal')]
+      .sort((a, b) => a.at - b.at);
 
-    return `<li>${escape(t.ref)} · ${escape(t.title)} · ${t.tag} · ${t.status}
-      ${t.status === 'closed' ? escape(t.resolution) : !t.due ? ' · Set deadline during review' :
-        ` · ${t.replies?.length ? 'Original deadline' : t.due <= now ? 'Overdue' : 'Due'} ${time(t.due)} UK`}
-      ${(t.replies || []).map((reply) => '<p>Reply · ' + time(reply.at) + ' · ' + escape(reply.reference) + '</p>').join('')}
-      ${t.needsReview ? '<strong>New client reply</strong>' : ''}
-      ${(t.conversation || []).map((entry) => '<p>' + escape(entry.author) + ' · ' + time(entry.at) + ' · ' + escape(entry.text) + '</p>').join('')}
-      ${active && p.member && t.client === p.member.id && t.status === 'open' ? form('client-reply', 'Publish reply in portal',
-        key + input('message', 'Client-facing reply') + '<label><input type="checkbox" required name="confirmed" value="yes">I reviewed this reply for the active client.</label>') : ''}
+    return `<li class="case"><small class="${rank < 2 ? 'urgent' : ''}">${label} · ${escape(t.tag)} · ${escape(t.ref)}</small>
+      <h3>${escape(t.title)}</h3>
+      ${t.status === 'closed' ? '<p>' + escape(t.resolution) + '</p>' : `<p>${!t.due ? 'Set deadline during review' :
+        (t.replies?.length ? 'Original deadline' : 'Respond by') + ' · ' + time(t.due) + ' UK'}</p>
+        <p>${t.status === 'draft' ? 'Suggested classification · ' : ''}${coverage}</p>`}
+      ${t.needsReview && rank !== 2 ? '<strong>New client reply</strong>' : ''}
+      ${history.length ? `<details${t.needsReview ? ' open' : ''}><summary>Conversation · ${history.length}</summary>
+        ${history.map((entry) => '<p><b>' + escape(entry.author || 'External reply') + '</b> · ' + time(entry.at) +
+          ' UK<br>' + escape(entry.text ?? entry.reference) + '</p>').join('')}</details>` : ''}
       ${controls}</li>`;
-  }).join('');
-  const service = active ? `<p>Response terms · ${escape(p.terms.response)}. Quote new work separately.</p>
+  }
+
+  const closed = queue.slice(pending.length);
+  const service = active ? `<p>Response terms · ${escape(p.terms.response || 'Check the agreement')}. Quote new work separately.</p>
     ${p.end ? '' : '<details><summary>Set response clock</summary>Use only for continuous hours agreed with this client. Use manual dates for working hours.' +
       form('response-hours', 'Save for future tickets', input('hours', 'Elapsed hours (0 restores manual dates)', 'number')) + '</details>'}
-    ${form('ticket', 'Draft ticket', input('ref', 'Ticket or message reference') + input('title', 'Short summary') +
-      (p.responseHours ? '<p>Due ' + p.responseHours + ' hours after entry.</p>' : input('due', 'Respond by (UTC)', 'datetime-local')))}
     ${now >= p.handover.at ? serviceSummary(p, now) : ''}
-    ${issueUpdates(p, form, now)}` : '';
+    ${remaining !== null ? issueUpdates(p, form, now) : ''}` : '';
   const exit = !p.end ? form('notice', 'Record notice today',
     '<label><input type="checkbox" required name="confirmed" value="yes"> One calendar month’s notice received today</label>')
     : `<p>Service ends ${time(p.end)} UK. Revoke document access by ${time(p.revokeDue)} UK.</p>
       ${!active && !p.exit ? form('exit', 'Record export and cancellation', input('evidence', 'External reference')) : ''}
       ${p.exit && !p.revocation && now >= p.revokeDue ? form('revoke', 'Record revocation', input('evidence', 'Access removal reference')) : ''}`;
 
-  return `<section id="support"><h2>Support</h2><ol>${tickets}</ol>${service}<h3>Offboarding</h3>
-    <p>Manage Stripe, export and access externally. These actions record progress only.</p>${exit}</section>`;
+  return `<section id="support"><h2>Support · ${pending.length} active</h2><div class="support-grid"><div>
+    ${remaining !== null ? `<p>Issue sheets · <b>${remaining} of 120 minutes left</b>
+      <meter min="0" max="120" value="${remaining}" aria-label="Remaining minutes"></meter></p>` : ''}
+    ${active ? '<div class="service-links"><details><summary>New ticket</summary>' +
+      form('ticket', 'Draft ticket', input('ref', 'Ticket or message reference') + input('title', 'Short summary') +
+        (p.responseHours ? '<p>Due ' + p.responseHours + ' hours after entry.</p>' : input('due', 'Respond by (UTC)', 'datetime-local'))) + '</details>' +
+      (remaining !== null ? '<a href="#issue-time">Manage allowance</a>' : '') + '</div>' : ''}
+    <ol class="queue">${pending.map(ticketCard).join('')}</ol>
+    ${closed.length ? '<details><summary>Resolved · ' + closed.length + '</summary><ol class="queue">' +
+      closed.map(ticketCard).join('') + '</ol></details>' : ''}
+    </div><div class="terms">${service}<details${p.end ? ' open' : ''}><summary>Offboarding</summary>
+    <p>Manage Stripe, export and access externally. These actions record progress only.</p>${exit}</details></div></div></section>`;
 }
 
 export async function projectRoute(request, id, db, actor) {
@@ -422,7 +497,10 @@ export async function projectRoute(request, id, db, actor) {
       }
 
       await saveProject(db, actor, id, fields);
-      const target = fields.get('action').startsWith('portal-') ? '#preview' : '';
+      const action = fields.get('action');
+      const target = action.startsWith('portal-') ? '#preview' :
+        ['open', 'reply', 'ticket', 'client-reply', 'resolve', 'escalate', 'deescalate', 'reject-mail', 'response-hours'].includes(action)
+          ? '#support' : ['minutes', 'estimate', 'authorise', 'discard', 'update-status'].includes(action) ? '#issue-time' : '';
       return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?project=' + id + target } });
     } catch {
       return new Response('Project changed or action unavailable. Reload and check the current stage and values.', { status: 409, headers });
@@ -450,13 +528,13 @@ export async function projectRoute(request, id, db, actor) {
       ${p ? '<a href="#contacts">Manage contacts</a><a href="#onboarding">Client inputs</a><a href="#preview">Portal preview</a>' : ''}
       ${p?.ready ? '<a href="#delivery">Delivery</a><a href="#handover">Handover</a>' : ''}
       ${p?.handover ? '<a href="#support">Support and offboarding</a>' : ''}</nav>
+    ${p?.handover ? support(p, form) : ''}
     <p>${escape(terms.scope)}</p><p>Acceptance · ${escape(terms.acceptance)}</p>
     <div id="onboard">${accessPanel(row, report)}</div>
     ${await management(row, db, form)}
     ${onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}
     ${p?.ready ? await handover(row, form, db) : ''}
-    ${p?.handover ? support(p, form) : ''}
     ${p ? previewPanel(p, form) : ''}
     ${p?.member && clientMode() && p.driveChecked && (!p.end || Date.now() < p.end) ? `
       <details><summary>Publish a reviewed PDF to ${escape(p.member.email)}</summary>

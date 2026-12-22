@@ -17,7 +17,24 @@ function requestStatus(item) {
   return item.status === 'waived' ? 'Not required' : 'With William';
 }
 
-function projectFocus(view) {
+const instructions = new Map([
+  ['Confirm the project contact', 'Tell William which role will coordinate the project. For example, “Our practice manager will be the main contact.”'],
+  ['Describe the drawing register you use', 'How do you track issued drawings? For example, “We keep an Excel register for each project.”'],
+  ['Confirm the sample drawings are ready', 'Confirm when the sample PDFs are ready in the agreed folder.'],
+  ['Issue sheets', 'Place a representative issue sheet in the agreed folder. Tell William which format you use.'],
+  ['Drawing register', 'How do you track issued drawings? For example, “One Excel register per project, with a revision column.”'],
+  ['Sample drawings', 'Put a few representative PDFs in the agreed folder and confirm how many are ready.'],
+  ['Title blocks', 'Which details appear in the title block? For example, drawing number, title and revision.'],
+  ['Path patterns', 'Describe the folder order using placeholders only. For example, “Client, project number, drawings”.'],
+  ['Revision rules', 'How do you identify the current version? For example, “The highest revision in the issue sheet.”'],
+  ['Permissions', 'Which roles should have access? Use role names only.'],
+  ['Search terms', 'Give an example of a search someone would try, such as “flat roof parapet”.'],
+  ['Workflow map', 'Describe the trigger, main steps and expected result in a sentence.'],
+  ['Approved sample', 'Confirm when a sanitised example is ready in the agreed folder.'],
+  ['Field mapping', 'Which information moves between systems? List the field names only.'],
+]);
+
+function projectFocus(view, respond) {
   const { requests, demo } = view;
   const waiting = requests.filter((item) => item.requested);
   const received = requests.filter((item) => ['received', 'submitted'].includes(item.status)).length;
@@ -33,8 +50,10 @@ function projectFocus(view) {
 
   if (waiting.length) {
     const update = waiting[0].status === 'rejected';
-    return `<small>${update ? 'Update needed' : 'Getting started'}</small><h2>${escape(waiting[0].title)}</h2>
-      ${progress}<a href="#requests">View requests (${waiting.length})</a>`;
+    return `<small>${update ? 'Update needed' : 'Your next step'}</small>${progress}
+      ${respond(waiting[0], requests.indexOf(waiting[0]))}
+      <p>${waiting.length > 1 ? 'You can return to finish the other items later.' :
+        'After this, William will review your information.'}</p>`;
   }
 
   if (view.support) {
@@ -66,7 +85,7 @@ function projectFocus(view) {
 }
 
 export function clientPanel(view) {
-  const hasUpdates = ['inputs', 'tickets', 'documents', 'milestones'].some((key) => view[key]?.length);
+  const hasUpdates = ['inputs', 'tickets', 'documents', 'milestones', 'meetings'].some((key) => view[key]?.length);
   const overview = (hasUpdates ? portalOverview(view, true) : '') + (view.downloads || []).map(({ ref, label }) =>
     `<form method="post" action="/portal/auth/start">
       <button name="download" value="${escape(ref)}">Download PDF · ${escape(label)}</button></form>`).join('');
@@ -85,27 +104,44 @@ export function clientPanel(view) {
       <input type="hidden" name="action" value="${action}">
       ${index === undefined ? '' : '<input type="hidden" name="index" value="' + escape(index) + '">'}
       <label>${escape(label)} ${choices || '<input name="text" required maxlength="500">'}</label>
-      <button>${{ decision: 'Submit decision', input: 'Send note', ticket: 'Request support', reply: 'Send reply' }[action]}</button></form>`;
+      <button>${{ decision: 'Submit decision', input: 'Submit answer', ticket: 'Request support', reply: 'Send reply' }[action]}</button></form>`;
   }
 
-  const requests = view.requests.map((item, i) => `<li>${escape(item.title)} · ${requestStatus(item)}
-    ${item.requested ? form('input', 'Add a note for William', i) : ''}</li>`).join('');
+  function respond(item, index) {
+    const hint = instructions.get(item.title) || 'Tell William what is ready or what you need help with.';
+    return `<h2>${escape(item.title)}</h2><p>${escape(hint)}</p>
+      ${form('input', 'Your answer', index)}
+      <span class="privacy-note">Keep files in the agreed folder. Leave out passwords, links and confidential details.</span>`;
+  }
+
+  const first = view.demo && !view.demo.decision ? -1 : view.requests.findIndex((item) => item.requested);
+  const requests = view.requests.map((item, i) => {
+    const label = `<strong>${escape(item.title)}</strong><span>${requestStatus(item)}</span>`;
+    const content = !item.requested ? label : i === first ? `<a href="#next-request">${label}</a>` :
+      `<details><summary>${label}</summary>${respond(item, i)}</details>`;
+    return '<li>' + content + '</li>';
+  }).join('');
   const tickets = view.messages.map((item, i) => `<li>${escape(item.title)} · ${escape(item.status)}
     ${(item.conversation || []).map((entry) => '<p>' + escape(entry.author) + ' · ' + escape(entry.text) + '</p>').join('')}
     ${item.status === 'closed' ? '' : form('reply', 'Your reply', i)}</li>`).join('');
   const demo = view.demo;
 
-  const waiting = view.requests.some((item) => item.requested);
   const note = view.preview ? '<p>Sample project · Only submission status is saved. No replies are sent for review.</p>' : '';
-  const focus = `<section class="focus">${projectFocus(view)}</section>`;
+  const stages = ['Setup', 'Build', 'Demo', 'Support'];
+  const current = view.support ? 3 : demo ? 2 : view.inDelivery ? 1 : 0;
+  const welcome = `<div class="project-stage">${view.company ? '<strong>Welcome, ' + escape(view.company) + '</strong>' : '<strong>Welcome to your project</strong>'}
+    <ol aria-label="Project stages">${stages.map((stage, i) =>
+      `<li${i === current ? ' aria-current="step"' : ''}>${stage}</li>`).join('')}</ol></div>`;
+  const focus = `<section class="focus" id="next-request">${projectFocus(view, respond)}</section>`;
   const review = demo ? '<section id="demo"><h2>Demo · ' + escape(demo.label) + '</h2>' +
     (demo.decision ? escape(demo.decision.value) : form('decision', 'Decision for this version', demo.hash,
       '<select required name="text"><option value="">Choose</option><option>Approve</option><option>Request changes</option></select>')) + '</section>' : '';
-  const inputs = requests ? '<section id="requests"><h2>Requested information</h2>' +
-    (waiting ? '<p>Use the agreed secure folder for files. Leave out passwords, links and confidential data.</p>' : '') +
-    '<ul>' + requests + '</ul></section>' : '';
+  const inputs = requests ? '<section id="requests"><h2>Setup checklist</h2><ul>' + requests + '</ul></section>' : '';
   const support = view.support ? '<section id="support"><h2>Support</h2><ul>' + tickets +
     '</ul>' + form('ticket', 'Describe a new issue') + '</section>' : '';
 
-  return focus + note + review + support + inputs + overview;
+  const setup = !demo && !view.support && inputs;
+  const body = setup ? '<div class="setup-grid">' + focus + inputs + '</div>' : focus + review + support + inputs;
+
+  return welcome + note + body + overview;
 }

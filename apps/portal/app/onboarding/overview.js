@@ -41,6 +41,11 @@ export function portalOverview(data, hideEmpty = false) {
   const documents = section('documents', 'Shared documents', data.documents,
     'Reference list only. Open files in your restricted project folder.', 'No documents have been shared yet.');
   const panels = data.documentsOnly ? [documents] : [
+    ...(data.meetings?.length ? [section('meetings', 'Upcoming meetings', data.meetings.map(({ title, at }) => ({
+      title: title + ' · ' + new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short',
+      }).format(at) + ' UK',
+    })), 'Use the calendar invitation to join.', '')] : []),
     section('inputs', 'Onboarding checklist', data.inputs, 'Prepare these items for your project contact.', 'Nothing to prepare right now.'),
     section('milestones', 'Project milestones', data.milestones, 'Updates on the main stages of delivery.', 'No milestones have been published yet.'),
     documents,

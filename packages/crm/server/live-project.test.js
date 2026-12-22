@@ -326,6 +326,43 @@ it('separates recurring forecasts from payments and counts each conversion once'
   expect(await (await businessReport(db, now)).text()).toContain('£0.00 per month');
 });
 
+it('keeps scheduled meetings private until published and hides them when they start', () => {
+  const { row, act, now } = projectCase();
+  row.project.member = { id: 'one', hash: row.project.hash };
+  const show = (at) => clientPanel(clientView(row, 'one', at));
+  const meeting = { title: 'Search demo', start: '2027-02-01T12:00' };
+  expect(() => act('portal-meeting', { ...meeting, start: '2026-12-01T11:00' })).toThrow();
+  expect(() => act('portal-meeting', { ...meeting, title: 'https://example.org/' })).toThrow();
+  act('portal-meeting', meeting);
+  expect(show(now)).not.toContain('Search demo');
+  act('publish', { confirmed: 'yes' });
+  expect(show(now)).toContain('Search demo');
+  expect(show(now)).toContain('Welcome, &lt;Company&gt;');
+  expect(show(Date.parse(meeting.start + 'Z'))).not.toContain('Search demo');
+});
+
+it('prioritises escalations while keeping the original ticket index and client visibility', async () => {
+  const { row, act, now } = handoverCase();
+  const db = { collection: () => ({ findOne: async () => row }) };
+
+  for (const ref of ['First', 'Second']) {
+    act('ticket', { ref, title: ref + ' question', due: '2027-02-01T13:00' });
+  }
+
+  expect(() => act('escalate', { index: 0 })).toThrow();
+  act('open', { index: 1, tag: 'Question' });
+  act('reply', { index: 1, reference: 'Private reference' });
+  act('escalate', { index: 1 });
+  expect(projectReviewDue({ tickets: [row.project.tickets[1]] }, now)).toBe(true);
+  const html = await (await projectRoute({ method: 'GET' }, row._id, db, 'owner')).text();
+  expect(html.indexOf('Second question')).toBeLessThan(html.indexOf('First question'));
+  expect(html.split('Second question')[1].split('First question')[0]).toContain('name="index" value="1"');
+  act('deescalate', { index: 1 });
+  expect(projectReviewDue({ tickets: [row.project.tickets[1]] }, now)).toBe(false);
+  act('resolve', { index: 1, notes: 'Resolved' });
+  expect(() => act('escalate', { index: 1 })).toThrow();
+});
+
 it('reviews support tags, blocks overages and respects the month-end notice boundary', () => {
   const { row, act, now } = handoverCase();
   const ticket = { ref: 'one', title: 'Bug with search', due: '2027-02-01T13:00' };

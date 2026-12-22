@@ -253,6 +253,22 @@ export function devicePage(current, panel) {
     .entry #returning h2{font-size:1rem;letter-spacing:0;margin:1.5rem 0 0}
     .portal main input,.portal main select{background:var(--ink);color:var(--paper)}
     .portal main>div>details{border-top:1px solid var(--line);padding:1rem 0}
+    .project-stage{overflow-wrap:anywhere}
+    .project-stage ol{display:flex;list-style:none;padding:0;gap:.35rem;margin:.7rem 0 1.4rem}
+    .project-stage li{flex:1;color:var(--muted);font-size:.86rem;border-top:3px solid var(--line);padding-top:.45rem}
+    .project-stage [aria-current]{color:var(--accent);border-color:currentColor;font-weight:700}
+    .portal .privacy-note{display:block;color:var(--muted);font-size:.88rem}
+    .portal #requests ul{padding:0;list-style:none}
+    .portal #requests li{background:var(--panel);padding:1rem;border-left:2px solid var(--line)}
+    .portal #requests summary{min-height:44px}
+    .portal #requests li span:not(.privacy-note){display:block;font-size:.9rem;color:var(--muted)}
+    .portal .focus form button{width:min(32rem,100%)}
+    .portal .focus p:last-child{margin-bottom:0}
+    @media(min-width:52rem){
+      .portal .setup-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:2rem}
+      .portal .setup-grid .focus{margin:0}
+      .portal .setup-grid #requests h2{margin-top:0}
+    }
     </style><noscript>Enable JavaScript to use secure sign-in.</noscript>
     <p id="status" tabindex="-1" role="status"></p>
     ${current ? panel + controls(current) : entry()}

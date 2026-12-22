@@ -21,6 +21,15 @@ export function portalDraft(project, now) {
   const documentsOnly = Boolean(project.end && now >= project.end);
   const overview = { documentsOnly };
 
+  if (!documentsOnly) {
+    const meetings = (project.portalDraft || []).filter((item) => item.section === 'meetings' && item.at > now)
+      .map(({ title, at }) => ({ title, at })).sort((a, b) => a.at - b.at);
+
+    if (meetings.length) {
+      overview.meetings = meetings;
+    }
+  }
+
   for (const key of documentsOnly ? ['documents'] : Object.keys(portalSections)) {
     overview[key] = (project.portalDraft || []).filter((item) => item.section === key)
       .map(({ title }) => ({ title }));
@@ -150,14 +159,18 @@ export function applyProject(row, form, now) {
   } else if (action === 'publish') {
     check(field('confirmed') === 'yes' && portalDraft(p, now) && !p.end);
     p.published = structuredClone(p.portalDraft || []);
-  } else if (action === 'portal-add') {
-    const section = field('section');
+  } else if (action === 'portal-add' || action === 'portal-meeting') {
+    const meeting = action === 'portal-meeting';
+    const section = meeting ? 'meetings' : field('section');
     const title = field('title');
-    check(Object.hasOwn(portalSections, section) && !p.revocation && (!p.end || now < p.end));
+    check((meeting || Object.hasOwn(portalSections, section)) && !p.revocation && (!p.end || now < p.end));
+    const at = meeting ? Date.parse(field('start') + 'Z') : null;
+    check(!meeting || (Number.isFinite(at) && at > now && at <= now + 365 * day && (!p.end || at < p.end)));
     check(title.length <= 140 && !/(?:https?:|www\.|[\\/]|@)/i.test(title));
     p.portalDraft ??= [];
-    check(p.portalDraft.length < 60 && !p.portalDraft.some((entry) => entry.section === section && entry.title === title));
-    p.portalDraft.push({ section, title });
+    check(p.portalDraft.length < 60 && !p.portalDraft.some((entry) =>
+      entry.section === section && entry.title === title && (!meeting || entry.at === at)));
+    p.portalDraft.push(meeting ? { section, title, at } : { section, title });
   } else if (action === 'portal-remove') {
     const index = field('index');
     const draft = portalDraft(p, now);
@@ -309,6 +322,11 @@ export function applyProject(row, form, now) {
     const hours = Number(field('hours'));
     check(p.handover && !p.end && Number.isInteger(hours) && hours >= 0 && hours <= 744);
     p.responseHours = hours || null;
+  } else if (action === 'escalate' || action === 'deescalate') {
+    const ticket = p.tickets?.[Number(field('index'))];
+    check(p.handover && ticket?.status === 'open' && (!p.end || now < p.end) &&
+      Boolean(ticket.escalated) === (action === 'deescalate'));
+    ticket.escalated = action === 'escalate' ? now : null;
   } else if (action === 'client-reply') {
     const ticket = p.tickets?.[Number(field('index'))];
     check(p.member && ticket?.client === p.member.id && ticket.status === 'open' && (!p.end || now < p.end) &&
@@ -343,7 +361,7 @@ export function applyProject(row, form, now) {
       check(['Question', 'Defect', 'Hosting', 'Issue sheet', 'New work'].includes(tag));
       Object.assign(ticket, { tag, status: 'open', reviewed: now });
     } else {
-      Object.assign(ticket, { status: 'closed', resolved: now, resolution: field('notes'), needsReview: false });
+      Object.assign(ticket, { status: 'closed', resolved: now, resolution: field('notes'), needsReview: false, escalated: null });
     }
   } else if (action === 'estimate') {
     const minutes = Number(field('minutes'));

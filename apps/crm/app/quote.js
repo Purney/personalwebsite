@@ -1,6 +1,6 @@
 import { actionBar, paymentEvidence } from './pipeline.js';
 import { descriptions, amounts, quoteContext, saveQuote } from '../../../packages/crm/server/live-quotes.js';
-import { validSource } from '../../../packages/crm/server/live-research.js';
+import { liveBrief, validSource } from '../../../packages/crm/server/live-research.js';
 import { priceGuide, serviceSplit } from '../../../packages/crm/server/offers.js';
 import { offers } from '../../../packages/crm/server/research.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
@@ -18,6 +18,22 @@ const styles = `
 border:1px solid #7386a9;color:inherit;padding:.7rem;margin-top:.35rem;border-radius:.4rem}
 .quote button{margin-top:1rem;background:var(--accent);color:#050a17;font-weight:700;padding:.8rem}
 .quote small{display:block;margin-top:1rem}
+.quote .guide{border-radius:0;border-top:3px solid var(--accent);background:linear-gradient(125deg,#0a2030,#10162b)}
+.guide .open{display:inline-block;margin-top:.4rem}
+.guide h2{margin:.45rem 0}
+.guide b{color:var(--accent)}
+.guide .figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;border-block:1px solid var(--line);padding:1rem 0}
+.guide .figures span{display:block;font-size:.89rem;color:var(--muted)}
+.guide .figures b{font-size:clamp(1.12rem,3vw,1.6rem);letter-spacing:-.03em}
+.guide summary{padding:.7rem 0}
+.guide .phases{display:flex;list-style:none;padding:0;gap:.4rem;margin:1.3rem 0 .8rem}
+.guide .phases li{flex:1;padding-top:.35rem;border-top:2px solid #42516b;font-size:.84rem}
+.guide .phases [aria-current]{color:var(--accent);border-color:currentColor;font-weight:650}
+@media(min-width:48rem){
+  .guide .proposal{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
+  .guide .figures{padding-top:0;border-top:none}
+  .guide .figures b{font-size:1.4rem}
+}
 @media print{body,.quote section{background:white;color:black}header,.quote>form,.quote>a,.quote details,.quote button,.quote .internal,.quote>p{display:none}
 .quote dt,.quote strong,.quote small{color:black}.quote dd{break-inside:avoid}}
 `;
@@ -26,6 +42,63 @@ const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' 
 
 function money(pence) {
   return gbp.format(pence / 100);
+}
+
+function quoteGuide(row, context, stale) {
+  const { choice, latest, reason } = context;
+  const { selected, brief, context: research, suggested } = liveBrief(row);
+  const sameScope = selected === suggested || (suggested === 'discovery' && selected === row.kind);
+  const guide = priceGuide(selected, research, sameScope ? brief.capacity : null);
+  const path = '/crm?brief=' + row._id;
+  const attendance = row.sales?.attendance === 'attended';
+  const closed = row.review || row.salesHold || row.sales?.optedOut || row.status !== 'confirmed' ||
+    row.outcome === 'unsuccessful' || row.outcome === 'client' || row.project ||
+    ['dormant', 'lost', 'won'].includes(row.sales?.stage);
+
+  if (closed) {
+    return `<section class="guide internal"><h2>Quote on hold</h2><p>Check the opportunity status and contact before quoting.</p>
+      <a class="open" href="${path}#pipeline">Review opportunity →</a></section>`;
+  }
+
+  const reviewed = choice && !reason;
+  const upcoming = row.start && Number(row.start) > Date.now();
+  const step = !attendance ? row.sales?.attendance === 'missed' ? 'Review follow-up' :
+    upcoming ? 'Prepare for call' : 'Check attendance' : reason ? 'Review offer' :
+    stale ? 'Revise quote' : latest ? 'Review version ' + latest.terms.version : 'Edit scope and fees';
+  const href = !attendance ? path + (upcoming && !row.sales?.attendance ? '#research' : '#pipeline') :
+    reason ? path + '#pricing' : latest && !stale ? '#schedule' : '#editor';
+  const label = reviewed ? 'Selected offer' : suggested === 'discovery' && !choice ? 'Requested service' : 'Offer to review';
+  const why = choice?.reason || (suggested === 'discovery' ? guide?.question : brief.recommendation.rationale);
+  const intro = `<strong>${label}</strong><h2>${escape(guide?.name || offers[selected])}</h2>
+    ${why ? '<p>' + escape(why) + '</p>' : ''}`;
+  const next = `<a class="open" href="${href}">${step} →</a>`;
+
+  if (!guide || selected === 'audit') {
+    return `<section class="guide internal">${intro}<p>Audit pricing stays separate. Review the brief before selecting implementation work.</p>${next}</section>`;
+  }
+
+  const { annual, year, monthly, minimum, warning } = guide;
+  const value = annual === null ? '<p>To estimate return, confirm team size, frequency, minutes per task, hourly cost and potential time saved.</p>'
+    : `<p>Estimated annual value of recovered time <b>${money(annual)}</b>.
+      At the suggested fees, first-year ROI is <b>${Math.round((annual - year) / year * 100)}%</b>.</p>`;
+  const phases = ['Draft', 'Approval', 'Signature', 'Deposit'];
+  const stage = latest && !stale ? 1 : 0;
+
+  return `<section class="guide internal"><div class="proposal"><div>${intro}</div><div>
+    <div class="figures"><div><span>${annual === null ? 'Minimum' : 'Suggested'} setup</span><b>${money(guide.suggested)}</b></div>
+      <div><span>Monthly service</span><b>${money(monthly)}</b></div></div>
+    <p>Year one · ${money(year)} including 12 months of service.</p></div></div>
+    ${value}${warning && annual !== null ? '<p>' + escape(warning) + '</p>' : ''}
+    <details><summary>Price and payment breakdown</summary>
+      <p>Target 20% of annual value across setup and 12 months of service. Minimum ${money(minimum)} setup and ${money(monthly)} monthly.</p>
+      <p>${money(guide.deposit)} on signature · ${money(guide.balance)} before handover. Monthly billing starts at handover.</p>
+      <p>Private estimate only. Recovered time may not translate into cash savings. Edited fees appear in the saved quote.</p>
+      <a href="${path}#research">Review workload figures</a></details>
+    ${reason ? '<p>' + (!attendance ? 'Confirm attendance after the call, then save your offer decision in the brief to start drafting.' :
+      'Save your offer decision in the call brief to unlock drafting.') + '</p>' :
+      '<ol class="phases" aria-label="Quote progress">' + phases.map((item, i) =>
+        `<li${stage === i ? ' aria-current="step"' : ''}>${item}</li>`).join('') + '</ol>'}
+    ${next}</section>`;
 }
 
 function schedule({ terms: t, hash }, approved = false) {
@@ -62,7 +135,7 @@ function editor(row, person, { choice, latest, revision }) {
   const split = serviceSplit(initial.setup, initial.monthly);
   const notes = row.discovery?.notes;
 
-  return `<form method="post" autocomplete="off">
+  return `<form id="editor" method="post" autocomplete="off">
     <input type="hidden" name="revision" value="${revision}">
     <section><strong>${latest ? 'New revision' : 'New draft'}</strong><h2>${escape(guide.name)}</h2>
     ${notes ? `<details><summary>Private discovery notes · excluded from quote</summary>
@@ -184,11 +257,14 @@ export async function quoteRoute(request, id, db, actor) {
   const history = row.quote?.versions.slice(0, -1).reverse() || [];
 
   return ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← Call brief</a><h1>Implementation quote</h1>
-    <p>${escape(person.name)} · ${signature ? 'Billing actions create a Stripe draft or a link for you to review and share. They do not charge the client.' : 'Arrange signing separately. Saving a quote does not send it.'}</p>
+    <p>${escape(person.name)}${person.suppliedCompany ? ' · ' + escape(person.suppliedCompany) : ''}</p>
+    ${signature ? '<p>Review and share each payment request separately. Preparing it does not charge the client.</p>' :
+      '<p>Private until you share it. Arrange signing separately.</p>'}
     ${signature || (approved && !reason && !stale) ? actionBar(row, await paymentEvidence(db, [row])) : ''}
-    ${latest ? schedule(latest, approved && (signature || (!reason && !stale))) : ''}
+    ${signature || (approved && !reason && !stale) ? '' : quoteGuide(row, context, stale)}
+    ${latest ? '<div id="schedule">' + schedule(latest, approved && (signature || (!reason && !stale))) + '</div>' : ''}
     ${signature ? `<p>Manual signature recorded · ${escape(signature.name)} · ${escape(signature.signedOn)} · ${escape(signature.reference)}. Version locked.</p>`
-      : reason ? `<p>${reason}</p>` : stale ? '<p>Expired or changed. Review and save a new version.</p>'
+      : reason ? '' : stale ? '<p>Expired or changed. Review and save a new version.</p>'
       : approved ? signatureReview(row, latest, revision)
         : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
