@@ -136,6 +136,13 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       }
 
       if (query.has('report')) {
+        const invoice = /^invoice-([a-f0-9]{64})$/.exec(query.get('report'));
+
+        if (invoice && !post) {
+          const { invoicePage } = await import('./reports/bacs.js');
+          return invoicePage(connect(), invoice[1]);
+        }
+
         const payments = /^payments(?:-([a-f0-9]{32}))?$/.exec(query.get('report'));
 
         if (payments) {

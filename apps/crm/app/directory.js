@@ -123,7 +123,7 @@ function paymentHistory(rows, report, bank, id, method) {
     return '';
   }
 
-  const payments = (report?.rows || []).filter((item) => agreements.has(item.agreement))
+  const payments = (report?.rows || []).filter((item) => item.method !== 'BACS' && agreements.has(item.agreement))
     .sort((a, b) => b.received - a.received);
   const history = payments.map((item) => {
     const row = agreements.get(item.agreement);
@@ -134,7 +134,7 @@ function paymentHistory(rows, report, bank, id, method) {
   });
 
   const empty = report ? 'No matched Stripe invoices yet.' : 'Payment verification unavailable. Check Stripe.';
-  return '<section><h2>Payment history</h2>' + transfers + (history.join('') || (agreements.size ? empty : '')) + '</section>';
+  return '<section><h2>Payment history</h2>' + transfers + (history.join('') || ([...agreements.values()].some((row) => row.quote.terms?.method !== 'BACS') ? empty : '')) + '</section>';
 }
 
 async function profile(db, id) {

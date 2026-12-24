@@ -64,14 +64,16 @@ export function settlement(row, report) {
   const terms = projectTerms(row);
   const agreement = row.quote?.id && digest(row.quote.id);
   const linked = report?.rows.filter((entry) => entry.agreement === agreement) || [];
-  const missing = ['deposit', 'balance', 'monthly'].filter((stage) => {
+  const stages = terms?.method === 'BACS' ? ['deposit', 'balance'] : ['deposit', 'balance', 'monthly'];
+  const missing = stages.filter((stage) => {
     const evidence = linked.filter((entry) => entry.stage === stage);
 
     return !terms || !Number.isSafeInteger(terms[stage]) || !row.quote?.signature?.hash || !agreement || !evidence.length || (stage !== 'monthly' && evidence.length !== 1) ||
-      evidence.some((item) => item.state !== 'Matched' || item.amount !== terms[stage] || item.quoteHash !== row.quote.signature?.hash);
+      evidence.some((item) => (item.method || 'Stripe') !== (terms.method || 'Stripe') ||
+        item.state !== 'Matched' || item.amount !== terms[stage] || item.quoteHash !== row.quote.signature?.hash);
   });
 
-  if (report?.unmatchedReversals) {
+  if (report?.unmatchedReversals && terms?.method !== 'BACS') {
     missing.push('reversal review');
   }
 
@@ -454,7 +456,15 @@ export async function saveProject(db, actor, id, form) {
       await releaseBinding(db, row, member, session);
     }
 
-    if (form.get('action') === 'handover' && (liveConfigured() || process.env.VERCEL_ENV === 'production')) {
+    if (project.terms.method === 'BACS' && ['start', 'handover'].includes(form.get('action'))) {
+      const missing = settlement(row, await liveReport(db, session));
+      check(!missing.includes('deposit'));
+
+      if (form.get('action') === 'handover') {
+        check(!missing.length);
+        project.handover.reconciled = true;
+      }
+    } else if (form.get('action') === 'handover' && (liveConfigured() || process.env.VERCEL_ENV === 'production')) {
       check(liveConfigured() && !settlement(row, await liveReport(db, session)).length);
       project.handover.reconciled = true;
     }

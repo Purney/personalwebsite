@@ -145,6 +145,135 @@ it('separates BACS receipts from invoices, Stripe and client access', async () =
   expect(await db.collection('preferences').countDocuments({ _id: /^live-binding:/ })).toBe(0);
 });
 
+it('runs BACS from a signed quote through partial payments, handover, monthly billing and corrections', async () => {
+  const { addManual } = await import('./manual-intake.js');
+  const { addProject, saveQuote } = await import('./live-quotes.js');
+  const { recordBank, bankInvoices, statementMatches, ukToday } = await import('./bank.js');
+  const { nextBankDraft, draftQueue, issueBank } = await import('./bacs.js');
+  const { saveProject, settlement } = await import('./live-project.js');
+  const { liveReport } = await import('./stripe-live.js');
+  const { billable } = await import('./live-billing.js');
+  const { paidProject } = await import('./workspace-sync.js');
+  const { economics } = await import('./economics.js');
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const view = async (path) => (await handle(new Request(origin + '/crm?' + path))).text();
+  const form = (fields) => new URLSearchParams(fields);
+  const contact = await addManual(db, 'owner', 'client', form({
+    request: 'b'.repeat(32), kind: 'general', name: 'Test', email: 'sample@example.invalid', company: 'Example',
+  }));
+  const records = db.collection('opportunities');
+  const parent = await records.findOne({ contactId: contact });
+  const id = await addProject(db, 'owner', parent._id, form({
+    revision: quoteContext(parent).revision, name: 'Sample system', kind: 'general', action: 'new-project',
+  }));
+  const read = () => records.findOne({ _id: id });
+  const quote = async (fields) => saveQuote(db, 'owner', id, form({ revision: quoteContext(await read()).revision, ...fields }));
+  const bank = (values) => recordBank(db, 'owner', form({ contact, ...values }));
+  const today = ukToday();
+  await bank({ action: 'preference', method: 'BACS' });
+  expect(await view('quote=' + id)).toContain('value="BACS" selected');
+  await quote({
+    action: 'revise', method: 'BACS', reviewed: 'yes', customer: 'Example', outcome: 'Search', target: 'May',
+    issueMinutes: '90', custom1: '', custom1Minutes: '', custom2: '', custom2Minutes: '', custom3: '', custom3Minutes: '',
+    scope: 'Index data', inputs: 'Sheets', exclusions: 'Images', acceptance: 'Demo',
+    response: 'One working day', setup: '2750.01', monthly: '350', hourly: '50', daily: '350',
+  });
+  const { latest } = quoteContext(await read());
+  expect(latest.terms.serviceStart).toContain('bank transfer');
+  expect(latest.terms.serviceStart).not.toContain('Stripe');
+  await quote({ action: 'approve', hash: latest.hash });
+  await quote({ action: 'record-signature', hash: latest.hash, signer: 'Sample', reference: 'Ref1', verified: 'yes', signedOn: today });
+  await records.updateOne({ _id: id }, { $set: { 'sales.stage': 'won', outcome: 'client' } });
+  expect(billable(await read(), await db.collection('contacts').findOne({ _id: contact }))).toBeNull();
+
+  const draft = async () => nextBankDraft(await read(), await bankInvoices(db));
+  const issue = (item) => issueBank(db, 'owner', id, form({
+    action: 'issue-bank', key: item.key, confirmed: 'yes', address: 'Sample <Address>',
+  }));
+  const project = async (action, fields) => saveProject(db, 'owner', id, form({
+    version: projectVersion(await read()), action, confirmed: 'yes', ...fields,
+  }));
+  const deposit = await draft();
+  await expect(issue(deposit)).rejects.toThrow();
+  const setup = { action: 'payee', name: 'Test', sort: '000000', account: '00000000', checked: 'yes' };
+  await bank(setup);
+  await expect(bank(setup)).rejects.toThrow();
+  expect(await view('quote=' + id)).toContain('Issue invoice for manual sharing');
+  expect(await view('report=payments')).toContain('Ready to invoice');
+  expect(await view('project=' + id)).toContain('Record the full deposit');
+  await db.collection('preferences').updateOne({ _id: 'owner' }, { $set: { email: true } }, { upsert: true });
+  const alert = vi.fn();
+  await dailyReviews(db, alert, new Date(today + 'T12:00:00Z'));
+  expect(alert.mock.calls[0][2]).toContain('report=payments');
+  const attempts = await Promise.allSettled([issue(deposit), issue(deposit)]);
+  expect(attempts.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
+  const [first] = await bankInvoices(db);
+  const html = await view('report=invoice-' + first._id.slice(5));
+  expect(html).toContain('Sample &lt;Address&gt;');
+  expect(html).toContain('WPB-0000001');
+  expect(Date.parse(first.due) - Date.parse(first.issued)).toBe(14 * 86400000);
+  expect(await draft()).toBeNull();
+  const pay = (number, amount, version = '0', more = {}) => bank({
+    action: 'receipt', number, amount, version, checked: 'yes', paid: today, ...more,
+  });
+  await pay(first.number, '1000');
+  await expect(project('start')).rejects.toThrow();
+  expect(economics(await read(), await liveReport(db))).toMatchObject({ cash: 100000, pending: 37500, paid: false });
+  await pay(first.number, '375', '1');
+  await project('start');
+  expect(paidProject(await read(), await liveReport(db))).toBe(true);
+  expect(await draft()).toBeNull();
+  await records.updateOne({ _id: id }, { $set: {
+    'project.finalAccepted': { at: Date.now(), build: 'one' }, 'project.deployment': { health: 'healthy', version: 'one' },
+    'project.costs': [{ amount: 10000 }],
+  } });
+  const handover = () => project('handover', { support: 'Owner', evidence: 'Test', training: 'Done' });
+  await expect(handover()).rejects.toThrow();
+  await issue(await draft());
+  const [balance] = await bankInvoices(db);
+  const csv = 'date,reference,amount,transaction\n' + today + ',' + balance.number + ',1375.01,TX-1';
+  const matches = await statementMatches(db, csv);
+  expect(matches).toHaveLength(1);
+  expect(await statementMatches(db, csv + '\n' + csv.split('\n')[1])).toEqual([]);
+  const statement = (values) => handle(new Request(origin + '/crm?report=payments', {
+    method: 'POST', headers: { origin }, body: form(values),
+  }));
+  const preview = await (await statement({ action: 'statement', statement: csv })).text();
+  expect(preview).toContain('Save selected receipts');
+  expect(preview).not.toContain('TX-1');
+  const match = [balance.number, today, balance.amount, matches[0].transaction].join('|');
+  const accept = { action: 'matches', checked: 'yes', match };
+  expect((await statement(accept)).status).toBe(303);
+  expect(await (await statement(accept)).text()).toContain('Could not confirm');
+  expect(await statementMatches(db, csv)).toEqual([]);
+  expect(settlement(await read(), await liveReport(db))).toEqual([]);
+  await handover();
+  const [service] = await draftQueue(db, await bankInvoices(db));
+  expect(service.stage).toBe('monthly');
+  await issue(service);
+  expect(await draft()).toBeNull();
+  const [monthly] = await bankInvoices(db);
+  await pay(monthly.number, '350');
+  expect(economics(await read(), await liveReport(db))).toMatchObject({ cash: 310001, contribution: 300001, recurring: 35000 });
+
+  expect(await view('report=overview')).toContain('£2,750.01 setup collected · £350.00 service collected');
+  const row = await read();
+  row.project.handover.at = Date.UTC(2028, 0, 31);
+  const invoices = [first, balance].map((item) => ({ ...item, receipts: [{ paid: today, amount: item.amount }] }));
+  invoices.push({ ...monthly, supply: '2028-01-31' });
+  expect(nextBankDraft(row, invoices, '2028-02-29').supply).toBe('2028-02-29');
+  invoices.push({ ...monthly, supply: '2028-02-29' });
+  expect(nextBankDraft(row, invoices, '2028-03-31').supply).toBe('2028-03-31');
+  row.project.end = Date.UTC(2028, 2, 31);
+  expect(nextBankDraft(row, invoices, '2028-04-01')).toBeNull();
+
+  const reversal = { action: 'reverse', number: first.number, index: '0', reason: 'Wrong transfer', checked: 'yes' };
+  await bank(reversal);
+  await expect(bank(reversal)).rejects.toThrow();
+  expect(paidProject(await read(), await liveReport(db))).toBe(false);
+  expect((await read()).project.handover).toBeTruthy();
+});
+
 it('copies reusable quote templates into new projects without copying customer details or changing existing work', async () => {
   const { saveTemplate, addProject } = await import('./live-quotes.js');
   const { addManual } = await import('./manual-intake.js');

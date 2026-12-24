@@ -192,12 +192,13 @@ export function paidProject(row, report) {
 
   if (!terms || !row.project || row.project.end || row.project.revocation || row.salesHold || !row.quote.id ||
       row.quote.signature?.hash !== row.project.hash || !Number.isSafeInteger(terms.deposit) || terms.deposit <= 0 ||
-      report.unmatchedReversals) {
+      (terms.method !== 'BACS' && report.unmatchedReversals)) {
     return false;
   }
 
   const payments = report.rows.filter((item) => item.agreement === digest(row.quote.id) && item.stage === 'deposit');
-  return payments.length === 1 && payments[0].state === 'Matched' && payments[0].quoteHash === row.project.hash &&
+  return payments.length === 1 && (payments[0].method || 'Stripe') === (terms.method || 'Stripe') &&
+    payments[0].state === 'Matched' && payments[0].quoteHash === row.project.hash &&
     payments[0].amount === terms.deposit;
 }
 

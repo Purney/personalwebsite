@@ -1,3 +1,4 @@
+import { billingDue } from './bacs.js';
 import { createHash } from 'node:crypto';
 import { actions, applyAction, initialiseSales, manualReply, moveSales, pauseSales, pending, stages } from './tasks.js';
 import { validSource } from './live-research.js';
@@ -233,6 +234,7 @@ export async function dailyReviews(db, send, now = new Date()) {
     return false;
   }
 
+  const billing = await billingDue(db, date);
   const cursor = db.collection('opportunities').find({
     status: { $ne: 'cancelled' }, outcome: { $ne: 'unsuccessful' }, salesHold: null,
   }, { projection: {
@@ -246,22 +248,32 @@ export async function dailyReviews(db, send, now = new Date()) {
     'project.finalAccepted.at': 1, 'project.end': 1, 'project.exit.at': 1, 'project.revokeDue': 1, 'project.revocation.at': 1,
   } });
 
-  for await (const row of cursor) {
-    if (row.outcome === 'client' ? projectReviewDue(row.project, +now) : salesView(row, +now).due) {
-      const claim = await settings.updateOne(ready, { $set: { reviewDate: date, reviewMail: 'review' } });
+  let due = billing;
 
-      if (!claim.modifiedCount) {
-        return false;
+  if (!due) {
+    for await (const row of cursor) {
+      if (row.outcome === 'client' ? projectReviewDue(row.project, +now) : salesView(row, +now).due) {
+        due = true;
+        break;
       }
-
-      await send('hello@william-purnell.com', 'Your CRM reviews are due',
-        'Review your sales and client actions in the private CRM.\n\nSales reviews\nhttps://www.william-purnell.com/crm#reviews' +
-        '\n\nProjects and support\nhttps://www.william-purnell.com/crm?report=overview#projects');
-      await settings.updateOne({ _id: 'owner', reviewDate: date }, { $set: { reviewMail: 'sent' } });
-
-      return true;
     }
   }
 
-  return false;
+  if (!due) {
+    return false;
+  }
+
+  const claim = await settings.updateOne(ready, { $set: { reviewDate: date, reviewMail: 'review' } });
+
+  if (!claim.modifiedCount) {
+    return false;
+  }
+
+  await send('hello@william-purnell.com', 'Your CRM reviews are due',
+    'Review your sales and client actions in the private CRM.\n\nSales reviews\nhttps://www.william-purnell.com/crm#reviews' +
+    '\n\nProjects and support\nhttps://www.william-purnell.com/crm?report=overview#projects' +
+    (billing ? '\n\nInvoices to review\nhttps://www.william-purnell.com/crm?report=payments' : ''));
+  await settings.updateOne({ _id: 'owner', reviewDate: date }, { $set: { reviewMail: 'sent' } });
+
+  return true;
 }

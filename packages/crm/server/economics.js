@@ -13,11 +13,14 @@ export function economics(row, report) {
   const sum = (items) => items.reduce((total, item) => total + item.amount, 0);
   const approved = (project?.tasks || []).reduce((total, task) =>
     total + (task.approval ? task.estimates.at(-1).hours : 0), 0);
-  const cash = sum(matched);
-  const recurring = sum(matched.filter((item) => item.stage === 'monthly'));
-  const pending = sum(receipts.filter((item) => item.unpaidRenewal || ['Pending', 'Payment failed'].includes(item.state)));
+  const partial = receipts.filter((item) => item.method === 'BACS' && item.state === 'Pending');
+  const partialCash = (items) => items.reduce((total, item) => total + item.paid, 0);
+  const cash = sum(matched) + partialCash(partial);
+  const recurring = sum(matched.filter((item) => item.stage === 'monthly')) +
+    partialCash(partial.filter((item) => item.stage === 'monthly'));
+  const pending = sum(receipts.filter((item) => item.unpaidRenewal || ['Pending', 'Payment failed'].includes(item.state))) - partialCash(partial);
   const review = receipts.some((item) => !['Matched', 'Void', 'Pending'].includes(item.state));
-  const contribution = !cash || !entries.length || review || report?.unmatchedReversals ? null : cash - costs;
+  const contribution = !cash || !entries.length || review || (report?.unmatchedReversals && !receipts.every((item) => item.method === 'BACS')) ? null : cash - costs;
 
   return {
     cash, recurring, pending, costs, review, contribution,

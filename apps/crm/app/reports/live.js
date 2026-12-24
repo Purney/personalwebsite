@@ -1,4 +1,4 @@
-import { balances, bankInvoices } from '../../../../packages/crm/server/bank.js';
+import { balances, bankEvidence, bankInvoices } from '../../../../packages/crm/server/bank.js';
 import { ownerPage } from '../dashboard.js';
 import { economics } from '../../../../packages/crm/server/economics.js';
 import { escape } from '../guidance.js';
@@ -25,7 +25,7 @@ export async function payments(report, db) {
   }
 
   const { matchedPence, rows, unmatchedReversals } = report;
-  const review = rows.filter((item) => !['Matched', 'Void', 'Pending'].includes(item.state));
+  const review = rows.filter((item) => item.method !== 'BACS' && !['Matched', 'Void', 'Pending'].includes(item.state));
   const sources = await db.collection('preferences').find({ _id: /^live-binding:/ },
     { projection: { source: 1, agreement: 1 } }).toArray();
   const links = new Map(sources.map((entry) => [entry.agreement, entry.source]));
@@ -73,7 +73,9 @@ export function serviceTrend(projects, current) {
 
 export async function businessReport(db, now = Date.now(), selected) {
   const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
-  const bank = balances(await bankInvoices(db));
+  const invoices = await bankInvoices(db);
+  const bank = balances(invoices);
+  const transfers = { rows: bankEvidence(invoices) };
   let workspace = 'Google support and folder sync is off.';
 
   if (process.env.VERCEL_ENV === 'production' && process.env.CRM_WORKSPACE_SYNC === 'true') {
@@ -114,7 +116,7 @@ export async function businessReport(db, now = Date.now(), selected) {
     'project.inputs.status': 1, 'project.inputs.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
     'project.usage.from': 1, 'project.usage.included': 1, 'project.handover.at': 1, 'project.end': 1,
     'project.tickets.tag': 1, 'project.tickets.replies.at': 1, 'project.usage.status': 1,
-    'project.tickets.at': 1, 'quote.id': 1, 'quote.signature.hash': 1, 'project.plan.hours': 1,
+    'project.tickets.at': 1, 'quote.id': 1, 'quote.signature.hash': 1, 'quote.terms.method': 1, 'project.plan.hours': 1,
     'project.costs.kind': 1, 'project.costs.minutes': 1, 'project.tasks.blocking': 1, 'project.tasks.done': 1,
     'project.tasks.due': 1, 'project.tickets.needsReview': 1, 'project.tasks.approval.at': 1,
     'project.tasks.estimates.hours': 1, 'project.terms.offer': 1,
@@ -132,7 +134,8 @@ export async function businessReport(db, now = Date.now(), selected) {
     periods.add(intake);
     const key = month.format(row.createdAt) + ' · ' + offers[row.kind];
     const group = (!row.parentSource && cohorts.get(key)) || { booked: 0, attended: 0, qualified: 0, proposed: 0, won: 0, paid: 0 };
-    const stats = economics(row, report);
+    const evidence = row.quote?.terms?.method === 'BACS' ? transfers : report;
+    const stats = economics(row, evidence);
     group.paid += Number(stats.paid);
     const history = new Set(row.sales?.history?.map((entry) => entry.label));
     group.booked++;
@@ -252,7 +255,7 @@ export async function businessReport(db, now = Date.now(), selected) {
 
     projects.push(`<article><a href="/crm?project=${row._id}">${escape(p.terms.customer)}${row.projectName ? ' · ' + escape(row.projectName) : ''}</a>
       <p>${money(spent)} costs · ${flags.join(' · ') || 'No pending checks'}</p>
-      ${report ? `<p>${money(stats.cash - stats.recurring)} setup collected · ${money(stats.recurring)} service collected · ${money(stats.pending)} pending or failed</p>
+      ${evidence ? `<p>${money(stats.cash - stats.recurring)} setup collected · ${money(stats.recurring)} service collected · ${money(stats.pending)} pending or failed</p>
       <p>${stats.contribution === null ? 'Contribution unavailable. Check receipts, costs and exceptions.' :
         money(stats.contribution) + ' contribution · ' + stats.margin + '% margin' +
         (stats.hourly === null ? '' : ' · ' + money(stats.hourly) + ' collected per logged hour')}</p>` : ''}
@@ -279,7 +282,7 @@ export async function businessReport(db, now = Date.now(), selected) {
     <nav class="jump" aria-label="Business reports"><a href="#projects">Client profitability</a><a href="/crm?report=payments">Payments</a>
       <a href="#support">Support queue</a><a href="#conversion">Sales conversion</a></nav>
     <div class="grid"><section id="projects"><h2>Project reviews</h2>
-    <p>Estimated contribution uses matched Stripe receipts only, excluding separately recorded bank transfers, less all recorded costs. Missing expenses inflate margins. Day entries count as seven cost-equivalent hours.</p>
+    <p>Estimated contribution uses linked Stripe and BACS receipts less all recorded costs. Missing expenses inflate margins. Day entries count as seven cost-equivalent hours.</p>
     <p>Open a client to manage inputs, milestones and support.</p>
     ${projects.join('') || '<p>No projects started. Open a won client’s brief to create the onboarding checklist after verifying the deposit.</p>'}</section>
     <aside><h2>Service forecast</h2><p>${money(recurring)} per month from recorded handovers · ${ended} ended</p>

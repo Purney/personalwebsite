@@ -1,6 +1,7 @@
 import { check, digest, liveStripeEvent } from './commercial.js';
 import { boundedBytes } from './recording-review.js';
 import { reversalReceipt, verifiedPayment } from './stripe-test-receiver.js';
+import { bankEvidence } from './bank.js';
 import { reconcilePayments } from './stripe-reconciliation.js';
 
 const invoiceTypes = ['invoice.finalized', 'invoice.paid', 'invoice.payment_failed', 'invoice.voided', 'invoice.marked_uncollectible'];
@@ -46,8 +47,16 @@ export async function liveReport(db, session) {
   }, { session }).limit(5001).toArray();
   check(records.length <= 5000);
 
-  return reconcilePayments(records.filter((row) => row._id.startsWith('live-binding:')),
+  const report = reconcilePayments(records.filter((row) => row._id.startsWith('live-binding:')),
     records.filter((row) => row._id.startsWith('live-receipt:')));
+  const invoices = await db.collection('preferences').find({
+    _id: /^bank:/, source: { $exists: true },
+  }, { session, projection: {
+    source: 1, agreement: 1, quoteHash: 1, stage: 1, amount: 1, issued: 1, receipts: 1,
+  } }).toArray();
+
+  report.rows.push(...bankEvidence(invoices));
+  return report;
 }
 
 function subscription(invoice) {

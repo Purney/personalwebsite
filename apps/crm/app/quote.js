@@ -1,3 +1,5 @@
+import { issueBank } from '../../../packages/crm/server/bacs.js';
+import { bankPanel, invoicePath } from './reports/bacs.js';
 import { actionBar, paymentEvidence } from './pipeline.js';
 import { addProject, canAddProject, customSlots, descriptions, amounts, quoteContext, saveTemplate, saveQuote } from '../../../packages/crm/server/live-quotes.js';
 import { liveBrief, validSource } from '../../../packages/crm/server/live-research.js';
@@ -234,7 +236,8 @@ function monthlyOptions(previous) {
     }).join('')}</details></section>`;
 }
 
-function editor(row, person, { choice, latest, revision }) {
+function editor(row, person, { choice, latest, revision }, preference) {
+  const method = latest ? latest.terms.method || 'Stripe' : preference;
   const detail = choice.offer === 'detail';
   const guide = priceGuide(choice.offer, null, null);
   const previous = latest?.terms.offer === choice.offer ? latest.terms : null;
@@ -266,7 +269,12 @@ function editor(row, person, { choice, latest, revision }) {
     ${split ? `<p>For ongoing support, consider <b>${money(split.setup)} setup and ${money(split.monthly)} monthly</b>.
       Both options total ${money(initial.setup + 12 * initial.monthly)} in year one. The monthly rate continues after that.</p>` : ''}
     <p>Edit both fees before signing. Minimums are ${money(guide.minimum)} setup and ${money(guide.monthly)} monthly.
-      Checkout uses the signed monthly fee at handover.</p>
+      The monthly service starts at handover.</p>
+    <label>Payment method for this agreement<select name="method" required>
+      <option value="">Choose a method</option>
+      <option value="Stripe"${method === 'Stripe' ? ' selected' : ''}>Stripe invoices and automatic monthly payments</option>
+      <option value="BACS"${method === 'BACS' ? ' selected' : ''}>BACS for all invoices, including monthly service</option></select></label>
+    <p>Signing locks this choice. Bank transfers require manual confirmation after each payment clears.</p>
     <div class="fees">${Object.entries(amounts).map(([name, label]) => `<label>${label}
       <input name="${name}" required type="number" step="0.01" min="${({ setup: guide.minimum, monthly: guide.monthly }[name] || 1) / 100}"
       max="9999999.99" value="${(values[name] / 100).toFixed(2)}"></label>`).join('')}</div>
@@ -356,6 +364,11 @@ export async function quoteRoute(request, id, db, actor) {
         return missing();
       }
 
+      if (form.get('action') === 'issue-bank') {
+        const invoice = await issueBank(db, actor, id, form);
+        return new Response(null, { status: 303, headers: { ...headers, Location: invoicePath + invoice } });
+      }
+
       if (form.get('action') === 'billing' && form.getAll('action').length === 1) {
         form.delete('action');
         await approveBilling(db, actor, id, form);
@@ -363,7 +376,7 @@ export async function quoteRoute(request, id, db, actor) {
         await saveQuote(db, actor, id, form);
       }
     } catch {
-      return new Response('Reopen the quote and check the latest version, fields and fees. For billing, check Stripe for an existing draft and confirm the customer name and email before retrying.', { status: 409, headers });
+      return new Response('Reopen the quote and check the latest version, fields and fees. Check Payments for an existing invoice and verify customer details before retrying.', { status: 409, headers });
     }
 
     return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?quote=' + id } });
@@ -383,6 +396,7 @@ export async function quoteRoute(request, id, db, actor) {
   const signature = row.quote?.signature;
   const history = row.quote?.versions.slice(0, -1).reverse() || [];
 
+  const preference = !reason && !latest && await db.collection('preferences').findOne({ _id: 'pay-method:' + row.contactId });
   const family = row.parentSource || id;
   const siblings = canAddProject(row) ? await db.collection('opportunities').find({
     manual: { $ne: 'client' },
@@ -405,7 +419,8 @@ export async function quoteRoute(request, id, db, actor) {
       : approved ? signatureReview(row, latest, revision)
         : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
-    <div id="billing">${billingPanel(await billingView(db, row, person), row, person)}</div>
+    <div id="billing">${signature && latest.terms.method === 'BACS'
+      ? await bankPanel(row, db) : billingPanel(await billingView(db, row, person), row, person)}</div>
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
-    ${reason ? '' : editor(row, person, context)}</div>`, styles, 'Implementation quote and billing');
+    ${reason ? '' : editor(row, person, context, preference?.method)}</div>`, styles, 'Implementation quote and billing');
 }

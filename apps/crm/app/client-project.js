@@ -111,7 +111,7 @@ export function depositStatus(row, rows) {
 }
 
 function accessPanel(row, report) {
-  let status = 'Live payment records unavailable. Check the deposit in Stripe.';
+  let status = 'Live payment records unavailable. Check the deposit in Payments.';
 
   if (report) {
     status = depositStatus(row, report.rows);
@@ -252,18 +252,19 @@ export function paymentDraft(row, report) {
 
 async function handover(row, form, db) {
   const p = row.project;
+  const bank = p.terms.method === 'BACS';
   const demo = p.milestones?.at(-1);
   let body = '<p>Complete blockers and record a healthy build matching the latest demo reference.</p>';
 
   if (p.handover) {
     const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
-    body = `${paymentDraft(row, report)}
+    body = `${bank ? '<a href="/crm?quote=' + row._id + '#billing">Review monthly BACS invoices</a>' : paymentDraft(row, report)}
       <article class="handover-sheet"><h3>Handover record · ${escape(p.terms.customer)}</h3>
       <p>Accepted build · ${escape(p.finalAccepted.build)} · ${time(p.finalAccepted.at)} UK</p>
       <p>Agreed acceptance · ${escape(p.terms.acceptance)}</p>
       <p>Handed over ${time(p.handover.at)} UK · Training · ${escape(p.handover.training)} · Support · ${escape(p.handover.support)}</p>
       <p>Response terms · ${escape(p.terms.response)} · Review · ${time(p.reviewDue)} UK</p>
-      <p>Monthly service · £${(p.terms.monthly / 100).toFixed(2)} · ${p.handover.reconciled ? 'Matched at handover' : 'External collection'}</p>
+      <p>Monthly service · £${(p.terms.monthly / 100).toFixed(2)} · ${bank ? 'BACS invoiced monthly from handover' : p.handover.reconciled ? 'Matched at handover' : 'External collection'}</p>
       </article><p>Use Print to save the handover record. Check the print preview for private details before sharing.</p>
       <details><summary>Handover note to copy</summary><p>Your project is now live on build ${escape(p.finalAccepted.build)}.
       We covered ${escape(p.handover.training)}. For help, contact ${escape(p.handover.support)}.
@@ -275,13 +276,13 @@ async function handover(row, form, db) {
           input('reference', 'Evidence reference for exact wording and credit'))}</details>` : ''}
       ${p.review ? `<p>Reviewed · ${escape(p.review.notes)}</p>` : `<p>Review due ${time(p.reviewDue)} UK</p>${form('review', 'Record review', input('notes', 'Review outcome'))}`}`;
   } else if (p.finalAccepted) {
-    if (liveConfigured() || process.env.VERCEL_ENV === 'production') {
-      const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
+    if (bank || liveConfigured() || process.env.VERCEL_ENV === 'production') {
+      const report = bank || liveConfigured() ? await liveReport(db).catch(() => null) : null;
       const missing = settlement(row, report);
 
       if (missing.length) {
-        return `<section id="handover"><h2>Handover on hold</h2><p>Check Stripe evidence for ${missing.join(', ')}.
-          Use the signed quote to prepare the final invoice and subscription checkout. Wait for matched payments.</p>
+        return `<section id="handover"><h2>Handover on hold</h2><p>Check payment evidence for ${missing.join(', ')}.
+          ${bank ? 'Record cleared transfers against the signed invoices.' : 'Review the final invoice and subscription checkout.'}</p>
           <a href="/crm?quote=${row._id}">Review billing</a></section>`;
       }
     }
@@ -289,7 +290,8 @@ async function handover(row, form, db) {
     body = `<p>Final acceptance recorded. Confirm the £${(p.terms.balance / 100).toFixed(2)} balance externally before handover.</p>
       ${form('handover', 'Record handover now', input('training', 'Setup and training completed') +
         input('support', 'Support contact role') + input('evidence', 'External verification reference only') +
-        '<label><input type="checkbox" name="confirmed" value="yes" required> I verified full payment, client authorisation and monthly service activation externally. This entry does not charge the client.</label>')}`;
+        (bank ? '<label><input type="checkbox" name="confirmed" value="yes" required> I verified both implementation payments. Monthly BACS invoicing starts now.</label>' :
+        '<label><input type="checkbox" name="confirmed" value="yes" required> I verified full payment, client authorisation and monthly service activation externally. This entry does not charge the client.</label>'))}`;
   } else if (demo && demo.demo === p.deployment?.version && p.deployment.health === 'healthy' &&
       !p.tasks?.some((task) => task.blocking && !task.done)) {
     body = (demo.requiresClientDecision || p.sharedDemo) && p.sharedDemo?.decision?.value !== 'Approve'
@@ -438,7 +440,9 @@ function support(p, form) {
     ${closed.length ? '<details><summary>Resolved · ' + closed.length + '</summary><ol class="queue">' +
       closed.map(ticketCard).join('') + '</ol></details>' : ''}
     </div><div class="terms">${service}<details${p.end ? ' open' : ''}><summary>Offboarding</summary>
-    <p>Manage Stripe, export and access externally. These actions record progress only.</p>${exit}</details></div></div></section>`;
+    <p>${p.terms.method === 'BACS' ?
+      'No new billing periods start on or after the service end date. Check outstanding invoices, exports and access.' :
+      'Manage Stripe, export and access externally. These actions record progress only.'}</p>${exit}</details></div></div></section>`;
 }
 
 export async function projectRoute(request, id, db, actor) {
@@ -544,7 +548,8 @@ export async function projectRoute(request, id, db, actor) {
     <p>${escape(terms.scope)}</p><p>Acceptance · ${escape(terms.acceptance)}</p>
     <div id="onboard">${accessPanel(row, report)}</div>
     ${await management(row, db, form)}
-    ${onboarding(p, form)}
+    ${!p && terms.method === 'BACS' && settlement(row, report).includes('deposit')
+      ? '<p>Record the full deposit against the signed BACS invoice to start onboarding.</p>' : onboarding(p, form)}
     ${p?.ready ? delivery(p, form) : ''}
     ${p?.ready ? await handover(row, form, db) : ''}
     ${p ? previewPanel(p, form) : ''}

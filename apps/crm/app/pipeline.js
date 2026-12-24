@@ -5,7 +5,9 @@ import { digest } from '../../../packages/crm/server/commercial.js';
 import { escape } from './guidance.js';
 
 export async function paymentEvidence(db, rows) {
-  if (!liveConfigured() || !rows.some((row) => row.quote?.signature)) {
+  const bank = rows.some((row) => row.quote?.terms?.method === 'BACS');
+
+  if ((!bank && !liveConfigured()) || !rows.some((row) => row.quote?.signature)) {
     return null;
   }
 
@@ -15,6 +17,7 @@ export async function paymentEvidence(db, rows) {
     const bindings = await db.collection('preferences').find({
       _id: /^live-binding:/, agreement: { $in: agreements },
     }, { projection: { agreement: 1, stage: 1 } }).toArray();
+    bindings.push(...report.rows.filter((item) => item.method === 'BACS'));
     return { ...report, bindings };
   } catch {
     return null;
@@ -62,7 +65,7 @@ export function nextStep(row, report, now = Date.now()) {
     }
 
     const missing = report ? settlement(row, report) : null;
-    if (report?.bindings && !report.unmatchedReversals && deal.id && !p && missing.includes('deposit')) {
+    if (report?.bindings && (!report.unmatchedReversals || deal.terms?.method === 'BACS') && deal.id && !p && missing.includes('deposit')) {
       const linked = (entry) => entry.agreement === digest(deal.id) && entry.stage === 'deposit';
       const invoices = report.rows.filter(linked);
 

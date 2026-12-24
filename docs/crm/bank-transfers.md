@@ -1,20 +1,33 @@
-# Recording bank transfers
+# Bank transfer billing
 
-## Owner workflow
+## One-time setup
 
-1. Open Client projects and select the client. Under Payment history choose Manage payments and record BACS. Save the preferred method for reference. Check the signed agreement before deciding how to collect each invoice.
-2. Issue the invoice through the agreed billing system. Ask the client to use the invoice number as the payment reference. For existing recurring collections, check the billing system first to avoid collecting twice.
-3. Open Payments and choose Record an invoice. Enter the original invoice number, project and service, issue and due dates and total in GBP. Saving the record sends nothing.
-4. After checking the bank statement, select Record bank transfer on that invoice. Enter the actual date and amount received. If one payment covers multiple invoices, allocate only each invoice’s share. Record partial payments separately.
-5. Check the outstanding balance. If Stripe issued the invoice, reconcile the external payment in Stripe separately. Never enter a receipt already counted as a matched Stripe payment. If a payment is unclear or overpaid, investigate before entering it.
+Sign in as owner. In Payments, open Set up BACS invoices and enter the account name, six-digit sort code and eight-digit account number from your verified business bank account. Double-check them before saving. These details are stored in the private CRM records database and printed on issued BACS invoices. The form only creates the destination once. A change of bank requires a separately reviewed migration. Never paste credentials, card numbers or online banking codes.
 
-## Current boundaries
+## New implementation projects
 
-The preferred method is an owner note. The bank ledger is separate from Stripe reconciliation, project profitability, conversion metrics and automatic deposit or handover checks. Changing a preference does not amend quote terms, stop subscriptions, send reminders or grant access. Existing implementation quotes still require Stripe for the monthly service.
+1. On the client record, choose Manage payments and record BACS. Saving BACS as preferred preselects it for new drafts. A first quote without a preference requires a choice. Check the method in every draft. The whole agreement uses one method.
+2. Agree the wording and fees, approve the quote and record both signatures. Mark the sale won. Existing agreements keep their original terms. The CRM blocks Stripe billing for BACS agreements.
+3. In Payments, open the deposit under Ready to invoice. Check the billing address, supply date, amount and receiving account. Issuing assigns a unique WPB number. Save as PDF and review the output before sharing privately. No email is sent. Use that number as the transfer reference.
+4. Confirm the cleared receipt as described below. The full deposit unlocks onboarding. Keep existing controls for portal invitations and documents.
+5. Record final acceptance to prepare the balance invoice. Confirm the full balance before handover. Recheck receipts if a payment is reversed.
+6. Record handover. The first service invoice is ready that day. Monthly drafts appear automatically on the corresponding UK calendar date, clamped to the last day of shorter months. The original date returns in longer months. Review the oldest unissued month first. No new period starts on or after recorded service end. Review any exceptional credits manually.
+7. Invoices are due 14 days from issue. The existing owner review email includes billing when enabled. Overdue reminders are drafts to review and copy. No automatic collections, client emails or account suspensions occur.
 
-## Next improvements for recurring BACS clients
+## Reconciliation
 
-- Agree a payment method for each project and billing stage in the quote. Lock that choice when signed. Use explicit amendments for existing agreements.
-- Link each receipt to an invoice and agreement. Require a reviewed allocation before using a bank receipt as evidence for a project milestone. Reconcile Stripe invoices paid externally using one canonical invoice identifier.
-- Add a correction and reversal history, overdue review queue and recurring invoice drafts before automating reminders. Keep messages subject to owner approval.
-- If volume warrants it, import statement rows for suggested matches. Require confirmation for splits, duplicates, unknown references and amounts that differ from the balance.
+- For an individual transfer, choose Record bank transfer. Enter only the cleared amount and actual date. Split payments covering several invoices manually. Never count the same money in Stripe and BACS.
+- For a batch, open Match statement rows. Paste up to 200 relevant GBP credits as comma-separated text. Include the header below. Use a stable unique bank transaction ID. Exclude unrelated transactions and personal or account details.
+
+```csv
+date,reference,amount,transaction
+2026-12-15,WPB-0000001,1375.00,TX-101
+```
+
+- Review the suggestions and tick each verified payment. Matching requires the exact invoice reference and amount, no earlier receipts and an unused transaction ID. Repeated references, partial payments, ambiguous entries and unknown invoices require manual review. A failed batch saves nothing. Raw statement rows are not stored. Confirmed transactions store a digest of the ID.
+- To correct an entry, open Correct this receipt, give a reason and confirm. This preserves history and reopens the balance. It does not move money or automatically revoke existing access. Re-enter the correct receipt manually. Handle refunds or credit notes separately.
+- For previously issued invoices, use Record an invoice. These standalone records contribute to BACS totals only. They cannot prove payment for a signed project. Project profitability uses linked Stripe and BACS receipts, including partial transfers. No historical record is automatically linked by client name or amount.
+
+## Release verification
+
+Use fictional data to verify protected invoice views, payment stages, duplicate approvals, partial receipts, correction history, monthly anniversaries, end dates, bank statement review and printing. Confirm the production owner pages require sign-in. Do not issue a real invoice for testing.

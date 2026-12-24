@@ -10,7 +10,7 @@ const cataloguePrice = 'price_1UoM68CLXFtDKPdP9qLAXp4e';
 export function billable(row, person) {
   const terms = projectTerms(row);
 
-  if (!terms || !row._id.startsWith('booking:') || row.salesHold || row.sales.optedOut || row.project?.end ||
+  if (!terms || terms.method === 'BACS' || !row._id.startsWith('booking:') || row.salesHold || row.sales.optedOut || row.project?.end ||
       (row.project && digest(row.project.terms) !== row.project.hash) ||
       row.quote.signature?.source !== 'manual' || terms.signing !== 'manual' || terms.invoiceDays !== 14 ||
       row.quote.id !== digest(['implementation', row._id]) || !person || person._id !== row.contactId ||

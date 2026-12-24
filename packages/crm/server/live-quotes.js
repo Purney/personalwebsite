@@ -126,6 +126,13 @@ function validated(form) {
     options.push('issue');
   }
 
+  const method = form.has('method') ? form.get('method') : 'Stripe';
+  check(['Stripe', 'BACS'].includes(method));
+
+  if (form.has('method')) {
+    options.push('method');
+  }
+
   check(exact(form, ['revision', 'action', 'reviewed', ...names, ...options]) && form.get('reviewed') === 'yes');
   const fields = {};
 
@@ -141,7 +148,7 @@ function validated(form) {
     fields[name] = value;
   }
 
-  return { ...fields, services: monthlyServices(form), tax: 'No VAT charged. Supplier is not VAT registered.' };
+  return { ...fields, method, services: monthlyServices(form), tax: 'No VAT charged. Supplier is not VAT registered.' };
 }
 
 export async function saveTemplate(db, actor, form) {
@@ -225,9 +232,11 @@ export async function saveQuote(db, actor, id, form) {
         binding, customer: fields.customer, invoiceDays: 14, preparedAt: now, signing: 'manual',
         outcome: fields.outcome, target: fields.target,
         ownership: 'William Purnell Ltd retains the software and its source code. The client retains ownership of its data.',
-        paymentVersion: 2,
+        method: fields.method, paymentVersion: 2,
         payment: 'Once both parties have signed, we’ll invoice you for 50% of the implementation fee. Work starts after we receive the deposit. We’ll invoice the remaining 50% when you approve the final build. Payment is due within 14 days of each invoice date. We’ll hand over the completed system after we receive the balance.',
-        serviceStart: 'The monthly service is required and starts at handover. Before handover, you’ll authorise recurring payments through Stripe. We’ll collect the monthly fee shown in your quote automatically, starting on the handover date and then each month.',
+        serviceStart: fields.method === 'BACS'
+          ? 'Pay all invoices by bank transfer using the invoice number as your reference. The required monthly service starts at handover. We’ll invoice the agreed fee at handover and monthly thereafter. Each invoice is due within 14 days.'
+          : 'The monthly service is required and starts at handover. Before handover, you’ll authorise recurring payments through Stripe. We’ll collect the monthly fee shown in your quote automatically, starting on the handover date and then each month.',
         services: fields.services,
         support: 'Your monthly fee covers hosting, security updates and fixes needed to keep the system working as agreed. Your quote lists any additional services included in your monthly fee, such as routine issue-sheet processing, along with the allowance for each service. Unused time expires at the end of each billing month.',
         overage: 'We’ll quote separately for work beyond those allowances, new features or changes to the agreed scope. We’ll wait for your approval before starting that work.',
