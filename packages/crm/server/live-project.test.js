@@ -311,8 +311,13 @@ it('separates recurring forecasts from payments and counts each conversion once'
   row.createdAt = new Date(now);
   row.sales.history = ['Confirm attendance', 'Mark qualified', 'Mark proposed', 'Mark won', 'Mark won']
     .map((label) => ({ label }));
-  const db = { collection: () => ({ find: () => ({ sort: () => [row] }) }) };
+  const invoices = [{ amount: 24500, receipts: [{ amount: 20000 }] }];
+  const db = { collection: (name) => ({
+    find: () => ({ sort: () => name === 'preferences' ? { toArray: async () => invoices } : [row] }),
+  }) };
+
   const html = await (await businessReport(db, now)).text();
+  expect(html).toContain('£200.00 received · £45.00 outstanding');
   expect(html).toContain('1 booked · 1 attended · 1 qualified · 1 proposed · 1 won');
   expect(html).toContain('£350.00 per month');
   const filtered = await (await businessReport(db, now, '2026-01')).text();

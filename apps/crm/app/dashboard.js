@@ -262,7 +262,8 @@ ${navigation ? `<nav aria-label="Owner navigation">
 <a href="/crm"${title === 'Workspace' ? ' aria-current="page"' : ''}>Workspace</a>
 <a href="/crm?report=overview"${title === 'Business overview' ? ' aria-current="page"' : ''}>Business overview</a>
 <a href="/crm?clients=all"${title === 'Client projects' ? ' aria-current="page"' : ''}>Client projects</a>
-<a href="/crm?report=overview#payments">Payments</a>
+<a href="/crm?report=payments"${title === 'Payments' ? ' aria-current="page"' : ''}>Payments</a>
+<a href="/crm?report=templates"${title === 'Quote templates' ? ' aria-current="page"' : ''}>Quote templates</a>
 <a href="/crm?security=manage">Owner passkey</a></nav>` : ''}
 <form method="post" action="/crm/auth/logout"><button>Sign out</button></form></header>
 <main id="main">${content}</main></body></html>`, {

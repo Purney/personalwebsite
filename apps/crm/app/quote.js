@@ -1,5 +1,5 @@
 import { actionBar, paymentEvidence } from './pipeline.js';
-import { addProject, canAddProject, customSlots, descriptions, amounts, quoteContext, saveQuote } from '../../../packages/crm/server/live-quotes.js';
+import { addProject, canAddProject, customSlots, descriptions, amounts, quoteContext, saveTemplate, saveQuote } from '../../../packages/crm/server/live-quotes.js';
 import { liveBrief, validSource } from '../../../packages/crm/server/live-research.js';
 import { priceGuide, serviceSplit } from '../../../packages/crm/server/offers.js';
 import { offers } from '../../../packages/crm/server/research.js';
@@ -14,7 +14,7 @@ const styles = `
 .quote .fees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
 .quote label,.quote dt{display:block;color:#c9d8f2;margin:.8rem 0 .3rem}
 .quote dd{margin:0;white-space:pre-line}
-.quote input:not([type=checkbox]),.quote textarea{width:100%;display:block;font:inherit;background:#050a17;
+.quote input:not([type=checkbox]),.quote select,.quote textarea{width:100%;display:block;font:inherit;background:#050a17;
 border:1px solid #7386a9;color:inherit;padding:.7rem;margin-top:.35rem;border-radius:.4rem}
 .quote button{margin-top:1rem;background:var(--accent);color:#050a17;font-weight:700;padding:.8rem}
 .quote small{display:block;margin-top:1rem}
@@ -142,10 +142,63 @@ function schedule({ terms: t, hash }, approved = false) {
     <small>Version fingerprint · ${escape(hash)}</small></section>`;
 }
 
-export function newProjectForm(row) {
+function templates(db) {
+  return db.collection('preferences').find({ _id: /^template:/ }).sort({ name: 1 }).toArray();
+}
+
+function templateEditor(item) {
+  const fields = item?.fields || {};
+  const kind = item?.kind || 'general';
+  const guide = priceGuide(kind, null, null);
+
+  return `<form method="post" autocomplete="off">
+    <input type="hidden" name="version" value="${item?.version || 0}">
+    <label>Template name<input required name="name" maxlength="80" placeholder="Site layout colouring"
+      value="${escape(item?.name || '')}"${item ? ' readonly' : ''}></label>
+    <label>Base service<select name="kind"><option value="general">Workflow automation</option>
+      <option value="detail"${kind === 'detail' ? ' selected' : ''}>Technical Document Search</option></select></label>
+    <p>Use reusable wording only. Leave out client names, files and private details. Only the name and deliverables are required.</p>
+    ${Object.entries(descriptions).filter(([id]) => id !== 'customer').map(([id, label]) =>
+      `<label>${label}<textarea name="${id}" maxlength="1200" rows="${id === 'scope' ? 5 : 2}"${id === 'scope' ? ' required' : ''}>${escape(fields[id] || '')}</textarea></label>`).join('')}
+    ${monthlyOptions(fields.services ? fields : null)}
+    <h3>Default fees in GBP</h3><p>Leave blank to use the CRM pricing guidance for each project.</p>
+    <div class="fees">${Object.entries(amounts).map(([id, label]) => `<label>${label}
+      <input type="number" name="${id}" min="${({ setup: guide.minimum, monthly: guide.monthly }[id] || 1) / 100}"
+        max="9999999.99" step="0.01" value="${fields[id] ? (fields[id] / 100).toFixed(2) : ''}"></label>`).join('')}</div>
+    <button>${item ? 'Save template changes' : 'Create template'}</button></form>`;
+}
+
+export async function templatePage(request, db, actor) {
+  if (request.method === 'POST') {
+    try {
+      if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+        return new Response(null, { status: 415 });
+      }
+
+      await saveTemplate(db, actor, new URLSearchParams(await boundedText(request.body, 96000)));
+      return new Response(null, { status: 303, headers: {
+        Location: '/crm?report=templates', 'Cache-Control': 'private, no-store',
+      } });
+    } catch {
+      return ownerPage('<h1>Could not confirm the template</h1><p>Check for an existing name, a newer version or invalid fees and service allowances.</p><a href="/crm?report=templates">Review templates</a>', styles, 'Quote templates');
+    }
+  }
+
+  const items = await templates(db);
+
+  return ownerPage(`<div class="quote"><h1>Quote templates</h1>
+    <p>Choose a template under New project on a <a href="/crm?clients=all">client record</a>. Changes apply to future projects only.</p>
+    <section><details id="new"${items.length ? '' : ' open'}><summary>New quote template</summary>${templateEditor()}</details></section>
+    ${items.map((item) => `<section><details><summary>${escape(item.name)} · Version ${item.version}</summary>
+      ${templateEditor(item)}</details></section>`).join('')}</div>`, styles, 'Quote templates');
+}
+
+export async function newProjectForm(row, db) {
   if (!canAddProject(row) || !row.updatedAt) {
     return '';
   }
+
+  const items = await templates(db);
 
   return `<details class="internal"><summary>New project for this client</summary>
     <form action="/crm?quote=${row._id}" method="post">
@@ -153,7 +206,9 @@ export function newProjectForm(row) {
     <input type="hidden" name="revision" value="${quoteContext(row).revision}">
     <label>Project name<input name="name" required maxlength="100"></label>
     <label>Quote template<select name="kind"><option value="general">Workflow automation</option>
-    <option value="detail">Technical Document Search</option></select></label>
+    <option value="detail">Technical Document Search</option>
+    ${items.map((item) => '<option value="' + item._id + ':' + item.version + '">' + escape(item.name) + '</option>').join('')}</select></label>
+    <p><a href="/crm?report=templates">Manage quote templates</a></p>
     <button name="action" value="new-project">Start separate quote</button></form></details>`;
 }
 
@@ -183,6 +238,7 @@ function editor(row, person, { choice, latest, revision }) {
   const detail = choice.offer === 'detail';
   const guide = priceGuide(choice.offer, null, null);
   const previous = latest?.terms.offer === choice.offer ? latest.terms : null;
+  const template = row.quoteTemplate?.kind === choice.offer ? row.quoteTemplate : null;
   const initial = {
     customer: person.suppliedCompany || person.name,
     outcome: detail ? 'Help authorised staff find relevant historic drawings using plain English.' : '',
@@ -191,19 +247,21 @@ function editor(row, person, { choice, latest, revision }) {
     exclusions: detail ? 'Drawing image analysis, other libraries and decisions about technical suitability.' : '',
     setup: choice.pricing.fee, monthly: choice.pricing.monthly, hourly: 5000, daily: 35000,
   };
-  const values = previous ? { ...previous, inputs: previous.prerequisites } : initial;
+  const values = previous ? { ...previous, inputs: previous.prerequisites } : {
+    ...initial, ...(template ? { outcome: '', inputs: '', exclusions: '', ...template.fields } : {}),
+  };
   const split = serviceSplit(initial.setup, initial.monthly);
   const notes = row.discovery?.notes;
 
   return `<form id="editor" method="post" autocomplete="off">
     <input type="hidden" name="revision" value="${revision}">
-    <section><strong>${latest ? 'New revision' : 'New draft'}</strong><h2>${escape(guide.name)}</h2>
+    <section><strong>${latest ? 'New revision' : 'New draft'}</strong><h2>${escape(template?.name || guide.name)}</h2>
     ${notes ? `<details><summary>Private discovery notes · excluded from quote</summary>
       ${Object.values(notes).filter(Boolean).map((note) => `<p>${escape(note)}</p>`).join('')}</details>` : ''}
     <p>Confirm each deliverable, archive limit, licence and dependency. Include only wording suitable for the client.</p>
     ${Object.entries(descriptions).map(([name, label]) => `<label>${label}
       <textarea name="${name}" required rows="${name === 'scope' ? 5 : 2}" maxlength="${name === 'customer' ? 160 : 1200}">${escape(values[name] || '')}</textarea></label>`).join('')}
-    </section>${monthlyOptions(previous)}<section><h2>Fees in GBP</h2>
+    </section>${monthlyOptions(previous || template?.fields)}<section><h2>Fees in GBP</h2>
     <p>Suggested for this client · <b>${money(initial.setup)} setup and ${money(initial.monthly)} monthly</b></p>
     ${split ? `<p>For ongoing support, consider <b>${money(split.setup)} setup and ${money(split.monthly)} monthly</b>.
       Both options total ${money(initial.setup + 12 * initial.monthly)} in year one. The monthly rate continues after that.</p>` : ''}
@@ -335,7 +393,7 @@ export async function quoteRoute(request, id, db, actor) {
     ${siblings.length ? '<details class="internal"><summary>Other projects for this client</summary><ul>' +
       siblings.map((item) => `<li><a href="/crm?quote=${escape(item._id)}">${escape(item.projectName || offers[item.kind] || 'Original project')}</a>
         · ${item.quote?.signature ? 'Signed' : 'Open quote'}</li>`).join('') + '</ul></details>' : ''}
-    ${newProjectForm(row)}
+    ${await newProjectForm(row, db)}
     <p>${escape(person.name)}${person.suppliedCompany ? ' · ' + escape(person.suppliedCompany) : ''}</p>
     ${signature ? '<p>Review and share each payment request separately. Preparing it does not charge the client.</p>' :
       '<p>Private until you share it. Arrange signing separately.</p>'}

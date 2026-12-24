@@ -120,7 +120,7 @@ function salesPanel(row, path) {
     ${approvals ? '<h3>Approval history</h3><ol>' + approvals + '</ol>' : ''}</details></section>`;
 }
 
-function render(row, person, path, report) {
+async function render(row, person, path, report, db) {
   const saved = row.research || {};
   const { brief, context, version, suggested, selected, choice } = liveBrief(row);
   const { guest, differences } = context;
@@ -154,7 +154,7 @@ function render(row, person, path, report) {
       ${row._id.startsWith('booking:') ? `<a href="/crm?quote=${escape(row._id)}">Quote and billing</a>` : ''}
     </nav>
     <div class="grid brief"><div>
-    ${newProjectForm(row)}
+    ${await newProjectForm(row, db)}
     ${row.parentSource ? '' : discoveryPanel(row)}
     ${row.quote?.approval && row.outcome === 'client' ? `<section><h2>Client project</h2>
       <a href="/crm?project=${escape(row._id)}">Open project →</a></section>` : ''}
@@ -218,5 +218,5 @@ export async function briefRoute(request, id, db, actor) {
   const row = await db.collection('opportunities').findOne({ _id: id });
   const person = row && await db.collection('contacts').findOne({ _id: row.contactId });
 
-  return person ? render(row, person, path, await paymentEvidence(db, [row])) : missing();
+  return person ? render(row, person, path, await paymentEvidence(db, [row]), db) : missing();
 }

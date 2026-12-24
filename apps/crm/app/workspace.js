@@ -136,6 +136,18 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       }
 
       if (query.has('report')) {
+        const payments = /^payments(?:-([a-f0-9]{32}))?$/.exec(query.get('report'));
+
+        if (payments) {
+          const { paymentPage } = await import('./reports/payments.js');
+          return paymentPage(request, connect(), actor, payments[1]);
+        }
+
+        if (query.get('report') === 'templates') {
+          const { templatePage } = await import('./quote.js');
+          return templatePage(request, connect(), actor);
+        }
+
         if (query.get('report') === 'stripe-sandbox') {
           const { stripeReview } = await import('./reports/stripe.js');
           return stripeReview(request, connect(), actor);

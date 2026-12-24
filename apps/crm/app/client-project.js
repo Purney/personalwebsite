@@ -534,7 +534,7 @@ export async function projectRoute(request, id, db, actor) {
 
   return ownerPage(`<div class="project"><a href="/crm?brief=${id}">← ${row.parentSource ? 'Project' : 'Call'} brief</a>
     <h1>${escape(terms.customer)}</h1><strong>${escape(terms.projectName || 'Private project')} · Quote v${terms.version}</strong>
-    ${newProjectForm(row)}
+    ${await newProjectForm(row, db)}
     ${actionBar(row, report)}
     <nav class="jump" aria-label="Project workflow"><a href="/crm?quote=${id}">Signed fees and billing</a>
       ${p ? '<a href="#contacts">Manage contacts</a><a href="#onboarding">Client inputs</a><a href="#preview">Portal preview</a>' : ''}

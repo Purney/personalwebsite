@@ -105,6 +105,77 @@ it('creates an existing client and two independent project drafts without a book
   expect(await (await send('')).text()).toContain('Site colouring');
 });
 
+it('separates BACS receipts from invoices, Stripe and client access', async () => {
+  const { addManual } = await import('./manual-intake.js');
+  const { recordBank, bankInvoices, balances } = await import('./bank.js');
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const contact = await addManual(db, 'owner', 'client', new URLSearchParams({
+    request: '3'.repeat(32), kind: 'general', name: 'Sample', email: 'sample@example.invalid', company: 'Sample',
+  }));
+  const path = origin + '/crm?report=payments';
+  const invoice = { contact, action: 'invoice', number: 'INV-123', description: '<Library>', amount: '100.50',
+    issued: '2025-01-01', due: '2025-01-15' };
+  const save = (data) => recordBank(db, 'owner', new URLSearchParams(data));
+
+  expect((await handle(new Request(path, { method: 'POST', body: new URLSearchParams(invoice) }))).status).toBe(403);
+  await save(invoice);
+  await expect(save({ ...invoice, number: 'inv-123' })).rejects.toThrow();
+  await save({ contact, action: 'preference', method: 'BACS' });
+  expect(balances(await bankInvoices(db))).toEqual({ paid: 0, due: 10050 });
+
+  const payment = { contact, action: 'receipt', number: 'INV-123', amount: '30.50', paid: '2025-01-10', version: '0', checked: 'yes' };
+  await expect(save({ ...payment, amount: '101' })).rejects.toThrow();
+  await expect(save({ ...payment, checked: '' })).rejects.toThrow();
+  await expect(save({ ...payment, paid: '2025-02-30' })).rejects.toThrow();
+  await expect(save({ ...payment, contact: '0'.repeat(32) })).rejects.toThrow();
+  await save(payment);
+  await expect(save(payment)).rejects.toThrow();
+  expect(balances(await bankInvoices(db))).toEqual({ paid: 3050, due: 7000 });
+  await save({ ...payment, version: '1', amount: '70' });
+  expect(balances(await bankInvoices(db))).toEqual({ paid: 10050, due: 0 });
+
+  const page = await (await handle(new Request(path))).text();
+  expect(page).toContain('<h1>Payments</h1>');
+  expect(page).toContain('&lt;Library&gt;');
+  expect(page).toContain('£100.50');
+  const profile = await (await handle(new Request(origin + '/crm?clients=' + contact))).text();
+  expect(profile).toContain('Preferred method · BACS');
+  expect(profile).toContain('INV-123');
+  expect(await db.collection('audit').countDocuments({ action: 'bank-receipt' })).toBe(2);
+  expect(await db.collection('preferences').countDocuments({ _id: /^live-binding:/ })).toBe(0);
+});
+
+it('copies reusable quote templates into new projects without copying customer details or changing existing work', async () => {
+  const { saveTemplate, addProject } = await import('./live-quotes.js');
+  const { addManual } = await import('./manual-intake.js');
+  const contactId = await addManual(db, 'owner', 'client', new URLSearchParams({
+    request: '7'.repeat(32), kind: 'general', name: 'Sam', email: 'sam@example.invalid', company: 'Sample',
+  }));
+  const parent = await db.collection('opportunities').findOne({ contactId });
+  const fields = { version: '0', name: 'Colouring', kind: 'general', scope: 'Colour site layouts', setup: '3456',
+    issue: 'yes', issueMinutes: '45', custom1: '', custom2: '', custom3: '' };
+  const save = (change) => saveTemplate(db, 'owner', new URLSearchParams({ ...fields, ...change }));
+  await expect(save({ customer: 'Private' })).rejects.toThrow();
+  await expect(save({ monthly: '1' })).rejects.toThrow();
+  await save({});
+  await expect(save({})).rejects.toThrow();
+  const key = 'template:' + digest('colouring') + ':1';
+  const create = (name) => addProject(db, 'owner', parent._id, new URLSearchParams({
+    revision: quoteContext(parent).revision, action: 'new-project', name, kind: key,
+  }));
+  const project = await create('New job');
+  await save({ version: '1', scope: 'Updated scope' });
+  await expect(create('Stale')).rejects.toThrow();
+
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const html = await (await handle(new Request(origin + '/crm?quote=' + project))).text();
+  expect(html).toContain('Colour site layouts');
+  expect(html).not.toContain('Updated scope');
+  expect(html).toContain('3456.00');
+  expect(html).toContain('value="45"');
+  expect(html).toContain('Sample');
+});
+
 it('records previous calls in UK time and protects repeated, ambiguous and opted-out entries', async () => {
   const { addManual, pastCall } = await import('./manual-intake.js');
   const data = { request: 'b'.repeat(32), kind: 'detail', name: 'Sam', email: 'sam@example.invalid',

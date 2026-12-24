@@ -1,3 +1,5 @@
+import { bankInvoices } from '../../../packages/crm/server/bank.js';
+import { bankHistory } from './reports/payments.js';
 import { randomBytes } from 'node:crypto';
 import { opportunitiesFor } from '../../../packages/crm/server/inbox.js';
 import { addManual, reopenQuestions, schedule, slots } from '../../../packages/crm/server/manual-intake.js';
@@ -110,11 +112,14 @@ function rowView(row, report, detail) {
       ${row.project?.hash ? ' · <a href="/crm?project=' + row._id + '">Project</a>' : ''}</span>` : ''}</div></article>`;
 }
 
-function paymentHistory(rows, report) {
+function paymentHistory(rows, report, bank, id, method) {
   const agreements = new Map(rows.filter((row) => row.quote?.signature && row.quote.id)
     .map((row) => [digest(row.quote.id), row]));
 
-  if (!agreements.size) {
+  const transfers = id ? `<p>Preferred method · ${escape(method || 'Ask')}</p>
+    <a href="/crm?report=payments-${id}">Manage payments and record BACS</a>${bankHistory(bank)}` : '';
+
+  if (!agreements.size && !id) {
     return '';
   }
 
@@ -128,8 +133,8 @@ function paymentHistory(rows, report) {
       <div>${escape(item.state)}${item.refunded ? ' · £' + (item.refunded / 100).toFixed(2) + ' refunded' : ''}</div></article>`;
   });
 
-  return '<section><h2>Payment history</h2>' + (history.join('') ||
-    (report ? 'No matched invoices yet.' : 'Payment verification unavailable. Check Stripe.')) + '</section>';
+  const empty = report ? 'No matched Stripe invoices yet.' : 'Payment verification unavailable. Check Stripe.';
+  return '<section><h2>Payment history</h2>' + transfers + (history.join('') || (agreements.size ? empty : '')) + '</section>';
 }
 
 async function profile(db, id) {
@@ -143,6 +148,9 @@ async function profile(db, id) {
   const report = await paymentEvidence(db, rows);
   const source = rows.find(canAddProject);
   const client = rows.find((item) => item.manual === 'client');
+  const customer = rows.some((item) => item.outcome === 'client');
+  const bank = customer ? await bankInvoices(db, id) : [];
+  const preference = customer && await db.collection('preferences').findOne({ _id: 'pay-method:' + id });
   const calls = rows.filter((item) => item.start).sort((a, b) => b.start - a.start);
   const work = rows.filter((item) => item !== client && (!item.start || item.quote || item.project));
   const show = (row) => rowView(row, report, true);
@@ -154,9 +162,9 @@ async function profile(db, id) {
     <a href="${root}history-${id}">Log previous call</a>
     ${!rows.some((row) => row.outcome === 'client') ? '<a href="' + root + 'client-' + id + '">Add existing client</a>' : ''}</nav>
     <section><h2>Projects and quotes</h2>
-    ${source ? newProjectForm(source) : '<p>Confirm a call took place or add an existing client before starting a project. Resolve any contact holds first.</p>'}
+    ${source ? await newProjectForm(source, db) : '<p>Confirm a call took place or add an existing client before starting a project. Resolve any contact holds first.</p>'}
     ${work.map(show).join('') || '<p>No separate projects or quotes yet.</p>'}</section>
-    ${paymentHistory(rows, report)}
+    ${paymentHistory(rows, report, bank, customer && id, preference?.method)}
     <section><h2>Call history</h2>${calls.map(show).join('') || '<p>No calls recorded.</p>'}</section>`);
 }
 

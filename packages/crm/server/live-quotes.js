@@ -1,5 +1,5 @@
 import { companyName, registeredOffice, registration } from '../../../lib/company.js';
-import { check, digest, revise, approve, sign } from './commercial.js';
+import { check, digest, pennies, revise, approve, sign } from './commercial.js';
 import { liveBrief, validSource } from './live-research.js';
 import { priceGuide, pricingVersion } from './offers.js';
 import { initialiseSales } from './tasks.js';
@@ -12,12 +12,18 @@ export function canAddProject(row) {
 
 export async function addProject(db, actor, source, form) {
   const name = form.get('name')?.trim();
-  const kind = form.get('kind');
+  const selected = form.get('kind');
+  const custom = /^template:([a-f0-9]{64}):(\d+)$/.exec(selected);
   check(actor && validSource(source) && exact(form, ['name', 'kind', 'revision', 'action']) &&
-    form.get('action') === 'new-project' && ['detail', 'general'].includes(kind) &&
+    form.get('action') === 'new-project' && (custom || ['detail', 'general'].includes(selected)) &&
     name && name.length <= 100 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(name));
 
   return db.client.withSession((session) => session.withTransaction(async () => {
+    const template = custom && await db.collection('preferences').findOne({
+      _id: 'template:' + custom[1], version: Number(custom[2]),
+    }, { session });
+    check(!custom || template);
+    const kind = template ? template.kind : selected;
     const records = db.collection('opportunities');
     const original = await records.findOne({ _id: source }, { session });
     check(canAddProject(original) && quoteContext(original).revision === form.get('revision'));
@@ -26,6 +32,7 @@ export async function addProject(db, actor, source, form) {
     // Keep the implementation route namespace, without creating a calendar event or attendance.
     const id = 'booking:' + digest(['additional-project', parentSource, name.toLowerCase()]).slice(0, 32);
     const row = {
+      ...(template ? { quoteTemplate: template } : {}),
       _id: id, parentSource, projectName: name, contactId: original.contactId, kind,
       status: 'confirmed', order: 1, start: null, createdAt: now, updatedAt: now,
     };
@@ -135,6 +142,57 @@ function validated(form) {
   }
 
   return { ...fields, services: monthlyServices(form), tax: 'No VAT charged. Supplier is not VAT registered.' };
+}
+
+export async function saveTemplate(db, actor, form) {
+  const name = form.get('name')?.trim();
+  const kind = form.get('kind');
+  const version = Number(form.get('version'));
+  check(actor && name && name.length <= 80 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(name));
+  check(['detail', 'general'].includes(kind) && Number.isSafeInteger(version) && version >= 0);
+  const key = 'template:' + digest(name.toLowerCase());
+  const fields = {};
+  const allowed = new Set(['name', 'kind', 'version', 'issue', 'issueMinutes', ...customSlots,
+    ...customSlots.map((id) => id + 'Minutes'), ...Object.keys(descriptions), ...Object.keys(amounts)]);
+  check(['name', 'kind', 'version'].every((id) => form.has(id)));
+  check([...form.keys()].every((id) => allowed.has(id) && id !== 'customer' && form.getAll(id).length === 1));
+
+  for (const field of Object.keys(descriptions)) {
+    const text = form.get(field)?.trim().replaceAll('\r\n', '\n');
+
+    if (text) {
+      check(text.length <= 1200 && !/[\x00-\x09\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(text));
+      fields[field] = text;
+    }
+  }
+
+  const guide = priceGuide(kind, null, null);
+
+  for (const field of Object.keys(amounts)) {
+    if (form.get(field)) {
+      fields[field] = pennies(form.get(field));
+      check(fields[field] >= ({ setup: guide.minimum, monthly: guide.monthly }[field] || 1));
+    }
+  }
+
+  check(fields.scope);
+  fields.services = monthlyServices(form);
+  const template = { name, kind, fields, version: version + 1 };
+
+  return db.client.withSession((session) => session.withTransaction(async () => {
+    const records = db.collection('preferences');
+
+    if (version) {
+      const saved = await records.updateOne({ _id: key, version, name }, { $set: template }, { session });
+      check(saved.matchedCount === 1);
+    } else {
+      await records.insertOne({ _id: key, ...template }, { session });
+    }
+
+    await db.collection('audit').insertOne({
+      actor, action: 'save-template', reference: key, version: template.version, at: new Date(),
+    }, { session });
+  }));
 }
 
 export async function saveQuote(db, actor, id, form) {

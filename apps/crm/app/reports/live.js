@@ -1,3 +1,4 @@
+import { balances, bankInvoices } from '../../../../packages/crm/server/bank.js';
 import { ownerPage } from '../dashboard.js';
 import { economics } from '../../../../packages/crm/server/economics.js';
 import { escape } from '../guidance.js';
@@ -9,11 +10,11 @@ import { liveApi, liveConfigured, liveReport } from '../../../../packages/crm/se
 const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 const month = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', month: 'short', year: 'numeric' });
 
-function money(pence) {
+export function money(pence) {
   return currency.format(pence / 100);
 }
 
-async function payments(report, db) {
+export async function payments(report, db) {
   if (!liveConfigured()) {
     return '<h2>Live Stripe payments</h2><p>Live Stripe reconciliation is off. Verified revenue and paid conversion are unavailable.</p>';
   }
@@ -72,6 +73,7 @@ export function serviceTrend(projects, current) {
 
 export async function businessReport(db, now = Date.now(), selected) {
   const report = liveConfigured() ? await liveReport(db).catch(() => null) : null;
+  const bank = balances(await bankInvoices(db));
   let workspace = 'Google support and folder sync is off.';
 
   if (process.env.VERCEL_ENV === 'production' && process.env.CRM_WORKSPACE_SYNC === 'true') {
@@ -274,10 +276,10 @@ export async function businessReport(db, now = Date.now(), selected) {
 
   return ownerPage(`<div class="report"><h1>Business overview</h1>
     <p>Check delivery risks, compare forecast fees with payments and review sales outcomes.</p>
-    <nav class="jump" aria-label="Business reports"><a href="#projects">Client profitability</a><a href="#payments">Payments</a>
+    <nav class="jump" aria-label="Business reports"><a href="#projects">Client profitability</a><a href="/crm?report=payments">Payments</a>
       <a href="#support">Support queue</a><a href="#conversion">Sales conversion</a></nav>
     <div class="grid"><section id="projects"><h2>Project reviews</h2>
-    <p>Estimated contribution uses all matched receipts less all recorded costs. Missing expenses inflate margins. Day entries count as seven cost-equivalent hours.</p>
+    <p>Estimated contribution uses matched Stripe receipts only, excluding separately recorded bank transfers, less all recorded costs. Missing expenses inflate margins. Day entries count as seven cost-equivalent hours.</p>
     <p>Open a client to manage inputs, milestones and support.</p>
     ${projects.join('') || '<p>No projects started. Open a won client’s brief to create the onboarding checklist after verifying the deposit.</p>'}</section>
     <aside><h2>Service forecast</h2><p>${money(recurring)} per month from recorded handovers · ${ended} ended</p>
@@ -291,7 +293,10 @@ export async function businessReport(db, now = Date.now(), selected) {
         : 'Weekly capacity unset.'}</p>
     <p>${money(12 * recurring)} annualised forecast · ${committed.toFixed(1)} build hours remaining · ${unplanned} without estimates</p>
     ${report ? '<p>Started projects · ' + money(recurringCash) + ' service payments collected · ' + money(outstanding) + ' pending or failed invoices</p>' : ''}
-    <section id="payments">${await payments(report, db)}
+    <section id="payments"><h2>Bank transfers</h2>
+    <p>${money(bank.paid)} received · ${money(bank.due)} outstanding</p>
+    <a href="/crm?report=payments">Manage payments</a>
+    ${await payments(report, db)}
     <p>To prepare a payment request, open the client’s signed quote.</p>
     <a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></section></aside></div>
     <section id="support"><h2>Support queue · ${openTickets}</h2><p>${workspace}</p>

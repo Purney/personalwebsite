@@ -4,6 +4,8 @@ const origin = 'https://www.william-purnell.com';
 const pages = [
   ['/', null],
   ['/crm', 'Sign in with Google'],
+  ['/crm?report=payments', 'Sign in with Google'],
+  ['/crm?report=templates', 'Sign in with Google'],
   ['/crm?report=overview', 'Sign in with Google'],
   ['/crm?clients=all', 'Sign in with Google'],
   ['/crm?clients=schedule', 'Sign in with Google'],
