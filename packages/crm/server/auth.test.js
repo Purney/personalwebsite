@@ -295,6 +295,8 @@ it('restricts owner enrolment to fresh Google MFA and consumes fallback attempts
   const fresh = await login();
   const stale = await (await googleOwner(['mfa'], 360)).login();
 
+  expect(await auth.recentOwner(stale)).toBeNull();
+  expect(await auth.recentOwner(fresh)).toBe(identityId);
   expect(await auth.keys.view(stale, 'manage')).toBeNull();
   expect((await auth.keys.view(fresh, 'manage')).mode).toBe('register');
   expect(await auth.keys.view(new Request(origin), 'verify')).toBeNull();
@@ -397,6 +399,15 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey
     await page.getByText('Verify with owner passkey').click();
     await page.waitForURL(origin + '/crm');
     expect(await auth.resolveOwner(signedIn)).toBe(identityId);
+    expect(await auth.recentOwner(signedIn)).toBe(identityId);
+    expect(await auth.keys.begin(signedIn, null, 'https://example.invalid')).toBeNull();
+    const billing = await auth.keys.begin(signedIn, null, 'report=payments');
+    const challenge = billing.headers.getSetCookie()[0].split(';')[0];
+    current = new Request(origin, { headers: { cookie: signedIn.headers.get('cookie') + '; ' + challenge } });
+    await page.goto(billing.headers.get('location'));
+    await page.getByText('Verify with owner passkey').click();
+    await page.waitForURL(origin + '/crm?report=payments');
+    expect(await auth.recentOwner(signedIn)).toBe(identityId);
     expect(await auth.keys.view(signedIn, 'manage')).toBeNull();
     expect((await auth.keys.submit(replay, 'verify')).status).toBe(403);
 

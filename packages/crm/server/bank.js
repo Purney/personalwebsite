@@ -1,3 +1,4 @@
+import { saveDestination, pinInvoice, requireInvoices } from './bank-security.js';
 import { check, digest, pennies } from './commercial.js';
 import { validId } from './portal-access.js';
 
@@ -93,8 +94,7 @@ export async function writeBank(db, actor, form, session) {
     const sort = form.get('sort')?.replaceAll('-', '');
     check(name && name.length <= 80 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(name) &&
       /^\d{8}$/.test(account) && /^\d{6}$/.test(sort) && form.get('checked') === 'yes');
-    await records.insertOne({ _id: 'bacs-payee', name, account, sort }, { session });
-    await db.collection('audit').insertOne({ actor, action: 'bacs-payee-setup', at: new Date() }, { session });
+    await saveDestination(db, actor, { name, account, sort }, session);
     return;
   }
 
@@ -113,6 +113,11 @@ export async function writeBank(db, actor, form, session) {
   const existing = await records.findOne({ _id: key }, { session });
   const invoice = action === 'invoice';
   const today = ukToday();
+
+  if (existing?.source) {
+    await requireInvoices(db, [existing], session);
+  }
+
   if (action === 'reverse') {
     const reason = form.get('reason')?.trim();
     const index = Number(form.get('index'));
@@ -125,6 +130,12 @@ export async function writeBank(db, actor, form, session) {
     }
 
     const at = new Date();
+
+    if (existing.source) {
+      existing.receipts[index].reversed = at;
+      await pinInvoice(db, existing, session);
+    }
+
     await records.updateOne({ _id: key }, { $set: { ['receipts.' + index + '.reversed']: at } }, { session });
     await db.collection('audit').insertOne({ actor, action: 'reverse-bacs', reference: key, index, reason, at }, { session });
     return;
@@ -154,6 +165,11 @@ export async function writeBank(db, actor, form, session) {
       check(/^[a-f0-9]{64}$/.test(transaction) && amount === existing.amount && !existing.receipts.length);
       await records.insertOne({ _id: 'statement:' + transaction, invoice: key }, { session });
       receipt.transaction = transaction;
+    }
+
+    if (existing.source) {
+      existing.receipts.push(receipt);
+      await pinInvoice(db, existing, session);
     }
 
     await records.updateOne({ _id: key }, { $push: { receipts: receipt } }, { session });

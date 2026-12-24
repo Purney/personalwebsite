@@ -30,7 +30,7 @@ const serviceOptions = new Set([
 function jsonResponse(body, status) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
   });
 }
 
@@ -90,6 +90,7 @@ async function verifyRecaptcha(token) {
 
   const response = await fetch("https://www.google.com/recaptcha/api/siteverify", {
     method: 'POST',
+    redirect: 'error',
     signal: AbortSignal.timeout(6000),
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -129,11 +130,20 @@ export async function POST(request) {
   let body;
 
   try {
-    const rawBody = await request.text();
-    if (new TextEncoder().encode(rawBody).length > maxBodyBytes) {
-      return jsonResponse({ message: "Invalid request." }, 413);
+    const chunks = [];
+    let size = 0;
+
+    for await (const chunk of request.body) {
+      size += chunk.byteLength;
+
+      if (size > maxBodyBytes) {
+        return jsonResponse({ message: 'Invalid request.' }, 413);
+      }
+
+      chunks.push(chunk);
     }
-    body = JSON.parse(rawBody);
+
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     return jsonResponse({ message: "Invalid request." }, 400);
   }

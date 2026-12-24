@@ -1,3 +1,5 @@
+import { verifyOwner } from '../verify-owner.js';
+import { destination } from '../../../../packages/crm/server/bank-security.js';
 import { balances, bankInvoices, received, recordBank, confirmMatches, statementMatches, ukToday } from '../../../../packages/crm/server/bank.js';
 import { draftQueue } from '../../../../packages/crm/server/bacs.js';
 import { invoicePath, invoiceQueue, payeeForm, reminder } from './bacs.js';
@@ -47,7 +49,7 @@ function receiptHistory(row, clients) {
       <button name="action" value="reverse">Reverse receipt in CRM</button></form></details>` : ''}`).join('');
 }
 
-export function bankHistory(rows, clients) {
+export function bankHistory(rows, clients, fresh = false) {
   const today = ukToday();
 
   return rows.map((row) => {
@@ -60,8 +62,8 @@ export function bankHistory(rows, clients) {
       ${clients ? '<a href="/crm?clients=' + row.contactId + '">' + escape(clients.get(row.contactId) || 'Client record') + '</a>' : ''}
       <p>${escape(row.description)} · Issued ${day(row.issued)}${due ? ' · ' + money(due) + ' due ' + day(row.due) : ''}</p>
       ${row.source ? '<a href="' + invoicePath + row._id.slice(5) + '">View printable invoice</a> · <a href="/crm?quote=' + row.source + '#billing">Agreement</a>' : ''}
-      ${receiptHistory(row, clients)}${clients ? reminder(row) : ''}
-      ${due && clients ? `<details><summary>Record bank transfer</summary>
+      ${receiptHistory(row, fresh && clients)}${clients ? reminder(row) : ''}
+      ${due && fresh && clients ? `<details><summary>Record bank transfer</summary>
         <form method="post" action="${link}">
         <input type="hidden" name="number" value="${escape(row.number)}">
         <input type="hidden" name="contact" value="${row.contactId}">
@@ -74,7 +76,7 @@ export function bankHistory(rows, clients) {
   }).join('');
 }
 
-export async function paymentPage(request, db, actor, selected) {
+export async function paymentPage(request, db, actor, selected, fresh = false) {
   const headers = { 'Cache-Control': 'private, no-store' };
   const url = path + (selected ? '-' + selected : '');
 
@@ -85,6 +87,14 @@ export async function paymentPage(request, db, actor, selected) {
       }
 
       const form = new URLSearchParams(await boundedText(request.body, 64000));
+
+      if (!fresh) {
+        return ownerPage(verifyOwner(url.split('?')[1], 'return and resubmit your payment entry'), styles, 'Verify billing access');
+      }
+
+      if (form.get('action') === 'payee' && selected) {
+        return new Response(null, { status: 403, headers });
+      }
 
       if (selected && selected !== form.get('contact')) {
         return new Response(null, { status: 409, headers });
@@ -118,14 +128,15 @@ export async function paymentPage(request, db, actor, selected) {
 
   const preference = selected && await db.collection('preferences').findOne({ _id: 'pay-method:' + selected });
   const rows = await bankInvoices(db, selected);
-  const payee = !selected && await db.collection('preferences').findOne({ _id: 'bacs-payee' });
+  const payee = !selected && await destination(db);
   const drafts = selected ? [] : await draftQueue(db, rows);
   const total = balances(rows);
   const report = !selected && liveConfigured() ? await liveReport(db).catch(() => null) : null;
 
   return ownerPage(`<div class="bank desk"><h1>Payments</h1>
     ${selected ? '<p>' + escape(clients.get(selected)) + ' · <a href="' + path + '">All payments</a></p>' : ''}
-    ${selected ? `<form method="post"><input type="hidden" name="contact" value="${selected}">
+    ${fresh ? '' : verifyOwner(url.split('?')[1], 'make changes to payments')}
+    ${fresh && selected ? `<form method="post"><input type="hidden" name="contact" value="${selected}">
       <label>Preferred payment method<select name="method">
       ${['Ask', 'BACS', 'Stripe'].map((method) => '<option' + (preference?.method === method ? ' selected' : '') + '>' + method + '</option>').join('')}</select></label>
       <p>Preselects the method for new quotes. Review the choice before signing. This does not change signed agreements or automatic collections.</p>
@@ -134,12 +145,13 @@ export async function paymentPage(request, db, actor, selected) {
     <section><h2>Bank transfers</h2><div class="pair">
     <p>Received by BACS<b class="total">${money(total.paid)}</b></p>
     <p>Outstanding<b class="total">${money(total.due)}</b></p></div>
-    ${selected ? '' : payeeForm(payee) + `<details><summary>Match statement rows</summary>
+    ${!selected && (payee || fresh) ? payeeForm(payee) : ''}
+    ${selected || !fresh ? '' : `<details><summary>Match statement rows</summary>
       <form method="post" autocomplete="off">
       <p>Paste up to 200 incoming GBP transfers as CSV with the header below. Use the invoice number and a unique transaction ID from the bank. Exclude unrelated transactions, account numbers and personal details.</p>
       <label>Statement rows<textarea name="statement" rows="5" required maxlength="45000" placeholder="date,reference,amount,transaction&#10;2026-12-15,WPB-0000001,350.00,TX-101"></textarea></label>
       <button name="action" value="statement">Preview exact matches</button></form></details>`}
-    ${clients.size ? `<details${selected && !rows.length ? ' open' : ''}><summary>Record an invoice</summary>
+    ${fresh && clients.size ? `<details${selected && !rows.length ? ' open' : ''}><summary>Record an invoice</summary>
     <p>Only for external invoices. Use the signed quote for project billing. This sends nothing and leaves Stripe and portal access unchanged.</p>
     <form method="post"><div class="pair"><label>Client<select name="contact" required><option value="">Select client</option>
     ${[...clients].filter(([id]) => !selected || selected === id).map(([id, name]) =>
@@ -150,8 +162,8 @@ export async function paymentPage(request, db, actor, selected) {
     <label>Due on<input type="date" name="due" required></label>
     <label>Invoice total (£)<input type="number" name="amount" step="0.01" min="0.01" max="9999999.99" required></label></div>
     <button name="action" value="invoice">Save invoice</button></form></details>` :
-      '<a href="/crm?clients=client">Add an existing client</a>'}
-    ${bankHistory(rows, clients) || '<p>No bank transfer invoices yet.</p>'}</section>
+      clients.size ? '' : '<a href="/crm?clients=client">Add an existing client</a>'}
+    ${bankHistory(rows, clients, fresh) || '<p>No bank transfer invoices yet.</p>'}</section>
     ${selected ? '<a href="/crm?clients=' + selected + '">Return to client</a>' :
       '<section>' + await payments(report, db) + '<p><a href="/crm?clients=all">Open a client’s quote for Stripe billing</a></p><a href="/crm?report=stripe-sandbox">Review Stripe sandbox payments</a></section>'}
     </div>`, styles, 'Payments');

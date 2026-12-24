@@ -339,7 +339,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
     return respond(303, base === origin ? origin + '/' : base, cookies);
   }
 
-  async function resolve(request) {
+  async function resolve(request, requireRecent = false) {
     const id = cookieId(request, sessionCookie);
 
     if (!id || new URL(request.url).origin !== origin) {
@@ -368,6 +368,14 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
       return null;
     }
 
+    if (requireRecent) {
+      const verified = session.ownerKey ? session.passkeyAt : session.googleMfaAt;
+
+      if (!Number.isSafeInteger(verified) || verified > now || verified <= now - 5 * minute) {
+        return null;
+      }
+    }
+
     return user._id;
   }
 
@@ -393,7 +401,7 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
   }
 
   if (owner) {
-    return { start, finish, logout, resolveOwner: resolve, keys };
+    return { start, finish, logout, resolveOwner: resolve, recentOwner: (request) => resolve(request, true), keys };
   }
 
   return {

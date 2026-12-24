@@ -1,4 +1,5 @@
-import { digest } from '../../../../packages/crm/server/commercial.js';
+import { verifyOwner } from '../verify-owner.js';
+import { destination, revealDestination } from '../../../../packages/crm/server/bank-security.js';
 import { received, ukToday } from '../../../../packages/crm/server/bank.js';
 import { nextBankDraft } from '../../../../packages/crm/server/bacs.js';
 import { ownerPage } from '../dashboard.js';
@@ -9,8 +10,12 @@ export const paymentPath = '/crm?report=payments';
 export const invoicePath = '/crm?report=invoice-';
 
 export function payeeForm(payee) {
+  if (payee?.blocked) {
+    return '<p role="alert">BACS invoicing is locked. The saved account failed verification. Do not share invoices.</p>';
+  }
+
   if (payee) {
-    return '<p>Bank transfer details set · Account ending ' + escape(payee.account.slice(-4)) + '</p>';
+    return '<p>Bank transfer details set · Account ending ' + escape(payee.ending) + '</p>';
   }
 
   return `<details id="payee"><summary>Set up BACS invoices</summary>
@@ -23,20 +28,20 @@ export function payeeForm(payee) {
     <button name="action" value="payee">Save and lock bank details</button></form></details>`;
 }
 
-export async function bankPanel(row, db) {
+export async function bankPanel(row, db, fresh) {
   const records = db.collection('preferences');
   const invoices = await records.find({ _id: /^bank:/, source: row._id }).sort({ number: -1 }).toArray();
   const draft = nextBankDraft(row, invoices);
-  const payee = draft && await records.findOne({ _id: 'bacs-payee' });
+  const payee = draft && await destination(db);
   const link = paymentPath + '-' + row.contactId;
 
   return `<section class="internal"><h2>Bank transfer billing</h2>
     ${draft ? `<h3>Ready for review · ${escape(draft.description)}</h3>
     <p>${escape(draft.customer)} · ${money(draft.amount)} · Supply date ${escape(draft.supply)} · Due 14 days after issue</p>
-    ${payee ? `<form method="post">
+    ${payee?.blocked ? payeeForm(payee) : payee && !fresh ? verifyOwner('quote=' + row._id, 'issue an invoice') : payee ? `<form method="post">
       <input type="hidden" name="key" value="${draft.key}">
       <label>Customer billing address<textarea name="address" required maxlength="320" rows="3">${escape(invoices[0]?.address || '')}</textarea></label>
-      <label><input type="checkbox" name="confirmed" value="yes" required> I checked the customer, amount, supply date and account ending ${escape(payee.account.slice(-4))}. No duplicate invoice exists.</label>
+      <label><input type="checkbox" name="confirmed" value="yes" required> I checked the customer, amount, supply date and account ending ${escape(payee.ending)}. No duplicate invoice exists.</label>
       <button name="action" value="issue-bank">Issue invoice for manual sharing</button>
       <p>No email will be sent. Save the invoice as a PDF to share it.</p></form>` :
         '<a href="' + paymentPath + '#payee">Set up BACS invoices first</a>'}` :
@@ -46,12 +51,14 @@ export async function bankPanel(row, db) {
     <a href="${link}">Record a payment or review transfers</a></section>`;
 }
 
-export async function invoicePage(db, id) {
+export async function invoicePage(db, id, actor) {
   const records = db.collection('preferences');
   const invoice = await records.findOne({ _id: 'bank:' + id });
-  const payee = await records.findOne({ _id: 'bacs-payee' });
+  let payee;
 
-  if (!invoice?.source || !payee || digest(payee) !== invoice.payee) {
+  try {
+    payee = await revealDestination(db, invoice, actor);
+  } catch {
     return new Response('Invoice unavailable', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   }
 

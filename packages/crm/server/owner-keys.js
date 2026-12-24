@@ -35,7 +35,11 @@ export function ownerKeys({
     await attempts.deleteOne(pending(request));
   }
 
-  async function begin(request, reset) {
+  async function begin(request, reset, next = null) {
+    if (next && !/^((report=(payments(-[a-f0-9]{32})?|invoice-[a-f0-9]{64}))|(quote|project)=booking:[a-f0-9]{32})$/.test(next)) {
+      return null;
+    }
+
     const user = await identity(ownerSubject);
     const device = user && await credentials.findOne(binding(user));
 
@@ -51,11 +55,12 @@ export function ownerKeys({
     });
 
     await attempts.insertOne({
-      ...context, _id: 'step:' + id, key: device.key, options,
+      ...context, _id: 'step:' + id, key: device.key, options, next,
+      parent: next ? cookieId(request, sessionCookie) : null,
       expiresAt: new Date(Date.now() + lifetime),
     });
 
-    return respond(303, base + '?security=verify', [reset, cookie(name, token, 300)]);
+    return respond(303, base + '?security=verify', [reset, cookie(name, token, 300)].filter(Boolean));
   }
 
   async function manage(request) {
@@ -81,7 +86,7 @@ export function ownerKeys({
   async function view(request, mode) {
     if (mode === 'verify') {
       const flow = await attempts.findOne(pending(request));
-      return flow ? { mode, options: flow.options } : null;
+      return flow ? { mode, options: flow.options, next: flow.next } : null;
     }
 
     const current = await manage(request);
@@ -118,6 +123,10 @@ export function ownerKeys({
 
       if (mode === 'verify') {
         const flow = await attempts.findOneAndDelete(pending(request));
+        if (flow?.next && (flow.parent !== cookieId(request, sessionCookie) || !await resolve(request))) {
+          return denied();
+        }
+
         const user = flow && await identity(ownerSubject);
         const device = user && await credentials.findOne({ ...binding(user), key: flow.key });
 
@@ -142,7 +151,7 @@ export function ownerKeys({
           return denied();
         }
 
-        return issueSession(request, user, clear, { ownerKey: device.key });
+        return issueSession(request, user, clear, { ownerKey: device.key, passkeyAt: Date.now() });
       }
 
       const current = await manage(request);

@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
+  logging: { incomingRequests: false },
   async rewrites() {
     const host = [{ type: 'host', value: 'www\\.william-purnell\\.com' }];
     const crm = 'https://william-purnell-crm.vercel.app';
@@ -34,6 +36,13 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/((?!crm(?:/|$)|portal(?:/|$)).*)',
+        headers: [{
+          key: 'Content-Security-Policy',
+          value: "base-uri 'none'; object-src 'none'; frame-ancestors 'self'",
+        }],
+      },
+      {
         source: '/fonts/inter-latin.woff2',
         headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
       },
@@ -50,11 +59,11 @@ const nextConfig = {
           },
           {
             key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
+            value: "strict-origin",
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()",
+            value: "camera=(), microphone=(), geolocation=(), usb=(), display-capture=(), publickey-credentials-get=(self), publickey-credentials-create=(self)",
           },
           {
             key: "Strict-Transport-Security",

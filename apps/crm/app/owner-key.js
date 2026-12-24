@@ -10,12 +10,12 @@ const actions = {
 export async function ownerKeyPage(state) {
   const nonce = randomBytes(24).toString('base64');
   const [label, description] = actions[state.mode];
-  const page = screen('crm', 200, description);
+  const page = screen('crm', 200, state.next ? 'Confirm this sensitive action with your registered owner passkey.' : description);
   const payload = JSON.stringify(state).replaceAll('<', '\\u003c');
   const controls = `<button id="action">${label}</button>
 <p role="status"></p><a href="/crm">${state.mode === 'verify' ? 'Restart sign-in' : 'Return to workspace'}</a>
 <script nonce="${nonce}">
-const { mode, options, key } = ${payload};
+const { mode, options, key, next } = ${payload};
 const button = document.querySelector('#action');
 const message = document.querySelector('[role=status]');
 
@@ -48,7 +48,7 @@ button.addEventListener('click', async () => {
     }
 
     if (mode === 'verify') {
-      location.replace('/crm');
+      location.replace(next ? '/crm?' + next : '/crm');
       return;
     }
 

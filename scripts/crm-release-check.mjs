@@ -26,7 +26,13 @@ for (const [path, expected] of pages) {
   const html = await response.text();
   assert.ok(html.length > 200, path + ' returned an empty page');
 
+  const policy = response.headers.get('content-security-policy') || '';
+  assert.ok(policy.includes("base-uri 'none'"), path + ' missing base protection');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+
   if (expected) {
+    assert.ok(policy.includes("frame-ancestors 'none'") && policy.includes("default-src 'none'"),
+      path + ' missing private page restrictions');
     const cache = response.headers.get('cache-control') || '';
     assert.ok(/\bno-store\b/i.test(cache) && /\bprivate\b/i.test(cache), path + ' missing private no-store');
     assert.ok(html.includes(expected), path + ' expected sign-in state is missing');

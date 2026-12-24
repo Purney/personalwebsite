@@ -3,6 +3,7 @@ import { expireClientAccess } from '../../../../../packages/crm/server/client-ar
 import { cleanupDevices } from '../../../../../packages/crm/server/native-auth.js';
 import { remindInvitations } from '../../../../../packages/crm/server/client-mail.js';
 import { deploymentHealth } from '../../../../../packages/crm/server/deployment-health.js';
+import { notifyDestination } from '../../../../../packages/crm/server/bank-security.js';
 import { notifyBrief, notifyOwner } from '../../../../../packages/crm/server/inbox.js';
 import { sendAlert } from '../../../../../packages/crm/server/mail.js';
 import { dailyReviews } from '../../../../../packages/crm/server/live-sales.js';
@@ -29,7 +30,7 @@ export async function GET(request) {
   try {
     const db = recordDatabase();
     const results = await Promise.allSettled([
-      notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), syncWorkspace(db), expireClientAccess(db), remindInvitations(db),
+      notifyDestination(db, sendAlert), notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), syncWorkspace(db), expireClientAccess(db), remindInvitations(db),
       cleanupDevices(db), deploymentHealth(db).finally(() => dailyReviews(db, sendAlert)),
     ]);
 

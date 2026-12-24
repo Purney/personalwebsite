@@ -36,6 +36,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('limits streamed requests before verification and disables caching', async () => {
+  const response = await submit({ message: '€'.repeat(6000) });
+  expect(response.status).toBe(413);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(sendEmail).not.toHaveBeenCalled();
+});
+
 it('notifies the owner before sending a matching scheduling link', async () => {
   expect((await submit()).status).toBe(200);
   expect(sendEmail.mock.calls[0][0]).toBe('owner@example.com');

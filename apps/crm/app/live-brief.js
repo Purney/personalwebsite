@@ -1,3 +1,4 @@
+import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { actionBar, paymentEvidence } from './pipeline.js';
 import { liveBrief, saveResearch, validSource } from '../../../packages/crm/server/live-research.js';
 import { needLabels, ownerLabels } from '../../../packages/crm/server/research-context.js';
@@ -198,7 +199,13 @@ export async function briefRoute(request, id, db, actor) {
       return new Response(null, { status: 400, headers });
     }
 
-    const fields = new URLSearchParams(await request.text());
+    const body = await boundedText(request.body, 32000).catch(() => null);
+
+    if (body === null) {
+      return new Response(null, { status: 400, headers: headers });
+    }
+
+    const fields = new URLSearchParams(body);
 
     if (fields.has('sales')) {
       if (fields.size !== 2 || !await salesAction(db, actor, id, fields.get('salesVersion'), fields.get('sales'))) {

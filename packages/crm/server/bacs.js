@@ -1,3 +1,4 @@
+import { destination, pinInvoice, requireInvoices } from './bank-security.js';
 import { check, day, digest } from './commercial.js';
 import { bankInvoices, received, ukToday } from './bank.js';
 import { projectTerms } from './live-project.js';
@@ -101,24 +102,26 @@ export async function issueBank(db, actor, source, form) {
     const projects = db.collection('opportunities');
     const row = await projects.findOne({ _id: source }, { session });
     const invoices = await records.find({ _id: /^bank:/, source }, { session }).toArray();
+    await requireInvoices(db, invoices, session);
     const issued = ukToday();
     const draft = nextBankDraft(row, invoices, issued);
 
     check(draft && draft.key === form.get('key') && draft.supply <= issued && draft.amount > 0);
     check(!await records.findOne({ _id: /^live-binding:/, agreement: draft.agreement }, { session }));
-    const payee = await records.findOne({ _id: 'bacs-payee' }, { session });
-    check(payee?.account && payee.sort && payee.name);
+    const payee = await destination(db, session);
+    check(payee?.fingerprint);
 
     const counter = await records.findOneAndUpdate({ _id: 'bacs-sequence' },
       { $inc: { value: 1 } }, { session, upsert: true, returnDocument: 'after' });
     const number = 'WPB-' + String(counter.value).padStart(7, '0');
     const due = new Date(Date.parse(issued) + 14 * day).toISOString().slice(0, 10);
     const invoice = {
-      ...draft, _id: 'bank:' + digest(number), number, address, payee: digest(payee),
+      ...draft, _id: 'bank:' + digest(number), number, address, payee: payee.fingerprint,
       supplier: row.quote.terms.supplier, tax: row.quote.terms.tax, issued, due, receipts: [],
     };
 
     await projects.updateOne({ _id: source }, { $inc: { bankRevision: 1 } }, { session });
+    await pinInvoice(db, invoice, session);
     await records.insertOne(invoice, { session });
     await db.collection('audit').insertOne({
       actor, action: 'issue-bacs', reference: invoice._id, source, amount: invoice.amount, at: new Date(),

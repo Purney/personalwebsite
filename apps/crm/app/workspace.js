@@ -1,3 +1,5 @@
+import { boundedText } from '../../../packages/crm/server/recording-review.js';
+import { verifyOwner } from './verify-owner.js';
 import { createAuth } from '../../../packages/crm/server/auth.js';
 import { databaseFor } from '../../../packages/crm/server/setup.js';
 import { workspace, changeInbox } from '../../../packages/crm/server/inbox.js';
@@ -88,6 +90,12 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
     if (auth.keys && url.searchParams.has('security')) {
       const mode = url.searchParams.get('security');
 
+      if (mode === 'confirm' && post && url.searchParams.getAll('security').length === 1 &&
+          url.searchParams.getAll('next').length === 1 && url.searchParams.get('next') && await auth.resolveOwner(canonical)) {
+        const challenge = await auth.keys.begin(canonical, null, url.searchParams.get('next'));
+        return challenge || screen('crm', 403, 'Register an owner passkey or sign in with fresh Google two-step verification.', 'start');
+      }
+
       if (!['verify', 'manage'].includes(mode) || url.searchParams.getAll('security').length !== 1) {
         return new Response(null, { status: 400, headers: privateHeaders });
       }
@@ -119,6 +127,8 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return screen('crm', post ? 403 : 200, message, 'start');
     }
 
+    const recent = async () => Boolean(auth.recentOwner && await auth.recentOwner(canonical) === actor);
+
     if (['brief', 'recordings', 'quote', 'project', 'report', 'clients'].some((name) => url.searchParams.has(name))) {
       const query = new URLSearchParams(url.searchParams);
 
@@ -140,14 +150,19 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
         if (invoice && !post) {
           const { invoicePage } = await import('./reports/bacs.js');
-          return invoicePage(connect(), invoice[1]);
+
+          if (!await recent()) {
+            return ownerPage(verifyOwner('report=' + invoice[0], 'view the full invoice'), '', 'Verify billing access');
+          }
+
+          return invoicePage(connect(), invoice[1], actor);
         }
 
         const payments = /^payments(?:-([a-f0-9]{32}))?$/.exec(query.get('report'));
 
         if (payments) {
           const { paymentPage } = await import('./reports/payments.js');
-          return paymentPage(request, connect(), actor, payments[1]);
+          return paymentPage(request, connect(), actor, payments[1], await recent());
         }
 
         if (query.get('report') === 'templates') {
@@ -172,12 +187,12 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
       if (query.has('project')) {
         const { projectRoute } = await import('./client-project.js');
-        return projectRoute(request, query.get('project'), connect(), actor);
+        return projectRoute(request, query.get('project'), connect(), actor, await recent());
       }
 
       if (query.has('quote')) {
         const { quoteRoute } = await import('./quote.js');
-        return quoteRoute(request, query.get('quote'), connect(), actor);
+        return quoteRoute(request, query.get('quote'), connect(), actor, await recent());
       }
 
       if (query.has('recordings')) {
@@ -240,7 +255,13 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       return new Response(null, { status: 400, headers: privateHeaders });
     }
 
-    const fields = new URLSearchParams(await request.text());
+    const body = await boundedText(request.body, 999).catch(() => null);
+
+    if (body === null) {
+      return new Response(null, { status: 400, headers: privateHeaders });
+    }
+
+    const fields = new URLSearchParams(body);
     const [[action, value] = []] = fields;
 
     if (action === 'retention' && fields.size === 1 && !rehearsal) {

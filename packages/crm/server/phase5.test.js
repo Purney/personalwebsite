@@ -155,7 +155,11 @@ it('runs BACS from a signed quote through partial payments, handover, monthly bi
   const { billable } = await import('./live-billing.js');
   const { paidProject } = await import('./workspace-sync.js');
   const { economics } = await import('./economics.js');
-  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const { notifyDestination } = await import('./bank-security.js');
+  let fresh = true;
+  const handle = ownerRoutes({
+    resolveOwner: async () => 'owner', recentOwner: async () => fresh ? 'owner' : null,
+  }, () => db);
   const view = async (path) => (await handle(new Request(origin + '/crm?' + path))).text();
   const form = (fields) => new URLSearchParams(fields);
   const contact = await addManual(db, 'owner', 'client', form({
@@ -196,7 +200,27 @@ it('runs BACS from a signed quote through partial payments, handover, monthly bi
   const deposit = await draft();
   await expect(issue(deposit)).rejects.toThrow();
   const setup = { action: 'payee', name: 'Test', sort: '000000', account: '00000000', checked: 'yes' };
+  const preferences = db.collection('preferences');
+  const payee = { _id: 'bacs-payee' };
+  fresh = false;
+  const attempt = await handle(new Request(origin + '/crm?report=payments', {
+    method: 'POST', headers: { origin }, body: form(setup),
+  }));
+  expect(await attempt.text()).toContain('Verify with owner passkey');
+  expect(await preferences.findOne(payee)).toBeNull();
+  fresh = true;
+  vi.stubEnv('CRM_BACS_KEY', '');
+  await expect(bank(setup)).rejects.toThrow();
+  const secretKey = randomBytes(32).toString('hex');
+  vi.stubEnv('CRM_BACS_KEY', secretKey);
   await bank(setup);
+  const saved = await preferences.findOne(payee);
+  expect(Object.keys(saved).sort()).toEqual(['_id', 'body', 'ending', 'nonce', 'tag']);
+  expect(saved.ending).toBe('0000');
+  const notify = vi.fn();
+  await Promise.all([notifyDestination(db, notify), notifyDestination(db, notify)]);
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(notify.mock.calls)).not.toContain('0000');
   await expect(bank(setup)).rejects.toThrow();
   expect(await view('quote=' + id)).toContain('Issue invoice for manual sharing');
   expect(await view('report=payments')).toContain('Ready to invoice');
@@ -208,7 +232,19 @@ it('runs BACS from a signed quote through partial payments, handover, monthly bi
   const attempts = await Promise.allSettled([issue(deposit), issue(deposit)]);
   expect(attempts.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
   const [first] = await bankInvoices(db);
-  const html = await view('report=invoice-' + first._id.slice(5));
+  const path = 'report=invoice-' + first._id.slice(5);
+  fresh = false;
+  expect(await view(path)).toContain('Verify with owner passkey');
+  fresh = true;
+  vi.stubEnv('CRM_BACS_KEY', randomBytes(32).toString('hex'));
+  expect(await view(path)).toBe('Invoice unavailable');
+  vi.stubEnv('CRM_BACS_KEY', secretKey);
+  const html = await view(path);
+  expect(html).toContain('Account number 00000000');
+  expect(await db.collection('audit').countDocuments({ action: 'bacs-invoice-view' })).toBe(1);
+  await preferences.updateOne({ _id: 'security:bacs:views' }, { $set: { count: 10 } });
+  await notifyDestination(db, notify);
+  expect(notify.mock.calls.at(-1)[1]).toContain('access');
   expect(html).toContain('Sample &lt;Address&gt;');
   expect(html).toContain('WPB-0000001');
   expect(Date.parse(first.due) - Date.parse(first.issued)).toBe(14 * 86400000);
@@ -272,6 +308,20 @@ it('runs BACS from a signed quote through partial payments, handover, monthly bi
   await expect(bank(reversal)).rejects.toThrow();
   expect(paidProject(await read(), await liveReport(db))).toBe(false);
   expect((await read()).project.handover).toBeTruthy();
+  expect(await view(path)).toContain('WPB-0000001');
+  const reversed = await preferences.findOne({ _id: first._id });
+  await preferences.updateOne({ _id: first._id }, { $unset: { 'receipts.0.reversed': '' } });
+  expect(paidProject(await read(), await liveReport(db))).toBe(false);
+  expect(await view(path)).toBe('Invoice unavailable');
+  await preferences.replaceOne({ _id: first._id }, reversed);
+  await preferences.updateOne({ _id: first._id }, { $set: { amount: 1 } });
+  expect(await view(path)).toBe('Invoice unavailable');
+  await preferences.updateOne(payee, { $set: { ending: '1234' } });
+  expect(await view('report=payments')).toContain('BACS invoicing is locked');
+  await notifyDestination(db, notify);
+  expect(notify.mock.calls.at(-1)[1]).toContain('blocked');
+  await preferences.deleteOne(payee);
+  await expect(bank(setup)).rejects.toThrow();
 });
 
 it('copies reusable quote templates into new projects without copying customer details or changing existing work', async () => {

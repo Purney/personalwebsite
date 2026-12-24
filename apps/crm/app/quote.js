@@ -1,3 +1,4 @@
+import { verifyOwner } from './verify-owner.js';
 import { issueBank } from '../../../packages/crm/server/bacs.js';
 import { bankPanel, invoicePath } from './reports/bacs.js';
 import { actionBar, paymentEvidence } from './pipeline.js';
@@ -299,12 +300,17 @@ function signatureReview(row, latest, revision) {
     </form>`;
 }
 
-function billingPanel(view, row, person) {
+function billingPanel(view, row, person, fresh) {
   if (!view) {
     return '';
   }
 
   const { bindings, rows, next, revision } = view;
+
+  if (!fresh && (next || view.link)) {
+    return verifyOwner('quote=' + row._id, 'open Stripe billing controls');
+  }
+
   const terms = row.quote.terms;
   const monthly = next === 'monthly';
   const checkout = monthly && view.checkoutEnabled && !row.project?.handover;
@@ -339,7 +345,7 @@ function billingPanel(view, row, person) {
     </form>` : '<p>No new billing action is available at this stage.</p>'}</section>`;
 }
 
-export async function quoteRoute(request, id, db, actor) {
+export async function quoteRoute(request, id, db, actor, fresh = false) {
   const headers = { 'Cache-Control': 'private, no-store' };
   const missing = () => new Response(null, { status: 404, headers });
 
@@ -362,6 +368,10 @@ export async function quoteRoute(request, id, db, actor) {
 
       if (!id.startsWith('booking:')) {
         return missing();
+      }
+
+      if (['issue-bank', 'billing'].includes(form.get('action')) && !fresh) {
+        return ownerPage(verifyOwner('quote=' + id, 'review and resubmit this billing action'), styles, 'Verify billing access');
       }
 
       if (form.get('action') === 'issue-bank') {
@@ -420,7 +430,7 @@ export async function quoteRoute(request, id, db, actor) {
         : latest ? `<form method="post"><input type="hidden" name="revision" value="${revision}">
           <input type="hidden" name="hash" value="${latest.hash}"><button name="action" value="approve">Approve version ${latest.terms.version} internally</button></form>` : ''}
     <div id="billing">${signature && latest.terms.method === 'BACS'
-      ? await bankPanel(row, db) : billingPanel(await billingView(db, row, person), row, person)}</div>
+      ? await bankPanel(row, db, fresh) : billingPanel(await billingView(db, row, person), row, person, fresh)}</div>
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
     ${reason ? '' : editor(row, person, context, preference?.method)}</div>`, styles, 'Implementation quote and billing');
 }

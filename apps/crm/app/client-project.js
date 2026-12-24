@@ -1,3 +1,4 @@
+import { verifyOwner } from './verify-owner.js';
 import { allowance, deliverySummary, planSteps, portalDraft, portalSections, projectTerms, projectVersion, saveProject, settlement } from '../../../packages/crm/server/live-project.js';
 import { overviewStyles, portalOverview } from '../../portal/app/onboarding/overview.js';
 import { liveConfigured, liveReport } from '../../../packages/crm/server/stripe-live.js';
@@ -445,7 +446,7 @@ function support(p, form) {
       'Manage Stripe, export and access externally. These actions record progress only.'}</p>${exit}</details></div></div></section>`;
 }
 
-export async function projectRoute(request, id, db, actor) {
+export async function projectRoute(request, id, db, actor, fresh = false) {
   const headers = { 'Cache-Control': 'private, no-store' };
 
   if (!actor || !validSource(id) || !id.startsWith('booking:')) {
@@ -455,6 +456,10 @@ export async function projectRoute(request, id, db, actor) {
   if (request.method === 'POST') {
     try {
       if (request.headers.get('content-type')?.startsWith('multipart/form-data;')) {
+        if (!fresh) {
+          return ownerPage(verifyOwner('project=' + id, 'return and select your document again'));
+        }
+
         await publishPdf(db, actor, id, request);
         return new Response(null, { status: 303, headers: { ...headers, Location: '/crm?project=' + id + '#preview' } });
       }
@@ -464,6 +469,11 @@ export async function projectRoute(request, id, db, actor) {
       }
 
       const fields = new URLSearchParams(await boundedText(request.body, 12000));
+
+      if (!fresh && ['invite', 'grant-existing'].includes(fields.get('action'))) {
+        return ownerPage(verifyOwner('project=' + id, 'return and confirm client access'));
+      }
+
       if (fields.get('action') === 'review-demo') {
         const row = await db.collection('opportunities').findOne({ _id: id });
         const latest = row?.project?.milestones?.at(-1);

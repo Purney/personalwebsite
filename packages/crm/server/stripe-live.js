@@ -1,6 +1,7 @@
 import { check, digest, liveStripeEvent } from './commercial.js';
 import { boundedBytes } from './recording-review.js';
 import { reversalReceipt, verifiedPayment } from './stripe-test-receiver.js';
+import { verifiedInvoices } from './bank-security.js';
 import { bankEvidence } from './bank.js';
 import { reconcilePayments } from './stripe-reconciliation.js';
 
@@ -51,11 +52,9 @@ export async function liveReport(db, session) {
     records.filter((row) => row._id.startsWith('live-receipt:')));
   const invoices = await db.collection('preferences').find({
     _id: /^bank:/, source: { $exists: true },
-  }, { session, projection: {
-    source: 1, agreement: 1, quoteHash: 1, stage: 1, amount: 1, issued: 1, receipts: 1,
-  } }).toArray();
+  }, { session }).toArray();
 
-  report.rows.push(...bankEvidence(invoices));
+  report.rows.push(...bankEvidence(await verifiedInvoices(db, invoices, session)));
   return report;
 }
 

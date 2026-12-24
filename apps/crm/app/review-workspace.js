@@ -1,3 +1,4 @@
+import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { MongoClient } from 'mongodb';
 import { hostedBoard } from '../preview/pipeline-store.js';
 import { calls, meetingInbox } from '../preview/meetings.js';
@@ -50,7 +51,13 @@ export async function reviewWorkspace(request, id, connect) {
       return reject(400);
     }
 
-    const fields = new URLSearchParams(await request.text());
+    const body = await boundedText(request.body, 9999).catch(() => null);
+
+    if (body === null) {
+      return reject(400);
+    }
+
+    const fields = new URLSearchParams(body);
     const status = await (await connect()).change(id, fields);
 
     if (status !== 303) {
