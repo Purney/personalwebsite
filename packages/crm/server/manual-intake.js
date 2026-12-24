@@ -1,3 +1,4 @@
+import { protect } from './private-fields.js';
 import { createHash } from 'node:crypto';
 import { matchContact, readEvent } from './records.js';
 import { initialHold } from './live-sales.js';
@@ -70,7 +71,7 @@ export async function addManual(db, actor, mode, fields) {
 
     const now = new Date();
     const row = {
-      _id: event.source, ...links, manual: mode, note, kind: event.kind, start: event.start,
+      _id: event.source, ...links, manual: mode, note: protect(db, event.source, ['manual'], note), kind: event.kind, start: event.start,
       order: event.order, status: event.type, createdAt: now, updatedAt: now, salesHold,
     };
     row.sales = initialiseSales(row, +now);

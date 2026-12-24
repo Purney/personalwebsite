@@ -1,3 +1,4 @@
+import { requireSecureTransport } from '../../../lib/database-security.js';
 import { randomBytes } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { createAuthIndexes } from './auth.js';
@@ -29,15 +30,15 @@ export function databaseFor(app, env, migration = false) {
   }
 
   const client = new MongoClient(uri, {
+    appName: 'wp-' + app,
     tls: true,
+    waitQueueTimeoutMS: 5000,
+    connectTimeoutMS: 5000,
     serverSelectionTimeoutMS: 5000,
     maxPoolSize: 5,
   });
 
-  if (client.options.tlsInsecure || client.options.tlsAllowInvalidCertificates ||
-      client.options.tlsAllowInvalidHostnames || client.options.tls !== true) {
-    throw new Error('Strict TLS required');
-  }
+  requireSecureTransport(client, env.VERCEL_ENV === 'production');
 
   return { client, db: client.db(name) };
 }

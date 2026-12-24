@@ -1,3 +1,4 @@
+import { clientTicket, protectProject } from './private-fields.js';
 import { randomBytes } from 'node:crypto';
 import { check, day, digest } from './commercial.js';
 import { activationKey, invitationDigest } from './invitations.js';
@@ -22,7 +23,7 @@ export async function persist(db, row, actor, action, session) {
   const revision = project.revision++;
   project.updated = Date.now();
   const result = await db.collection('opportunities').updateOne(
-    { _id: row._id, 'project.revision': revision }, { $set: { project } }, { session });
+    { _id: row._id, 'project.revision': revision }, { $set: { project: protectProject(db, row._id, project) } }, { session });
   check(result.modifiedCount === 1);
   await db.collection('audit').insertOne({
     actor, action, reference: row._id, revision: project.revision, at: new Date(),
@@ -306,7 +307,7 @@ export function clientView(row, member, now) {
   data.version = digest([member, projectVersion(row)]);
   data.requests = p.inputs.map(({ title, status, owner }) => ({ title, status, requested: owner !== 'William' && !p.ready && ['requested', 'rejected'].includes(status) }));
   data.messages = (p.tickets || []).filter((item) => item.client === member)
-    .map(({ title, status, conversation }) => ({ title, status, conversation }));
+    .map((item) => clientTicket(row._id, item));
   data.demo = p.sharedDemo || null;
   return data;
 }

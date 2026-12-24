@@ -1,3 +1,4 @@
+import { reveal } from '../../../packages/crm/server/private-fields.js';
 import { validSource } from '../../../packages/crm/server/live-research.js';
 import {
   boundedText, eligible, excerpts, matchRecording, recordingLock, ticket, topics, transition, verified,
@@ -16,7 +17,8 @@ const styles = `
 
 export function discoveryPanel(row) {
   if (row.discovery) {
-    const { recording, at, notes } = row.discovery;
+    const { recording, at } = row.discovery;
+    const notes = reveal(row._id, ['discovery', recording], row.discovery.notes);
 
     return `<section id="discovery"><strong>Reviewed · ${time(at)} UK</strong>
       <h2>Discovery notes · Fathom #${escape(recording)}</h2>

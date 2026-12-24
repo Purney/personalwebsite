@@ -1,3 +1,4 @@
+import { reveal } from '../../../packages/crm/server/private-fields.js';
 import { bankInvoices } from '../../../packages/crm/server/bank.js';
 import { bankHistory } from './reports/payments.js';
 import { randomBytes } from 'node:crypto';
@@ -104,7 +105,7 @@ function rowView(row, report, detail) {
   return `<article><div>${detail ? '' : `<a href="${root}${row.contactId}"><b>${escape(contact)}</b></a>`}
     ${client ? '' : '<span>' + escape(project) + '</span>'}
     ${row.start ? '<span>' + time(row.start) + ' UK</span>' : ''}
-    ${detail && row.note ? '<p class="notes">' + escape(row.note) + '</p>' : ''}</div>
+    ${detail && row.note ? '<p class="notes">' + escape(reveal(row._id, ['manual'], row.note)) + '</p>' : ''}</div>
     <div><span class="stage">${escape(next.label)}</span><span>${price}</span></div>
     <div><a href="${escape(next.href)}">${escape(next.action)} →</a>
     ${detail && !client ? `<span><a href="/crm?brief=${row._id}">Brief</a>
@@ -157,7 +158,7 @@ async function profile(db, id) {
 
   return page(`${back()}<h1>${escape(person.suppliedCompany || person.name)}</h1>
     <p>${escape(person.name)} · ${escape(person.email)}</p>
-    ${client?.note ? '<p class="notes">' + escape(client.note) + '</p>' : ''}
+    ${client?.note ? '<p class="notes">' + escape(reveal(client._id, ['manual'], client.note)) + '</p>' : ''}
     <nav aria-label="Contact actions"><a href="${root}schedule-${id}">Schedule call</a>
     <a href="${root}history-${id}">Log previous call</a>
     ${!rows.some((row) => row.outcome === 'client') ? '<a href="' + root + 'client-' + id + '">Add existing client</a>' : ''}</nav>

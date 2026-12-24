@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -245,6 +245,7 @@ describe('live billing controls with simulated Stripe responses', () => {
   });
 
   it('takes a paid invitation through corrections, publication, a demo and verified recovery', async () => {
+    vi.stubEnv('CRM_PRIVATE_FIELDS_KEY', randomBytes(32).toString('hex'));
     const { clientAccounts, clientView, submitClient, issueCode } = await import('./client-area.js');
     const { projectVersion, saveProject } = await import('./live-project.js');
     const records = db.collection('opportunities');
@@ -299,6 +300,7 @@ describe('live billing controls with simulated Stripe responses', () => {
       const stale = await reply('0', 'First submission');
       await expect(submitClient(db, 'other', stale)).rejects.toThrow();
       await submitClient(db, member, stale);
+      expect(JSON.stringify(await read())).not.toContain('First submission');
       expect(nextStep(await read(), await liveReport(db)).action).toBe('Review submissions');
       await owner('rejected', { index: '0', reason: 'Internal review note' });
       expect(clientPanel(await view())).toContain('Update needed');

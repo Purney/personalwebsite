@@ -1,3 +1,4 @@
+import { databaseWarnings } from '../../../packages/crm/server/database-review.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { verifyOwner } from './verify-owner.js';
 import { createAuth } from '../../../packages/crm/server/auth.js';
@@ -244,6 +245,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
     if (!post) {
       const data = await workspace(db);
+
+      if (!rehearsal && db.databaseName === 'crm_records_production') {
+        data.databaseWarnings = await databaseWarnings(db);
+      }
+
       const retention = rehearsal ? null : await retentionReview(db);
 
       const report = rehearsal ? null : await paymentEvidence(db, data.opportunities);

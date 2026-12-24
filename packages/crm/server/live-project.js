@@ -1,3 +1,4 @@
+import { protectProject } from './private-fields.js';
 import { check, day, digest } from './commercial.js';
 import { validSource } from './live-research.js';
 import { logCost, milestone, release } from './costs.js';
@@ -469,7 +470,7 @@ export async function saveProject(db, actor, id, form) {
       project.handover.reconciled = true;
     }
 
-    const result = await rows.updateOne({ _id: id }, { $set: { project } }, { session });
+    const result = await rows.updateOne({ _id: id }, { $set: { project: protectProject(db, id, project) } }, { session });
     check(result.modifiedCount === 1);
 
     await db.collection('audit').insertOne({

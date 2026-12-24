@@ -36,6 +36,19 @@ async function check() {
   }
 }
 
+if (process.env.VERCEL_ENV === 'production' && process.env.CRM_WORKSPACE_ENABLED === 'true') {
+  const keys = [process.env.CRM_PRIVATE_FIELDS_KEY, process.env.CRM_BACS_KEY].map((key) => key?.trim());
+
+  if (!keys.every((key) => /^[a-f0-9]{64}$/.test(key)) || new Set(keys).size !== keys.length) {
+    throw new Error('Two distinct CRM encryption keys are required');
+  }
+
+  if (process.env.CRM_RECORDS_MIGRATION_URI || process.env.CRM_AUTH_MIGRATION_URI ||
+      process.env.PORTAL_AUTH_MIGRATION_URI || process.env.CRM_RECEIVER_TEST_SECRET) {
+    throw new Error('Remove temporary access before deploying the live CRM');
+  }
+}
+
 if (process.env.VERCEL_ENV === 'production' && process.env.PORTAL_PREVIEW) {
   const { previewConfig } = await import('./app/portal/device/preview.js');
   const { databaseFor } = await import('../../packages/crm/server/setup.js');

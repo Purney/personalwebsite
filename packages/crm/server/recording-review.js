@@ -1,3 +1,4 @@
+import { protect } from './private-fields.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { normaliseRecording } from './fathom-source.js';
 
@@ -167,7 +168,7 @@ export async function transition(db, row, actor, recording, notes = null) {
     const update = { $inc: { recordingVersion: 1 } };
 
     if (notes) {
-      update.$set = { discovery: { recording, at, notes } };
+      update.$set = { discovery: { recording, at, notes: protect(db, row._id, ['discovery', recording], notes) } };
     }
 
     const result = await db.collection('opportunities').updateOne(filter, update, { session });

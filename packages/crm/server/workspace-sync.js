@@ -1,3 +1,4 @@
+import { protectTicket } from './private-fields.js';
 import { randomBytes } from 'node:crypto';
 import { check, digest } from './commercial.js';
 import { restricted } from './files.js';
@@ -122,7 +123,7 @@ async function importDraft(db, marker, message, now) {
         status: 'draft', at: message.at, due: hours ? message.at + hours * 3600000 : null, gmail: true,
       };
       const result = await projects.updateOne({ _id: row._id, 'project.revision': row.project.revision }, {
-        $push: { 'project.tickets': ticket }, $inc: { 'project.revision': 1 }, $set: { 'project.updated': now },
+        $push: { 'project.tickets': protectTicket(db, row._id, ticket) }, $inc: { 'project.revision': 1 }, $set: { 'project.updated': now },
       }, options);
       check(result.modifiedCount === 1);
       await db.collection('audit').insertOne({

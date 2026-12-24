@@ -1,3 +1,4 @@
+import { protect, reveal } from './private-fields.js';
 import { combineContext, ownerInput, ownerLabels, qualify } from './research-context.js';
 import { research, offers, validDate } from './research.js';
 import { priceGuide } from './offers.js';
@@ -79,8 +80,22 @@ function input(fields, now) {
   return { owner, sources, numbers };
 }
 
+export function researchDetails(row) {
+  const saved = { ...row.research };
+
+  for (const name of ['owner', 'sources', 'numbers']) {
+    saved[name] = reveal(row._id, ['research', name], saved[name]);
+  }
+
+  if (saved.decision) {
+    saved.decision = { ...saved.decision, reason: reveal(row._id, ['decision', saved.decision.version], saved.decision.reason) };
+  }
+
+  return saved;
+}
+
 export function liveBrief(row) {
-  const saved = row.research || {};
+  const saved = researchDetails(row);
   const guest = qualify(row.kind, row.qualification || { kind: row.kind });
   const { answers, context } = combineContext(guest, saved.owner || {}, row.updatedAt.toISOString().slice(0, 10));
   const brief = research({}, [], { ...answers, ...saved.numbers });
@@ -151,6 +166,14 @@ export async function saveResearch(db, actor, id, fields) {
       Object.assign(next, previous, { decision, revision, at: now });
     } else {
       return false;
+    }
+
+    if (action === 'save') {
+      for (const name of ['owner', 'sources', 'numbers']) {
+        next[name] = protect(db, id, ['research', name], next[name]);
+      }
+    } else {
+      next.decision.reason = protect(db, id, ['decision', next.decision.version], next.decision.reason);
     }
 
     const update = { $set: { research: next } };

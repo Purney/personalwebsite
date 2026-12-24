@@ -144,6 +144,8 @@ export function dashboard(data) {
 
   return ownerPage(`<div class="desk"><h1>Owner workspace</h1>
 <p>UK time · Up to 50 recent items per list</p>
+${data.databaseWarnings?.length ? `<section role="status"><h2>Database security</h2><ul>
+${data.databaseWarnings.map((warning) => '<li>' + escape(warning) + '</li>').join('')}</ul></section>` : ''}
 ${data.rehearsal ? '' : quickActions()}
 <nav class="summary-links" aria-label="Workspace shortcuts">
 ${data.retention ? `<a href="#reviews"><b>${due}</b>Sales reviews due</a>` : ''}

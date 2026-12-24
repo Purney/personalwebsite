@@ -1,3 +1,4 @@
+import { checkBookingAccess } from '@/lib/database-security';
 import { calendar } from '@/lib/scheduling/google';
 import { configured, matches } from '@/lib/scheduling/security';
 import { database, dueJobs } from '@/lib/scheduling/store';
@@ -23,6 +24,7 @@ export async function GET(request) {
 
     await flushOutbox(db).catch(() => console.error('CRM queue check failed'));
 
+    await checkBookingAccess(db);
     return Response.json({ checked: jobs.length }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return new Response(null, { status: 503 });

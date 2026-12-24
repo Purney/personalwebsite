@@ -1,3 +1,4 @@
+import { reviewDatabases } from '../../../../../packages/crm/server/database-review.js';
 import { timingSafeEqual } from 'node:crypto';
 import { expireClientAccess } from '../../../../../packages/crm/server/client-area.js';
 import { cleanupDevices } from '../../../../../packages/crm/server/native-auth.js';
@@ -30,6 +31,7 @@ export async function GET(request) {
   try {
     const db = recordDatabase();
     const results = await Promise.allSettled([
+      reviewDatabases(db),
       notifyDestination(db, sendAlert), notifyOwner(db, sendAlert), notifyBrief(db, sendAlert), syncWorkspace(db), expireClientAccess(db), remindInvitations(db),
       cleanupDevices(db), deploymentHealth(db).finally(() => dailyReviews(db, sendAlert)),
     ]);

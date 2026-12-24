@@ -1,3 +1,4 @@
+import { ownerProject } from '../../../packages/crm/server/private-fields.js';
 import { verifyOwner } from './verify-owner.js';
 import { allowance, deliverySummary, planSteps, portalDraft, portalSections, projectTerms, projectVersion, saveProject, settlement } from '../../../packages/crm/server/live-project.js';
 import { overviewStyles, portalOverview } from '../../portal/app/onboarding/overview.js';
@@ -542,8 +543,11 @@ export async function projectRoute(request, id, db, actor, fresh = false) {
   const form = (action, label, fields = '') => `<form method="post" autocomplete="off">
     <input type="hidden" name="version" value="${projectVersion(row)}">${fields}
     <button name="action" value="${action}">${label}</button></form>`;
-  const p = row.project;
+  if (row.project) {
+    row.project = ownerProject(id, row.project);
+  }
 
+  const p = row.project;
   const report = await paymentEvidence(db, [row]);
 
   return ownerPage(`<div class="project"><a href="/crm?brief=${id}">← ${row.parentSource ? 'Project' : 'Call'} brief</a>

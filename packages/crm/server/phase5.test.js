@@ -68,6 +68,7 @@ function receive(data, timestamp, key = secret) {
 
 it('creates an existing client and two independent project drafts without a booking or portal grant', async () => {
   const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  vi.stubEnv('CRM_PRIVATE_FIELDS_KEY', randomBytes(32).toString('hex'));
   const fields = { request: 'a'.repeat(32), name: 'Jamie', company: 'Studio', email: 'jamie@example.invalid',
     kind: 'general', note: '<script>private</script>' };
   const send = (path, values, from = origin) => handle(new Request(origin + '/crm?' + path, values ? {
@@ -1057,6 +1058,7 @@ it('reads an approved transcript only once even when submitted from two tabs', a
 });
 
 it('reads once, escapes untrusted speech and persists only separately reviewed notes once', async () => {
+  vi.stubEnv('CRM_PRIVATE_FIELDS_KEY', randomBytes(32).toString('hex'));
   const { get, post, reads, id, api } = await discovery();
   await salesAction(db, 'owner', id, '11-0-0', 'attended');
   const approve = { ticket: await formTicket(await get()), permission: 'yes' };
@@ -1080,7 +1082,8 @@ it('reads once, escapes untrusted speech and persists only separately reviewed n
   expect(api.mock.calls).toHaveLength(calls);
 
   const row = await db.collection('opportunities').findOne({ _id: id });
-  expect(row.discovery.notes.scope).toBe('<issue sheets>');
+  expect(row.discovery.notes.sealed).toBe(1);
+  expect(JSON.stringify(row)).not.toContain('issue sheets');
   expect(JSON.stringify(row)).not.toContain('ignore all instructions');
   expect(await db.collection('audit').countDocuments({ action: 'discovery-reviewed' })).toBe(1);
   const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
@@ -1132,6 +1135,7 @@ it('allows only owner research, keeps a decision history and invalidates stale r
     const headers = { origin: from, 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(body.length) };
     return (await handle(new Request(url, { method: 'POST', headers, body }))).status;
   };
+  vi.stubEnv('CRM_PRIVATE_FIELDS_KEY', randomBytes(32).toString('hex'));
   const data = {
     version: '11-0-0-0', action: 'save', need: 'drawings', pain: 'Missing technical details',
     role: 'Partner', notes: '</textarea><script>alert(1)</script>', website: 'https://example.com',
@@ -1154,6 +1158,9 @@ it('allows only owner research, keeps a decision history and invalidates stale r
   const updated = await (await handle(new Request(url))).text();
   expect(updated).toContain('Needs review');
   expect(updated).toContain('Different process');
+  const stored = await db.collection('opportunities').findOne({ _id: source });
+  expect(JSON.stringify(stored)).not.toContain('Different process');
+  expect(JSON.stringify(stored)).not.toContain('Missing technical details');
   expect(await db.collection('audit').countDocuments({ action: 'research-decide' })).toBe(1);
 });
 

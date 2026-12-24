@@ -1,6 +1,7 @@
+import { reveal } from '../../../packages/crm/server/private-fields.js';
 import { boundedText } from '../../../packages/crm/server/recording-review.js';
 import { actionBar, paymentEvidence } from './pipeline.js';
-import { liveBrief, saveResearch, validSource } from '../../../packages/crm/server/live-research.js';
+import { liveBrief, researchDetails, saveResearch, validSource } from '../../../packages/crm/server/live-research.js';
 import { needLabels, ownerLabels } from '../../../packages/crm/server/research-context.js';
 import { auditPackages } from '../../../packages/crm/server/offers.js';
 import { offers } from '../../../packages/crm/server/research.js';
@@ -122,7 +123,7 @@ function salesPanel(row, path) {
 }
 
 async function render(row, person, path, report, db) {
-  const saved = row.research || {};
+  const saved = researchDetails(row);
   const { brief, context, version, suggested, selected, choice } = liveBrief(row);
   const { guest, differences } = context;
   const sources = saved.sources || {};
@@ -130,7 +131,7 @@ async function render(row, person, path, report, db) {
   const form = `<form method="post" action="${path}"><input type="hidden" name="version" value="${version}">`;
   const questions = brief.questions.map((question) => `<li>${escape(question)}</li>`).join('');
   const history = (row.researchHistory || []).slice().reverse().map((item) =>
-    `<li>${time(item.at)} · ${escape(offers[item.offer])}<p>${escape(item.reason)}</p></li>`
+    `<li>${time(item.at)} · ${escape(offers[item.offer])}<p>${escape(reveal(row._id, ['decision', item.version], item.reason))}</p></li>`
   ).join('');
   const turnover = sources.turnover ? money(Number(sources.turnover)) + ' · year ending ' + sources.period : 'Unknown';
   const evidence = guest.evidence.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('');
@@ -145,7 +146,7 @@ async function render(row, person, path, report, db) {
         row.questions === 'client' ? 'Guest questionnaire' : 'Owner questionnaire'}</p>` : ''}
     ${!disabled && row.questions === 'owner' && !row.prepared && row.start > Date.now() ?
       `<form method="post" action="/crm?clients=questions-${escape(row._id.slice(8))}"><button>Enter pre-qualification answers</button></form>` : ''}
-    ${row.note ? '<p class="reminder">Private notes · ' + escape(row.note) + '</p>' : ''}
+    ${row.note ? '<p class="reminder">Private notes · ' + escape(reveal(row._id, ['manual'], row.note)) + '</p>' : ''}
     ${row.review ? '<mark>Check the company and attendee match before using these notes.</mark>' : ''}
     ${disabled ? '<p>Closed opportunity · Read only</p>' : ''}
     ${actionBar(row, report)}

@@ -1,3 +1,4 @@
+import { reveal } from '../../../packages/crm/server/private-fields.js';
 import { verifyOwner } from './verify-owner.js';
 import { issueBank } from '../../../packages/crm/server/bacs.js';
 import { bankPanel, invoicePath } from './reports/bacs.js';
@@ -255,7 +256,7 @@ function editor(row, person, { choice, latest, revision }, preference) {
     ...initial, ...(template ? { outcome: '', inputs: '', exclusions: '', ...template.fields } : {}),
   };
   const split = serviceSplit(initial.setup, initial.monthly);
-  const notes = row.discovery?.notes;
+  const notes = reveal(row._id, ['discovery', row.discovery?.recording], row.discovery?.notes);
 
   return `<form id="editor" method="post" autocomplete="off">
     <input type="hidden" name="revision" value="${revision}">
