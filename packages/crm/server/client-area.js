@@ -4,7 +4,8 @@ import { check, day, digest } from './commercial.js';
 import { activationKey, invitationDigest } from './invitations.js';
 import { paidProject } from './workspace-sync.js';
 import { liveConfigured, liveReport } from './stripe-live.js';
-import { applyProject, portalDraft, projectTerms, projectVersion, releaseBinding } from './live-project.js';
+import { maintenanceView } from './maintenance.js';
+import { allowance, applyProject, portalDraft, projectTerms, projectVersion, releaseBinding } from './live-project.js';
 import { supportTag } from './usage.js';
 
 export function clientMode(env = process.env) {
@@ -302,6 +303,11 @@ export function clientView(row, member, now) {
   }
 
   data.support = Boolean(p.handover);
+
+  if (p.terms.plan) {
+    data.maintenance = maintenanceView(p, now, allowance);
+  }
+
   data.company = p.terms.customer;
   data.inDelivery = Boolean(p.ready);
   data.version = digest([member, projectVersion(row)]);

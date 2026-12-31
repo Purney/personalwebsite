@@ -18,7 +18,7 @@ const signInHelp = {
   account: 'Choose the registered Google Workspace owner account.',
   signals: 'Google did not provide the required verification details. Check the Google client’s session age and authentication method settings.',
   age: 'The Google sign-in response expired or its timing could not be verified. Start again in this tab.',
-  mfa: 'Google did not confirm two-step verification. To set up your first owner passkey, open the CRM in a new Chrome profile. Choose your password and complete a second Google check. Then open Owner passkey on the dashboard within five minutes.',
+  mfa: 'Google recognised your account but did not confirm a second step. No owner passkey is registered for this login. For one-time setup, open the CRM in a Guest window and use your Google password and a second verification step. Within five minutes, open Owner passkey and confirm creation. You can then use the passkey in your usual browser.',
 };
 
 let records;
@@ -55,6 +55,10 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
     });
 
     if (path === '/auth/start' && post) {
+      if (!url.searchParams.has('reauth') && await auth.resolveOwner(canonical)) {
+        return back();
+      }
+
       return auth.start(canonical);
     }
 
@@ -94,7 +98,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       if (mode === 'confirm' && post && url.searchParams.getAll('security').length === 1 &&
           url.searchParams.getAll('next').length === 1 && url.searchParams.get('next') && await auth.resolveOwner(canonical)) {
         const challenge = await auth.keys.begin(canonical, null, url.searchParams.get('next'));
-        return challenge || screen('crm', 403, 'Register an owner passkey or sign in with fresh Google two-step verification.', 'start');
+        return challenge || screen('crm', 403, 'Register an owner passkey or sign in with fresh Google two-step verification.', 'start?reauth=1');
       }
 
       if (!['verify', 'manage'].includes(mode) || url.searchParams.getAll('security').length !== 1) {
@@ -110,7 +114,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       if (!state) {
         const reason = mode === 'verify' ? signInHelp.challenge :
           'To add or remove an owner passkey, sign in with Google using your password and a second step within the last five minutes. Use a new browser profile if Google skips the second step.';
-        return screen('crm', 200, reason, 'start');
+        return screen('crm', 200, reason, 'start?reauth=1');
       }
 
       const { ownerKeyPage } = await import('./owner-key.js');
@@ -245,6 +249,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
 
     if (!post) {
       const data = await workspace(db);
+
+      if (auth.keys?.registered) {
+        data.ownerPasskey = await auth.keys.registered();
+        data.canRegister = !data.ownerPasskey && await recent();
+      }
 
       if (!rehearsal && db.databaseName === 'crm_records_production') {
         data.databaseWarnings = await databaseWarnings(db);

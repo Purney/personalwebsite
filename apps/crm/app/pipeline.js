@@ -139,7 +139,9 @@ export function nextStep(row, report, now = Date.now()) {
     }
 
     return deal.approval?.hash === latest.hash
-      ? step('Quote approved', 'Record signature', quote + '#agreement')
+      ? latest.terms?.plans && !latest.terms.plan
+        ? step('Plans approved', 'Record plan choice', quote + '#agreement')
+        : step('Quote approved', 'Record signature', quote + '#agreement')
       : step('Quote drafted', 'Review quote', quote);
   }
 

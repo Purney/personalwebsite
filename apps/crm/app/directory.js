@@ -97,8 +97,9 @@ function rowView(row, report, detail) {
   const next = nextStep(row, report);
   const project = row.projectName || offers[row.kind];
   const latest = row.quote?.versions?.at(-1);
-  const price = latest ? '£' + (latest.terms.setup / 100).toFixed(2) + ' setup · £' +
-    (latest.terms.monthly / 100).toFixed(2) + '/month' : '';
+  const price = latest ? '£' + (latest.terms.setup / 100).toFixed(2) + ' setup · ' +
+    (latest.terms.plans && !latest.terms.plan ? latest.terms.plans.length + ' options' :
+      '£' + (latest.terms.monthly / 100).toFixed(2) + '/month') : '';
   const client = row.manual === 'client';
   const contact = row.company || row.name;
 

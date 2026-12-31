@@ -1,3 +1,4 @@
+import { applyPlan, fields as planFields, readPlans } from './maintenance.js';
 import { companyName, registeredOffice, registration } from '../../../lib/company.js';
 import { check, digest, pennies, revise, approve, sign } from './commercial.js';
 import { liveBrief, validSource } from './live-research.js';
@@ -118,7 +119,26 @@ function monthlyServices(form) {
   return services;
 }
 
-function validated(form) {
+function extractPlans(form) {
+  if (!form.has('plan.name')) {
+    return null;
+  }
+
+  const plans = readPlans(form, 35000);
+
+  for (const field of planFields) {
+    form.delete('plan.' + field);
+  }
+
+  check(!form.has('monthly') && !form.has('response'));
+  form.set('monthly', (plans[0].fee / 100).toFixed(2));
+  form.set('response', plans[0].response);
+  return plans;
+}
+
+function validated(input) {
+  const form = new URLSearchParams(input);
+  const plans = extractPlans(form);
   const names = [...Object.keys(descriptions), ...Object.keys(amounts)];
   const options = ['issueMinutes', ...customSlots.flatMap((id) => [id, id + 'Minutes'])];
 
@@ -148,10 +168,12 @@ function validated(form) {
     fields[name] = value;
   }
 
-  return { ...fields, method, services: monthlyServices(form), tax: 'No VAT charged. Supplier is not VAT registered.' };
+  return { ...fields, method, plans, services: monthlyServices(form), tax: 'No VAT charged. Supplier is not VAT registered.' };
 }
 
-export async function saveTemplate(db, actor, form) {
+export async function saveTemplate(db, actor, input) {
+  const form = new URLSearchParams(input);
+  const plans = extractPlans(form);
   const name = form.get('name')?.trim();
   const kind = form.get('kind');
   const version = Number(form.get('version'));
@@ -184,6 +206,10 @@ export async function saveTemplate(db, actor, form) {
 
   check(fields.scope);
   fields.services = monthlyServices(form);
+  if (plans) {
+    fields.plans = plans;
+  }
+
   const template = { name, kind, fields, version: version + 1 };
 
   return db.client.withSession((session) => session.withTransaction(async () => {
@@ -242,7 +268,33 @@ export async function saveQuote(db, actor, id, form) {
         overage: 'We’ll quote separately for work beyond those allowances, new features or changes to the agreed scope. We’ll wait for your approval before starting that work.',
         cancellation: 'You can end the monthly service for an individual project by giving one calendar month’s written notice. Please name the project in your notice. Your other projects will continue under their own agreements. For 60 days after that service ends, you can still view and download documents shared with you for that project.',
       });
+      if (fields.plans) {
+        const terms = next.terms;
+        terms.plans = fields.plans;
+        terms.extras = fields.services;
+        terms.support = 'Hosting, maintenance, security updates and system monitoring are included. Corrections required to deliver the agreed build remain covered separately. Monthly allowances expire at the end of each billing month. Any agreed plan change takes effect at the next agreed billing cycle.';
+
+        if (fields.plans.length === 1) {
+          applyPlan(terms, fields.plans[0]);
+        } else {
+          delete terms.monthly;
+          delete terms.response;
+        }
+      }
+
       next.hash = digest(next.terms);
+    } else if (action === 'choose-plan') {
+      check(exact(form, ['revision', 'action', 'hash', 'selection']) && latest?.terms.binding === binding &&
+        latest.hash === deal.approval?.hash && latest.hash === form.get('hash') && latest.hash === digest(latest.terms) &&
+        latest.terms.expires > now && !latest.terms.plan && latest.terms.plans?.length > 1);
+      const index = form.get('selection');
+      check(/^(0|[1-9]\d?)$/.test(index) && latest.terms.plans[Number(index)]);
+      const terms = structuredClone(latest.terms);
+      terms.version++;
+      terms.comparison = latest.hash;
+      applyPlan(terms, terms.plans[Number(index)]);
+      deal.versions.push({ terms, hash: digest(terms) });
+      deal.approval = null;
     } else if (action === 'record-signature') {
       check(exact(form, ['revision', 'action', 'hash', 'signer', 'signedOn', 'reference', 'verified']) &&
         form.get('verified') === 'yes' && latest?.terms.binding === binding &&
@@ -261,6 +313,7 @@ export async function saveQuote(db, actor, id, form) {
         new Date(signedOn).toISOString().startsWith(signedOn) &&
         signedOn >= date.format(deal.approval.at) && signedOn <= date.format(now));
 
+      check(!latest.terms.plans || latest.terms.plan);
       sign(deal, latest.hash, row.contactId, now);
       Object.assign(deal.signature, { source: 'manual', name: signer, signedOn, reference });
     } else {

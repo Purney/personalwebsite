@@ -111,7 +111,7 @@ export async function businessReport(db, now = Date.now(), selected) {
   const records = db.collection('opportunities').find({ manual: { $ne: 'client' } }, { projection: {
     createdAt: 1, kind: 1, status: 1, 'sales.history.label': 1, 'project.terms.customer': 1,
     'project.deployment.observed': 1, parentSource: 1, projectName: 1,
-    'project.terms.services': 1, 'project.usage.service': 1,
+    'project.terms.plan.name': 1, 'project.terms.services': 1, 'project.usage.service': 1,
     'project.terms.monthly': 1, 'project.costs.amount': 1, 'project.deployment.health': 1,
     'project.inputs.status': 1, 'project.inputs.due': 1, 'project.tickets.status': 1, 'project.tickets.due': 1,
     'project.usage.from': 1, 'project.usage.included': 1, 'project.handover.at': 1, 'project.end': 1,
@@ -254,6 +254,7 @@ export async function businessReport(db, now = Date.now(), selected) {
     }
 
     projects.push(`<article><a href="/crm?project=${row._id}">${escape(p.terms.customer)}${row.projectName ? ' · ' + escape(row.projectName) : ''}</a>
+      ${p.terms.plan ? '<p>' + escape(p.terms.plan.name) + ' · ' + money(p.terms.monthly) + '/month</p>' : ''}
       <p>${money(spent)} costs · ${flags.join(' · ') || 'No pending checks'}</p>
       ${evidence ? `<p>${money(stats.cash - stats.recurring)} setup collected · ${money(stats.recurring)} service collected · ${money(stats.pending)} pending or failed</p>
       <p>${stats.contribution === null ? 'Contribution unavailable. Check receipts, costs and exceptions.' :

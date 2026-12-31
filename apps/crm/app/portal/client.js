@@ -1,6 +1,29 @@
 import { escape } from '../guidance.js';
 import { portalOverview } from '../../../portal/app/onboarding/overview.js';
 
+function maintenancePanel(view, form) {
+  if (!view.maintenance) {
+    return '';
+  }
+
+  const { plan, reset, review, services } = view.maintenance;
+  const date = (value) => new Date(value).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' });
+  const price = (plan.fee / 100).toFixed(2);
+  return `<section><h2>${escape(plan.name)} · £${price}/month</h2>
+    <p>Hosting, maintenance, security updates and monitoring included.</p>
+    <p>${escape(plan.email)} email support · Initial response within ${escape(plan.response)}
+    ${plan.duration ? ' · ' + escape(plan.calls) + ' calls of ' + plan.duration + ' minutes' : ''}</p>
+    ${plan.data ? '<p>' + escape(plan.frequency) + ' data corrections' +
+      (['monthly', 'weekly', 'fortnightly'].includes(plan.frequency.toLowerCase()) ? ' · Next review target ' + date(review) : '') + '</p>' : ''}
+    ${services.length ? '<ul>' + services.map((s) =>
+      '<li>' + escape(s.name) + ' · ' + s.remaining + ' of ' + s.minutes + ' minutes left</li>').join('') +
+      '</ul><p>Allowances reset on ' + date(reset) + '. Unused minutes expire.</p>' : ''}
+    <details><summary>Request a plan change</summary>
+    <p>William will review your request. Billing stays unchanged until you agree new terms for a future billing cycle.</p>
+    ${form('ticket', 'How should your service change?', undefined,
+      '<input required name="text" maxlength="500" value="Maintenance plan change requested — ">')}</details></section>`;
+}
+
 function requestStatus(item) {
   if (item.requested) {
     return item.status === 'rejected' ? 'Update needed' : 'Your input needed';
@@ -142,7 +165,7 @@ export function clientPanel(view) {
     '</ul>' + form('ticket', 'Describe a new issue') + '</section>' : '';
 
   const setup = !demo && !view.support && inputs;
-  const body = setup ? '<div class="setup-grid">' + focus + inputs + '</div>' : focus + review + support + inputs;
+  const body = setup ? '<div class="setup-grid">' + focus + inputs + '</div>' : focus + review + maintenancePanel(view, form) + support + inputs;
 
   return welcome + note + body + overview;
 }

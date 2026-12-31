@@ -1,3 +1,4 @@
+import { comparePlans, interactive, planEditor, tierStyles } from './maintenance.js';
 import { reveal } from '../../../packages/crm/server/private-fields.js';
 import { verifyOwner } from './verify-owner.js';
 import { issueBank } from '../../../packages/crm/server/bacs.js';
@@ -12,7 +13,7 @@ import { ownerPage } from './dashboard.js';
 import { escape, time } from './guidance.js';
 import { approveBilling, billingView, stages } from '../../../packages/crm/server/live-billing.js';
 
-const styles = `
+const styles = tierStyles + `
 .quote{max-width:54rem;overflow-wrap:anywhere}
 .quote section{background:var(--panel);border:1px solid #344462;border-radius:.7rem;padding:1.25rem;margin:1.25rem 0}
 .quote .fees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
@@ -108,35 +109,37 @@ function quoteGuide(row, context, stale) {
 }
 
 function schedule({ terms: t, hash }, approved = false) {
+  const comparison = t.plans && !t.plan;
   const items = { ...t, inputs: t.prerequisites };
 
   return `<section><strong>${approved ? 'Implementation quotation' : 'Private draft'} · Version ${t.version}</strong>
     <h2>${escape(t.projectName || offers[t.offer])} · ${escape(t.customer)}</h2>
     <p>${t.supplier ? `<strong>${escape(t.supplier.companyName)}</strong><br>${escape(t.supplier.registration)}
       <br>Registered office at ${escape(t.supplier.registeredOffice)}<br>` : 'William Purnell Ltd · '}Prepared ${time(t.preparedAt)} UK · Valid until ${time(t.expires)} UK</p>
-    <div class="fees"><b>${money(t.setup)} build</b><b>${money(t.monthly)} per month</b></div>
-    <dl>${Object.entries(descriptions).map(([name, label]) =>
+    <div class="fees"><b>${money(t.setup)} build</b><b>${comparison ? 'Choose one maintenance plan' : money(t.monthly) + ' per month'}</b></div>
+    <dl>${Object.entries(descriptions).filter(([name]) => !t.plans || name !== 'response').map(([name, label]) =>
       `<dt>${label}</dt><dd>${escape(items[name])}</dd>`).join('')}</dl>
     <h3>Payment schedule</h3>
     ${t.paymentVersion === 2 ? `<p>Deposit ${money(t.deposit)} · Balance ${money(t.balance)}. ${escape(t.tax)}</p>
     <p>${escape(t.payment)}</p>` : `<p>${money(t.deposit)} after signature · ${money(t.balance)} before handover.
     Payment due within ${t.invoiceDays} days of invoicing. ${escape(t.tax)}</p>`}
-    <p>${escape(t.serviceStart)} Build plus 12 months of service totals ${money(t.setup + 12 * t.monthly)}.</p>
+    <p>${escape(t.serviceStart)} ${t.plans ? '' : 'Build plus 12 months of service totals ' + money(t.setup + 12 * t.monthly) + '.'}</p>
+    ${t.plans ? '<h3>' + (comparison ? 'Tell William your choice to receive a final version for signing' : 'Selected maintenance plan') + '</h3>' + comparePlans(t, money) : ''}
     <h3>Service and ownership</h3><p>${escape(t.support)}</p>
-    ${t.services?.length ? '<ul>' + t.services.map((item) =>
+    ${(t.extras || t.services)?.length ? '<ul>' + (t.extras || t.services).map((item) =>
       `<li>${escape(item.name)} · ${item.minutes} minutes per billing month</li>`).join('') + '</ul>' :
-      t.services ? '<p>No additional services included.</p>' : ''}
+      !t.plans && t.services ? '<p>No additional services included.</p>' : ''}
     <p>${escape(t.overage)}
     Extra work at ${money(t.hourly)} per hour or ${money(t.daily)} per day.${t.cancellation ? '' : ' One month’s notice to end service.'}</p>
     ${t.cancellation ? `<h3>Ending a project’s monthly service</h3><p>${escape(t.cancellation)}</p>` : ''}
     <p>${escape(t.ownership)}</p>
-    ${approved && t.supplierSignatory ? `<div class="signatory">
+    ${!comparison && approved && t.supplierSignatory ? `<div class="signatory">
       <h3>Signed on behalf of ${escape(t.supplier.companyName)}</h3>
       <p>Name: ${escape(t.supplierSignatory)}</p>
       <p>Signature: <span></span></p>
       <p>Date: <span></span></p>
     </div>` : ''}
-    ${approved && t.clientSignatureBlock ? `<div class="signatory">
+    ${!comparison && approved && t.clientSignatureBlock ? `<div class="signatory">
       <h3>Signed on behalf of ${escape(t.customer)}</h3>
       <p>Full name: <span></span></p>
       <p>Role: <span></span></p>
@@ -162,11 +165,12 @@ function templateEditor(item) {
     <label>Base service<select name="kind"><option value="general">Workflow automation</option>
       <option value="detail"${kind === 'detail' ? ' selected' : ''}>Technical Document Search</option></select></label>
     <p>Use reusable wording only. Leave out client names, files and private details. Only the name and deliverables are required.</p>
-    ${Object.entries(descriptions).filter(([id]) => id !== 'customer').map(([id, label]) =>
+    ${Object.entries(descriptions).filter(([id]) => id !== 'customer' && id !== 'response').map(([id, label]) =>
       `<label>${label}<textarea name="${id}" maxlength="1200" rows="${id === 'scope' ? 5 : 2}"${id === 'scope' ? ' required' : ''}>${escape(fields[id] || '')}</textarea></label>`).join('')}
+    ${planEditor(item ? fields : {})}
     ${monthlyOptions(fields.services ? fields : null)}
     <h3>Default fees in GBP</h3><p>Leave blank to use the CRM pricing guidance for each project.</p>
-    <div class="fees">${Object.entries(amounts).map(([id, label]) => `<label>${label}
+    <div class="fees">${Object.entries(amounts).filter(([id]) => id !== 'monthly').map(([id, label]) => `<label>${label}
       <input type="number" name="${id}" min="${({ setup: guide.minimum, monthly: guide.monthly }[id] || 1) / 100}"
         max="9999999.99" step="0.01" value="${fields[id] ? (fields[id] / 100).toFixed(2) : ''}"></label>`).join('')}</div>
     <button>${item ? 'Save template changes' : 'Create template'}</button></form>`;
@@ -190,11 +194,11 @@ export async function templatePage(request, db, actor) {
 
   const items = await templates(db);
 
-  return ownerPage(`<div class="quote"><h1>Quote templates</h1>
+  return interactive(ownerPage(`<div class="quote"><h1>Quote templates</h1>
     <p>Choose a template under New project on a <a href="/crm?clients=all">client record</a>. Changes apply to future projects only.</p>
     <section><details id="new"${items.length ? '' : ' open'}><summary>New quote template</summary>${templateEditor()}</details></section>
     ${items.map((item) => `<section><details><summary>${escape(item.name)} · Version ${item.version}</summary>
-      ${templateEditor(item)}</details></section>`).join('')}</div>`, styles, 'Quote templates');
+      ${templateEditor(item)}</details></section>`).join('')}</div>`, styles, 'Quote templates'));
 }
 
 export async function newProjectForm(row, db) {
@@ -217,12 +221,12 @@ export async function newProjectForm(row, db) {
 }
 
 function monthlyOptions(previous) {
-  const services = previous?.services ?? [];
+  const services = previous?.extras ?? previous?.services ?? [];
   const issue = services.find((item) => item.id === 'issue');
   const include = issue || (previous && !previous.services);
 
-  return `<section><h2>Monthly services</h2>
-    <p>Hosting, security updates and fixes within scope are included. Optional services use the monthly fee below. Adjust that fee yourself if needed.</p>
+  return `<section><h2>Extras shared by all plans</h2>
+    <p>These allowances are in addition to each plan’s limits. Include them in the plan prices.</p>
     <label><input type="checkbox" name="issue" value="yes"${include ? ' checked' : ''}> Include issue-sheet processing</label>
     <label>Minutes per billing month if included
       <input name="issueMinutes" type="number" min="1" max="44640" value="${issue?.minutes ?? 120}"></label>
@@ -264,9 +268,9 @@ function editor(row, person, { choice, latest, revision }, preference) {
     ${notes ? `<details><summary>Private discovery notes · excluded from quote</summary>
       ${Object.values(notes).filter(Boolean).map((note) => `<p>${escape(note)}</p>`).join('')}</details>` : ''}
     <p>Confirm each deliverable, archive limit, licence and dependency. Include only wording suitable for the client.</p>
-    ${Object.entries(descriptions).map(([name, label]) => `<label>${label}
+    ${Object.entries(descriptions).filter(([name]) => name !== 'response').map(([name, label]) => `<label>${label}
       <textarea name="${name}" required rows="${name === 'scope' ? 5 : 2}" maxlength="${name === 'customer' ? 160 : 1200}">${escape(values[name] || '')}</textarea></label>`).join('')}
-    </section>${monthlyOptions(previous || template?.fields)}<section><h2>Fees in GBP</h2>
+    </section>${planEditor(previous || template?.fields)}${monthlyOptions(previous || template?.fields)}<section><h2>Fees in GBP</h2>
     <p>Suggested for this client · <b>${money(initial.setup)} setup and ${money(initial.monthly)} monthly</b></p>
     ${split ? `<p>For ongoing support, consider <b>${money(split.setup)} setup and ${money(split.monthly)} monthly</b>.
       Both options total ${money(initial.setup + 12 * initial.monthly)} in year one. The monthly rate continues after that.</p>` : ''}
@@ -277,7 +281,7 @@ function editor(row, person, { choice, latest, revision }, preference) {
       <option value="Stripe"${method === 'Stripe' ? ' selected' : ''}>Stripe invoices and automatic monthly payments</option>
       <option value="BACS"${method === 'BACS' ? ' selected' : ''}>BACS for all invoices, including monthly service</option></select></label>
     <p>Signing locks this choice. Bank transfers require manual confirmation after each payment clears.</p>
-    <div class="fees">${Object.entries(amounts).map(([name, label]) => `<label>${label}
+    <div class="fees">${Object.entries(amounts).filter(([name]) => name !== 'monthly').map(([name, label]) => `<label>${label}
       <input name="${name}" required type="number" step="0.01" min="${({ setup: guide.minimum, monthly: guide.monthly }[name] || 1) / 100}"
       max="9999999.99" value="${(values[name] / 100).toFixed(2)}"></label>`).join('')}</div>
     <p>50% deposit · Balance before handover · No VAT · 14 days to accept and 14 days to pay.</p>
@@ -287,6 +291,16 @@ function editor(row, person, { choice, latest, revision }, preference) {
 }
 
 function signatureReview(row, latest, revision) {
+  if (latest.terms.plans && !latest.terms.plan) {
+    return `<section class="internal" id="agreement"><h2>Record the client’s choice</h2>
+      <p>Share the printed comparison. After the client chooses, prepare a final version for approval and signature. The expiry date stays the same.</p>
+      <form method="post"><input type="hidden" name="revision" value="${revision}">
+      <input type="hidden" name="hash" value="${latest.hash}">
+      <label>Client’s chosen plan<select required name="selection"><option value="">Choose a plan</option>
+      ${latest.terms.plans.map((plan, i) => `<option value="${i}">${escape(plan.name)} · ${money(plan.fee)}/month</option>`).join('')}
+      </select></label><button name="action" value="choose-plan">Prepare final version</button></form></section>`;
+  }
+
   return `<p id="agreement">Approved internally · ${time(row.quote.approval.at)} UK. Print this quote or save it as PDF with browser headers and footers off.</p>
     <form method="post" autocomplete="off">
       <input type="hidden" name="revision" value="${revision}">
@@ -414,7 +428,7 @@ export async function quoteRoute(request, id, db, actor, fresh = false) {
     contactId: row.contactId, _id: { $ne: id }, $or: [{ _id: family }, { parentSource: family }],
   }, { projection: { projectName: 1, kind: 1, 'quote.signature.hash': 1 } }).sort({ createdAt: -1 }).toArray() : [];
 
-  return ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← ${row.parentSource ? 'Project' : 'Call'} brief</a><h1>${row.projectName ? escape(row.projectName) : 'Implementation quote'}</h1>
+  return interactive(ownerPage(`<div class="quote"><a href="/crm?brief=${id}">← ${row.parentSource ? 'Project' : 'Call'} brief</a><h1>${row.projectName ? escape(row.projectName) : 'Implementation quote'}</h1>
     ${siblings.length ? '<details class="internal"><summary>Other projects for this client</summary><ul>' +
       siblings.map((item) => `<li><a href="/crm?quote=${escape(item._id)}">${escape(item.projectName || offers[item.kind] || 'Original project')}</a>
         · ${item.quote?.signature ? 'Signed' : 'Open quote'}</li>`).join('') + '</ul></details>' : ''}
@@ -433,5 +447,5 @@ export async function quoteRoute(request, id, db, actor, fresh = false) {
     <div id="billing">${signature && latest.terms.method === 'BACS'
       ? await bankPanel(row, db, fresh) : billingPanel(await billingView(db, row, person), row, person, fresh)}</div>
     ${history.map((item) => `<details><summary>Superseded version ${item.terms.version}</summary>${schedule(item)}</details>`).join('')}
-    ${reason ? '' : editor(row, person, context, preference?.method)}</div>`, styles, 'Implementation quote and billing');
+    ${reason ? '' : editor(row, person, context, preference?.method)}</div>`, styles, 'Implementation quote and billing'));
 }

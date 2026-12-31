@@ -146,6 +146,134 @@ it('separates BACS receipts from invoices, Stripe and client access', async () =
   expect(await db.collection('preferences').countDocuments({ _id: /^live-binding:/ })).toBe(0);
 });
 
+it.runIf(process.env.CRM_BROWSER_TEST === 'true')('edits maintenance options in the mobile template form under its real script policy', async () => {
+  const { chromium } = await import('@playwright/test');
+  const { templatePage } = await import('../../../apps/crm/app/quote.js');
+  const browser = await chromium.launch({ channel: 'chrome' });
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const response = await templatePage(new Request(origin), db, 'owner');
+    const body = await response.text();
+    await page.route('**/*', (route) => route.request().isNavigationRequest()
+      ? route.fulfill({ body, headers: Object.fromEntries(response.headers) }) : route.abort());
+    await page.goto(origin + '/crm?report=templates');
+    const plans = page.locator('[data-list] fieldset');
+    expect(await plans.count()).toBe(2);
+    await page.getByText('Add custom plan').click();
+    expect(await plans.count()).toBe(3);
+    await plans.last().getByLabel('Plan name').fill('Custom');
+    await plans.first().getByText('Remove plan').click();
+    await page.getByText('Estimate monthly profitability').click();
+    await page.locator('[data-rate]').fill('30');
+    await page.locator('[data-cost]').fill('15');
+    expect(await plans.first().innerText()).toContain('Estimated monthly contribution');
+    const form = await page.locator('[data-plans]').evaluate((node) => new URLSearchParams(new FormData(node.closest('form'))).toString());
+    const values = new URLSearchParams(form);
+    expect(values.getAll('plan.name')).toEqual(['Enhanced', 'Custom']);
+    values.set('name', 'Sample');
+    values.set('scope', 'Deliverables');
+    const result = await templatePage(new Request(origin, { method: 'POST', body: values }), db, 'owner');
+    expect(result.status).toBe(303);
+    const template = await db.collection('preferences').findOne({ name: 'Sample' });
+    expect(template.fields.plans.map((p) => p.fee)).toEqual([55000, 35000]);
+    await plans.last().getByText('Remove plan').click();
+    expect(await plans.first().getByText('Remove plan').isDisabled()).toBe(true);
+  } finally {
+    await browser.close();
+  }
+});
+
+it('keeps comparison quotes out of billing and locks the chosen plan to one project', async () => {
+  const { addManual } = await import('./manual-intake.js');
+  const { addProject, saveQuote } = await import('./live-quotes.js');
+  const { defaults, maintenanceView } = await import('./maintenance.js');
+  const { allowance } = await import('./live-project.js');
+  const { ukToday } = await import('./bank.js');
+  const { clientPanel } = await import('../../../apps/crm/app/portal/client.js');
+  const contactId = await addManual(db, 'owner', 'client', new URLSearchParams({
+    request: '7'.repeat(32), kind: 'general', name: 'Sam', email: 'sam@example.invalid', company: 'Sample',
+  }));
+  const records = db.collection('opportunities');
+  const parent = await records.findOne({ contactId });
+  const id = await addProject(db, 'owner', parent._id, new URLSearchParams({
+    revision: quoteContext(parent).revision, name: 'Search', kind: 'detail', action: 'new-project',
+  }));
+  const read = () => records.findOne({ _id: id });
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner' }, () => db);
+  const html = async () => (await handle(new Request(origin + '/crm?quote=' + id))).text();
+  const submit = async (values, plans = []) => {
+    const form = new URLSearchParams({ revision: quoteContext(await read()).revision, ...values });
+
+    for (const plan of plans) {
+      for (const [key, value] of Object.entries(plan)) {
+        form.append('plan.' + key, key === 'fee' ? value / 100 : value);
+      }
+    }
+
+    return saveQuote(db, 'owner', id, form);
+  };
+
+  const draft = {
+    action: 'revise', method: 'BACS', reviewed: 'yes', customer: 'Example', outcome: 'Search', target: 'May',
+    issueMinutes: '90', custom1: '', custom1Minutes: '', custom2: '', custom2Minutes: '', custom3: '', custom3Minutes: '',
+    scope: 'Index data', inputs: 'Sheets', exclusions: 'Images', acceptance: 'Demo',
+    setup: '2750.01', hourly: '50', daily: '350',
+  };
+  const [base, plus] = defaults();
+  expect(await html()).toContain('Add custom plan');
+  await expect(submit(draft, [base, base])).rejects.toThrow();
+  await expect(submit(draft, [{ ...plus, fee: 54999 }])).rejects.toThrow();
+  await submit(draft, [base]);
+  expect((await read()).quote.versions[0].terms.monthly).toBe(35000);
+  await submit(draft, [base, { ...plus, fee: 62500 }, { ...base, name: '<Custom>' }]);
+  const comparison = quoteContext(await read()).latest;
+  const hash = comparison.hash;
+  expect(comparison.terms.monthly).toBeUndefined();
+  await submit({ action: 'approve', hash });
+  const rendered = await html();
+  expect(rendered).toContain('Record the client’s choice');
+  expect(rendered).not.toContain('Signed on behalf');
+  expect(rendered).not.toContain('<Custom>');
+  expect(rendered).not.toContain('NaN');
+  const signature = { action: 'record-signature', signer: 'Sam', reference: 'Ref', verified: 'yes', signedOn: ukToday() };
+  await expect(submit({ ...signature, hash })).rejects.toThrow();
+  await expect(submit({ action: 'choose-plan', hash, selection: '3' })).rejects.toThrow();
+  await submit({ action: 'choose-plan', hash, selection: '1' });
+  const final = quoteContext(await read()).latest;
+  expect(final.terms.expires).toBe(comparison.terms.expires);
+  expect(final.terms.monthly).toBe(62500);
+  await expect(submit({ ...signature, hash: final.hash })).rejects.toThrow();
+  await submit({ action: 'approve', hash: final.hash });
+  await submit({ ...signature, hash: final.hash });
+  await expect(submit(draft, [base])).rejects.toThrow();
+  const row = await read();
+  expect(row.quote.versions[1]).toEqual(comparison);
+  expect(row.quote.signature.hash).toBe(digest(row.quote.terms));
+  expect(await records.findOne({ _id: parent._id })).toEqual(parent);
+
+  const at = Date.UTC(2027, 0, 31);
+  const project = { terms: row.quote.terms, handover: { at }, usage: [{ service: 'fixes', from: at, included: 60 }] };
+  const maintenance = maintenanceView(project, at + 1000, allowance);
+  expect(maintenance.services.map((s) => s.remaining)).toEqual([180, 240]);
+  expect(maintenance.reset).toBe(Date.UTC(2027, 1, 28));
+  expect(allowance(project, maintenance.reset, 'fixes').remaining).toBe(240);
+  const panel = clientPanel({ support: true, maintenance, messages: [], requests: [] });
+  expect(panel).toContain('Enhanced · £625.00');
+  expect(panel).toContain('180 of 240');
+  expect(panel).not.toContain('Essential');
+});
+
+it('reuses verified CRM sessions while allowing explicit reauthentication', async () => {
+  const start = vi.fn(async () => new Response(null, { status: 200 }));
+  const handle = ownerRoutes({ resolveOwner: async () => 'owner', start }, () => db);
+  const post = (suffix) => handle(new Request(origin + '/crm/auth/start' + suffix, { method: 'POST', headers: { origin } }));
+  expect((await post('')).headers.get('location')).toBe(origin + '/crm');
+  expect(start).not.toHaveBeenCalled();
+  expect((await post('?reauth=1')).status).toBe(200);
+  expect(start).toHaveBeenCalledOnce();
+});
+
 it('runs BACS from a signed quote through partial payments, handover, monthly billing and corrections', async () => {
   const { addManual } = await import('./manual-intake.js');
   const { addProject, saveQuote } = await import('./live-quotes.js');

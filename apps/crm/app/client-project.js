@@ -420,7 +420,11 @@ function support(p, form) {
   }
 
   const closed = queue.slice(pending.length);
-  const service = active ? `<p>Response terms · ${escape(p.terms.response || 'Check the agreement')}. Quote new work separately.</p>
+  const tier = p.terms.plan;
+  const details = tier ? `<h3>${escape(tier.name)} · £${(tier.fee / 100).toFixed(2)}/month</h3>
+    <p>${escape(tier.email)} email support${tier.duration ? ' · ' + escape(tier.calls) + ' calls of ' + tier.duration + ' minutes' : ''}
+    ${tier.data ? ' · ' + escape(tier.frequency) + ' data corrections' : ''}</p>` : '';
+  const service = active ? `${details}<p>Response terms · ${escape(p.terms.response || 'Check the agreement')}. Quote new work separately.</p>
     ${p.end ? '' : '<details><summary>Set response clock</summary>Use only for continuous hours agreed with this client. Use manual dates for working hours.' +
       form('response-hours', 'Save for future tickets', input('hours', 'Elapsed hours (0 restores manual dates)', 'number')) + '</details>'}
     ${now >= p.handover.at ? serviceSummary(p, now) : ''}

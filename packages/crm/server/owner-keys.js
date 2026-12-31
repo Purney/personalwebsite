@@ -27,6 +27,11 @@ export function ownerKeys({
     ...context, _id: 'step:' + cookieId(request, name), expiresAt: { $gt: new Date() },
   });
 
+  async function registered() {
+    const user = await identity(ownerSubject);
+    return Boolean(user && await credentials.findOne(binding(user), { projection: { _id: 1 } }));
+  }
+
   async function valid(user, key) {
     return Boolean(await credentials.findOne({ ...binding(user), key }));
   }
@@ -182,15 +187,16 @@ export function ownerKeys({
       }
 
       const { id, publicKey, counter } = result.registrationInfo.credential;
+      const key = random();
       await credentials.insertOne({
-        ...filter, key: random(), id, publicKey: Buffer.from(publicKey).toString('base64'), counter,
+        ...filter, key, id, publicKey: Buffer.from(publicKey).toString('base64'), counter,
       });
 
-      return respond(204);
+      return await valid(current.user, key) ? respond(204) : denied();
     } catch {
       return denied();
     }
   }
 
-  return { begin, clear, cancel, valid, view, submit };
+  return { begin, clear, cancel, registered, valid, view, submit };
 }

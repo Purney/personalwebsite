@@ -144,6 +144,10 @@ export function dashboard(data) {
 
   return ownerPage(`<div class="desk"><h1>Owner workspace</h1>
 <p>UK time · Up to 50 recent items per list</p>
+${data.ownerPasskey === false ? `<section role="status"><h2>Set up your owner passkey</h2>
+<p>There’s no owner passkey on file. Register one to finish signing in when Google skips its second step.</p>
+${data.canRegister ? '<a href="/crm?security=manage">Create an owner passkey now →</a>' :
+  'Sign in again with fresh Google two-step verification to register a passkey.'}</section>` : ''}
 ${data.databaseWarnings?.length ? `<section role="status"><h2>Database security</h2><ul>
 ${data.databaseWarnings.map((warning) => '<li>' + escape(warning) + '</li>').join('')}</ul></section>` : ''}
 ${data.rehearsal ? '' : quickActions()}
