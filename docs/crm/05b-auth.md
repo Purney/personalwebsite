@@ -1,16 +1,19 @@
 # Phase 5B · Private sign-in runbook
 
-## Live owner access · 17 December 2026
+## Live owner access · Direct passkeys
 
-Use [the owner workspace](https://www.william-purnell.com/crm) in a normal browser. Choose the pinned Workspace account. A fresh signed Google response with MFA opens the dashboard. If the authentication methods omit MFA, complete the second step with the registered owner passkey. Missing authentication signals, an unverified email, wrong domain or different subject still block access.
+Open [the owner workspace](https://www.william-purnell.com/crm) and choose **Sign in with passkey**. Use Windows Hello, or choose another device and scan the desktop QR code with the nearby iPhone. Enable Bluetooth on both devices. The browser controls the available choices. Select the CRM owner credential if prompted to choose between portal and owner keys.
 
 ### First setup or lost owner device
 
-1. Start with a fresh Google login. If Google skips the second step, use a separate Chrome profile and choose password followed by a second check. Use a passkey provider available in your usual browser or save the passkey on your phone.
-2. Within five minutes of Google two-step verification open [Owner passkey](https://www.william-purnell.com/crm?security=manage). Choose **Create owner passkey** and confirm the device prompt. Wait for confirmation.
-3. For a lost device use the same fresh Google MFA process, then choose **Remove owner passkey**. Removal invalidates dependent sessions on their next request. Set up the replacement from the same menu. A fallback session cannot manage credentials.
+1. Open **First setup or lost your passkey?** and sign in with the pinned Workspace account. For registration Google must confirm MFA within the last five minutes. If Google reuses an old sign-in, use a fresh browser profile and choose the password followed by a second check. A passkey saved for Google alone cannot sign in directly to the CRM.
+2. Open [Owner passkey](https://www.william-purnell.com/crm?security=manage). Name the device, choose **Create owner passkey**, then select Windows Hello or a phone. Wait for the saved confirmation. Use **Refresh list or add another passkey** to register an independent second credential.
+3. To revoke a lost key, authenticate with a different registered key or fresh Google MFA. Select the removal button for that key. All sessions tied to it lose access, including sessions on other devices using the same synced credential. The current session cannot remove its own key. Remove the local credential from your password manager separately.
+4. Changes require verification within five minutes. If no registered method is available, use Google MFA for recovery. No password-only, email-only or portal login can enrol an owner key.
 
-The CRM stores one credential per owner version in the owner authentication database. Preserve the durable `owner-key:` record in `login_limits` when clearing rate buckets. It contains public verification material and has no expiry field. Incrementing the identity version invalidates existing enrolment. Each fallback challenge expires after five minutes and can be submitted once. Run the Chrome rehearsal with CRM_BROWSER_TEST=true and the auth.test.js suite using synthetic Google responses.
+The CRM permits up to ten keys per owner version. Preserve all durable `owner-key:` records in `login_limits` when clearing rate buckets. They contain public verification material, labels and timestamps. The original single-key record is the first slot. Incrementing the identity version invalidates existing enrolments. Each direct challenge expires after five minutes and can be submitted once. The server checks the owner binding, RP ID, origin, credential, signature, user verification and counter before issuing an owner session. Sign-in options omit device identifiers. The owner login never grants client access.
+
+Run auth.test.js with CRM_BROWSER_TEST=true for the Chrome rehearsal. Use scripts/crm-release-check.mjs for public sign-in, origin and challenge checks. Personal device enrolment and QR approval require the owner.
 
 Google's [security bundle](https://developers.google.com/identity/siwg/security-bundle) reports the last Google sign-in and does not support forced reauthentication. Accept a previously authenticated Google session regardless of age only when a newly issued token proves MFA for the pinned owner. The challenge expires after five minutes. The token must match the state-bound nonce and audience, be at most five minutes old and be issued within the challenge window allowing 30 seconds of clock skew. The login still uses PKCE and one-time state. A person using an unlocked browser with that Google session could re-enter the CRM without a second prompt. Lock the device and sign out of Google on shared devices.
 

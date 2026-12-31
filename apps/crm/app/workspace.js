@@ -95,6 +95,10 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
     if (auth.keys && url.searchParams.has('security')) {
       const mode = url.searchParams.get('security');
 
+      if (mode === 'signin' && post && url.searchParams.getAll('security').length === 1) {
+        return auth.keys.direct(canonical);
+      }
+
       if (mode === 'confirm' && post && url.searchParams.getAll('security').length === 1 &&
           url.searchParams.getAll('next').length === 1 && url.searchParams.get('next') && await auth.resolveOwner(canonical)) {
         const challenge = await auth.keys.begin(canonical, null, url.searchParams.get('next'));
@@ -112,6 +116,11 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       const state = await auth.keys.view(canonical, mode);
 
       if (!state) {
+        if (mode === 'manage' && await auth.resolveOwner(canonical) && await auth.keys.registered()) {
+          return screen('crm', 200, 'Confirm with a registered passkey to manage your devices. For recovery use fresh Google two-step verification.', 'start?reauth=1', null,
+            '<form method="post" action="/crm?security=confirm&amp;next=security%3Dmanage"><button>Verify with owner passkey</button></form>');
+        }
+
         const reason = mode === 'verify' ? signInHelp.challenge :
           'To add or remove an owner passkey, sign in with Google using your password and a second step within the last five minutes. Use a new browser profile if Google skips the second step.';
         return screen('crm', 200, reason, 'start?reauth=1');
@@ -127,7 +136,12 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
       const hint = url.searchParams.get('signin');
       const message = Object.hasOwn(signInHelp, hint)
         ? signInHelp[hint]
-        : 'Choose your Google Workspace owner account. If Google skips two-step verification, use your registered owner passkey.';
+        : 'Use Windows Hello, or choose another device and scan the QR code with your iPhone.';
+
+      if (auth.keys?.direct && !post) {
+        const { ownerKeyPage } = await import('./owner-key.js');
+        return ownerKeyPage({ mode: 'direct', message });
+      }
 
       return screen('crm', post ? 403 : 200, message, 'start');
     }

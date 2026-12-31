@@ -328,12 +328,32 @@ it('restricts owner enrolment to fresh Google MFA and consumes fallback attempts
   expect(await auth.keys.view(step, 'verify')).toBeNull();
 
   const expired = await start();
-  await db.collection('login_attempts').updateMany({ key: 'test' }, { $set: { expiresAt: new Date(0) } });
+  await db.collection('login_attempts').updateMany({ keys: 'test' }, { $set: { expiresAt: new Date(0) } });
   expect(await auth.keys.view(expired, 'verify')).toBeNull();
   expect(await db.collection('sessions').countDocuments()).toBe(2);
 });
 
-it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey in Chrome after signed Google proof', async () => {
+it('keeps direct challenges private, short-lived, origin checked and independent of Google', async () => {
+  const { auth, origin } = await googleOwner(['pwd']);
+  const start = (from) => auth.keys.direct(new Request(origin, {
+    method: 'POST', headers: { origin: from, 'content-type': 'application/json' },
+  }));
+  expect((await start('https://other.example')).status).toBe(403);
+  const challenge = await start(origin);
+  const options = await challenge.json();
+  expect(options.userVerification).toBe('required');
+  expect(options.allowCredentials || []).toEqual([]);
+  expect(challenge.headers.get('cache-control')).toContain('no-store');
+  const cookie = challenge.headers.getSetCookie()[0].split(';')[0];
+  const request = new Request(origin, { headers: { cookie } });
+  expect(await auth.resolveOwner(request)).toBeNull();
+  expect(await auth.keys.view(request, 'manage')).toBeNull();
+  await db.collection('login_attempts').updateMany({ direct: true }, { $set: { expiresAt: new Date(0) } });
+  expect(await auth.keys.view(request, 'verify')).toBeNull();
+  expect(await db.collection('sessions').countDocuments()).toBe(0);
+});
+
+it.runIf(process.env.CRM_BROWSER_TEST === 'true')('registers and revokes independent owner passkeys and signs in directly with device verification', async () => {
   const { chromium } = await import('@playwright/test');
   const { auth, login, origin } = await googleOwner(['mfa']);
   const { ownerKeyPage } = await import('../../../apps/crm/app/owner-key.js');
@@ -345,12 +365,14 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey
     page.setDefaultTimeout(6000);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+    const addDevice = () => cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
       protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
       isUserVerified: true, automaticPresenceSimulation: true,
     } });
 
+    const first = await addDevice();
     let current = fresh;
+    let direct = false;
     let signedIn;
     let replay;
     await page.route('**/*', async (route) => {
@@ -363,12 +385,12 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey
 
       const mode = url.searchParams.get('security');
 
-      if (!mode) {
+      if (!mode && !direct) {
         return route.fulfill({ body: 'Returned to CRM' });
       }
 
       if (source.method() === 'GET') {
-        const view = await auth.keys.view(current, mode);
+        const view = mode ? await auth.keys.view(current, mode) : { mode: 'direct', message: 'Use Windows Hello' };
         const pageResponse = await ownerKeyPage(view);
         return route.fulfill({ headers: Object.fromEntries(pageResponse.headers), body: await pageResponse.text() });
       }
@@ -377,10 +399,18 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey
         method: 'POST', headers: { ...await source.allHeaders(), cookie: current.headers.get('cookie') },
         body: source.postData(),
       });
+
+      if (mode === 'signin') {
+        const start = await auth.keys.direct(request);
+        current = new Request(origin, { headers: { cookie: start.headers.getSetCookie()[0].split(';')[0] } });
+        return route.fulfill({ json: await start.json() });
+      }
+
       replay = request.clone();
       const result = await auth.keys.submit(request, mode);
 
       if (mode === 'verify' && result.status === 204) {
+        direct = false;
         signedIn = new Request(origin, { headers: { cookie: result.headers.getSetCookie()[1].split(';')[0] } });
       }
 
@@ -408,15 +438,58 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('uses a separate owner passkey
     await page.getByText('Verify with owner passkey').click();
     await page.waitForURL(origin + '/crm?report=payments');
     expect(await auth.recentOwner(signedIn)).toBe(identityId);
-    expect(await auth.keys.view(signedIn, 'manage')).toBeNull();
+    expect((await auth.keys.view(signedIn, 'manage')).list[0].current).toBe(true);
     expect((await auth.keys.submit(replay, 'verify')).status).toBe(403);
 
-    current = fresh;
+    const firstSession = signedIn;
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', first);
+    const second = await addDevice();
+    current = signedIn;
+    await page.goto(origin + '/crm?security=manage');
+    await page.locator('#label').fill('Phone');
+    await page.getByText('Create owner passkey').click();
+    await page.getByText(/Owner passkey saved/).waitFor();
+    expect((await auth.keys.view(current, 'manage')).list).toHaveLength(2);
+
+    const signIn = async () => {
+      direct = true;
+      current = new Request(origin);
+      await page.goto(origin + '/crm');
+      await page.getByText('Sign in with passkey').click();
+      await page.getByText('Returned to CRM').waitFor();
+      expect(await auth.recentOwner(signedIn)).toBe(identityId);
+    };
+
+    await signIn();
+    expect((await auth.keys.submit(replay, 'verify')).status).toBe(403);
+    const phoneSession = signedIn;
+    current = phoneSession;
     await page.goto(origin + '/crm?security=manage');
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Remove owner passkey' }).click();
     await page.getByText('Owner passkey removed.').waitFor();
-    expect(await auth.resolveOwner(signedIn)).toBeNull();
+    expect(await auth.resolveOwner(firstSession)).toBeNull();
+    expect(await auth.resolveOwner(phoneSession)).toBe(identityId);
+    expect((await auth.keys.view(phoneSession, 'manage')).list).toMatchObject([{ label: 'Phone', current: true }]);
+    await signIn();
+
+    await cdp.send('WebAuthn.setUserVerified', { ...second, isUserVerified: false });
+    const start = await auth.keys.direct(new Request(origin, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    }));
+    const options = await start.json();
+    const cookie = start.headers.getSetCookie()[0].split(';')[0];
+    const unverified = await page.evaluate(async (challenge) => {
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(challenge);
+      publicKey.userVerification = 'discouraged';
+      const credential = await navigator.credentials.get({ publicKey });
+      return credential.toJSON();
+    }, options);
+    const attempt = new Request(origin, {
+      method: 'POST', headers: { origin, cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(unverified),
+    });
+    expect((await auth.keys.submit(attempt, 'verify')).status).toBe(403);
   } finally {
     await browser.close();
   }

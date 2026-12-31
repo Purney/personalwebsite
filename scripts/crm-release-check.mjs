@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const origin = 'https://www.william-purnell.com';
 const pages = [
   ['/', null],
-  ['/crm', 'Sign in with Google'],
+  ['/crm', 'Sign in with passkey'],
   ['/crm?report=invoice-' + 'a'.repeat(64), 'Sign in with Google'],
   ['/crm?report=payments', 'Sign in with Google'],
   ['/crm?report=templates', 'Sign in with Google'],
@@ -43,6 +43,23 @@ for (const [path, expected] of pages) {
 
   console.log('Passed', path);
 }
+
+const ownerStart = (from) => fetch(origin + '/crm?security=signin', {
+  method: 'POST', redirect: 'error', headers: { Origin: from, 'Content-Type': 'application/json' },
+  body: '{}', signal: AbortSignal.timeout(30000),
+});
+
+assert.equal((await ownerStart('https://example.invalid')).status, 403);
+const ownerChallenge = await ownerStart(origin);
+assert.equal(ownerChallenge.status, 200);
+assert.match(ownerChallenge.headers.get('cache-control'), /no-store/);
+assert.match(ownerChallenge.headers.get('set-cookie'), /__Host-crm-step=.+Secure; HttpOnly/);
+assert.doesNotMatch(ownerChallenge.headers.get('set-cookie'), /crm-session/);
+const ownerOptions = await ownerChallenge.json();
+assert.equal(ownerOptions.rpId, new URL(origin).hostname);
+assert.equal(ownerOptions.userVerification, 'required');
+assert.deepEqual(ownerOptions.allowCredentials || [], []);
+console.log('Passed direct owner challenge, origin and device privacy checks');
 
 const endpoint = origin + '/portal/device';
 const submit = (action, from = origin) => fetch(endpoint, {
