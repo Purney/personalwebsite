@@ -16,7 +16,7 @@ export function screen(app, status, message, action, fingerprint, controls = '')
 ${workspaceStyle}
 </style></head><body class="entry"><main>${brand}
 <h1>${title}</h1><p>${message}</p>${registration}${controls}
-${controls && action === 'start' ? '<details><summary>First setup or lost your passkey?</summary><p>Use your Workspace password and a second Google check. Open Owner passkey within five minutes to register a device.</p>' + form + '</details>' : form}
+${controls && action === 'start' ? '<details><summary>Lost your passkey? Use Google MFA</summary><p>Use your Workspace password and a second Google check. Open Owner passkey within five minutes to register a device.</p>' + form + '</details>' : form}
 ${action === 'start' ? '<details><summary>Looking for your project?</summary><p>Clients use a separate passkey sign-in. <a href="/portal">Open the client portal</a></p></details>' : ''}
 </main></body></html>`, {
     status,

@@ -18,7 +18,7 @@ const signInHelp = {
   account: 'Choose the registered Google Workspace owner account.',
   signals: 'Google did not provide the required verification details. Check the Google client’s session age and authentication method settings.',
   age: 'The Google sign-in response expired or its timing could not be verified. Start again in this tab.',
-  mfa: 'Google recognised your account but did not confirm a second step. No owner passkey is registered for this login. For one-time setup, open the CRM in a Guest window and use your Google password and a second verification step. Within five minutes, open Owner passkey and confirm creation. You can then use the passkey in your usual browser.',
+  mfa: 'Google recognised your account. Choose Set up first passkey to use Windows Hello with approval from your trusted desktop.',
 };
 
 let records;
@@ -55,6 +55,10 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
     });
 
     if (path === '/auth/start' && post) {
+      if (url.searchParams.get('setup') === 'desktop') {
+        return auth.start(canonical, undefined, 'desktop-setup');
+      }
+
       if (!url.searchParams.has('reauth') && await auth.resolveOwner(canonical)) {
         return back();
       }
@@ -105,7 +109,7 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
         return challenge || screen('crm', 403, 'Register an owner passkey or sign in with fresh Google two-step verification.', 'start?reauth=1');
       }
 
-      if (!['verify', 'manage'].includes(mode) || url.searchParams.getAll('security').length !== 1) {
+      if (!['verify', 'manage', 'setup'].includes(mode) || url.searchParams.getAll('security').length !== 1) {
         return new Response(null, { status: 400, headers: privateHeaders });
       }
 
@@ -119,6 +123,10 @@ export function ownerRoutes(auth, connect, mailReady = false, rehearsal = false,
         if (mode === 'manage' && await auth.resolveOwner(canonical) && await auth.keys.registered()) {
           return screen('crm', 200, 'Confirm with a registered passkey to manage your devices. For recovery use fresh Google two-step verification.', 'start?reauth=1', null,
             '<form method="post" action="/crm?security=confirm&amp;next=security%3Dmanage"><button>Verify with owner passkey</button></form>');
+        }
+
+        if (mode === 'setup') {
+          return screen('crm', 200, 'This setup request expired. <a href="/crm">Restart first passkey setup</a>.');
         }
 
         const reason = mode === 'verify' ? signInHelp.challenge :

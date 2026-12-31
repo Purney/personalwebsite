@@ -353,11 +353,33 @@ it('keeps direct challenges private, short-lived, origin checked and independent
   expect(await db.collection('sessions').countDocuments()).toBe(0);
 });
 
-it.runIf(process.env.CRM_BROWSER_TEST === 'true')('registers and revokes independent owner passkeys and signs in directly with device verification', async () => {
+it('limits desktop setup to a verified owner and isolated, unexpired registration challenge', async () => {
+  const { auth, begin, origin } = await googleOwner(['swk']);
+  const invalid = provider('crm', {
+    email: 'hello@william-purnell.com', hd: 'william-purnell.com', amr: ['pwd'], sub: 'other',
+  }, false, true);
+  expect((await invalid.auth.finish(await invalid.begin(undefined, 'desktop-setup'))).status).toBe(403);
+  const result = await auth.finish(await begin(undefined, 'desktop-setup'));
+  expect(result.headers.get('location')).toBe(origin + '/crm?security=setup');
+  const cookie = result.headers.getSetCookie()[1].split(';')[0];
+  const request = new Request(origin, { headers: { cookie } });
+  expect(await auth.resolveOwner(request)).toBeNull();
+  expect(await auth.keys.view(request, 'verify')).toBeNull();
+  expect(await auth.keys.view(request, 'manage')).toBeNull();
+  expect((await auth.keys.view(request, 'setup')).options.authenticatorSelection.userVerification).toBe('required');
+  await db.collection('login_attempts').updateMany({ setup: true }, { $set: { expiresAt: new Date(0) } });
+  expect(await auth.keys.view(request, 'setup')).toBeNull();
+  expect(await db.collection('sessions').countDocuments()).toBe(0);
+});
+
+it.runIf(process.env.CRM_BROWSER_TEST === 'true').each(['google', 'desktop'])('registers through %s and revokes independent owner passkeys with device verification', async (method) => {
   const { chromium } = await import('@playwright/test');
   const { auth, login, origin } = await googleOwner(['mfa']);
   const { ownerKeyPage } = await import('../../../apps/crm/app/owner-key.js');
-  const fresh = await login();
+  const desktop = method === 'desktop';
+  const firstLogin = await googleOwner(['pwd']);
+  const setup = desktop && await firstLogin.auth.finish(await firstLogin.begin(undefined, 'desktop-setup'));
+  const fresh = desktop ? new Request(origin, { headers: { cookie: setup.headers.getSetCookie()[1].split(';')[0] } }) : await login();
   const browser = await chromium.launch({ channel: 'chrome' });
 
   try {
@@ -409,6 +431,10 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('registers and revokes indepen
       replay = request.clone();
       const result = await auth.keys.submit(request, mode);
 
+      if (mode === 'setup') {
+        return route.fulfill({ status: result.status, body: await result.text() });
+      }
+
       if (mode === 'verify' && result.status === 204) {
         direct = false;
         signedIn = new Request(origin, { headers: { cookie: result.headers.getSetCookie()[1].split(';')[0] } });
@@ -417,10 +443,31 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('registers and revokes indepen
       return route.fulfill({ status: result.status });
     });
 
-    await page.goto(origin + '/crm?security=manage');
+    await page.goto(desktop ? setup.headers.get('location') : origin + '/crm?security=manage');
     await page.getByText('Create owner passkey').click();
-    await page.getByText(/Owner passkey saved/).waitFor();
-    expect((await auth.keys.submit(replay, 'manage')).status).toBe(403);
+
+    if (desktop) {
+      const { approveFirstOwner } = await import('../../../scripts/approve-first-owner.mjs');
+      await page.locator('#reference').waitFor();
+      const reference = await page.locator('#reference').textContent();
+      expect(reference).toMatch(/^[a-f0-9]{32}$/);
+      expect((await auth.keys.submit(replay, 'setup')).status).toBe(403);
+      expect(await auth.keys.registered()).toBe(false);
+      const { subject, issuer } = await db.collection('identities').findOne({});
+      const context = { issuer, audience: 'crm', origin, app: 'crm' };
+      const approve = (code) => approveFirstOwner(db, context, subject, code);
+      await expect(approve('a'.repeat(32))).rejects.toThrow();
+      await expect(approveFirstOwner(db, { ...context, audience: 'different' }, subject, reference)).rejects.toThrow();
+      expect(await auth.keys.registered()).toBe(false);
+      const approvals = await Promise.allSettled([approve(reference), approve(reference)]);
+      expect(approvals.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
+      expect(await auth.keys.registered()).toBe(true);
+      expect(await db.collection('sessions').countDocuments()).toBe(0);
+      expect(await auth.keys.setup(fresh, null)).toBeNull();
+    } else {
+      await page.getByText(/Owner passkey saved/).waitFor();
+      expect((await auth.keys.submit(replay, 'manage')).status).toBe(403);
+    }
 
     const fallback = await googleOwner(['pwd']);
     const result = await fallback.auth.finish(await fallback.begin());
@@ -466,7 +513,7 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('registers and revokes indepen
     current = phoneSession;
     await page.goto(origin + '/crm?security=manage');
     page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Remove owner passkey' }).click();
+    await page.getByRole('button', { name: /Remove (First )?owner passkey/i }).click();
     await page.getByText('Owner passkey removed.').waitFor();
     expect(await auth.resolveOwner(firstSession)).toBeNull();
     expect(await auth.resolveOwner(phoneSession)).toBe(identityId);
@@ -490,6 +537,8 @@ it.runIf(process.env.CRM_BROWSER_TEST === 'true')('registers and revokes indepen
       body: JSON.stringify(unverified),
     });
     expect((await auth.keys.submit(attempt, 'verify')).status).toBe(403);
+    await db.collection('login_limits').deleteMany({ identityId });
+    expect((await firstLogin.auth.finish(await firstLogin.begin(undefined, 'desktop-setup'))).status).toBe(403);
   } finally {
     await browser.close();
   }

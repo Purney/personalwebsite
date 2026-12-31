@@ -21,15 +21,21 @@ export async function ownerKeyPage(state) {
   const { mode, options, next, list = [] } = state;
   const direct = mode === 'direct';
   const register = mode === 'register';
-  const description = direct ? state.message :
+  const setup = mode === 'setup';
+  const description = setup ? 'Google confirmed your owner account. Create a passkey with Windows Hello on this computer, then approve it locally. This page has no access to CRM records.' : direct ? state.message :
     register ? 'Add Windows Hello on this computer or choose another device to save a passkey on your iPhone.' :
       next ? 'Confirm this action with your owner passkey.' : 'Complete sign-in with a registered owner passkey.';
   const payload = JSON.stringify({ mode, options, next }).replaceAll('<', '\\u003c');
-  const label = direct ? 'Sign in with passkey' : register ? 'Create owner passkey' : 'Verify with owner passkey';
+  const label = direct ? 'Sign in with passkey' : register || setup ? 'Create owner passkey' : 'Verify with owner passkey';
   const controls = `${register && options ? '<label>Passkey name (optional)<input name="code" id="label" maxlength="48" autocomplete="off" placeholder="Office PC or iPhone"></label>' : ''}
 ${register && !options ? '<p>Remove an unused key to add another.</p>' : '<button id="action">' + label + '</button>'}
 <p role="status"></p>
-${direct ? '' : devices(list) + '<a href="/crm">Return to workspace</a>'}
+${direct ? '<form method="post" action="/crm/auth/start?setup=desktop"><button>Set up first passkey</button></form>' :
+    setup ? `<section id="pair" hidden><h2>Approve this key on your PC</h2>
+    <p>Open <strong>Approve first CRM passkey.cmd</strong> in your website project folder. Paste this reference into the window within ten minutes and press Enter.</p>
+    <code id="reference"></code><p>Use only a reference you generated yourself. Keep it private.</p>
+    <a href="/crm">Approval complete · return to sign in</a></section><p><a href="/crm">Cancel setup</a></p>` :
+    devices(list) + '<a href="/crm">Return to workspace</a>'}
 ${register ? '<p><a href="/crm?security=manage">Refresh list or add another passkey</a></p>' : ''}
 <script nonce="${nonce}">
 const { mode, options, next } = ${payload};
@@ -49,7 +55,7 @@ async function act(button) {
 
   try {
     let payload = { remove };
-    const signingIn = mode !== 'register';
+    const signingIn = mode === 'direct' || mode === 'verify';
 
     if (signingIn) {
       let challenge = options;
@@ -78,10 +84,19 @@ async function act(button) {
     }
 
     submitted = true;
-    const result = await fetch('/crm?security=' + (signingIn ? 'verify' : 'manage'), {
+    const result = await fetch('/crm?security=' + (signingIn ? 'verify' : mode === 'setup' ? 'setup' : 'manage'), {
       method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+
+    if (mode === 'setup' && result.status === 200) {
+      const data = await result.json();
+      document.querySelector('#reference').textContent = data.reference;
+      document.querySelector('#pair').hidden = false;
+      button.hidden = true;
+      message.textContent = 'Passkey created. Local approval required before sign-in.';
+      return;
+    }
 
     if (result.status !== 204) {
       throw new Error();
@@ -102,7 +117,7 @@ async function act(button) {
   } catch {
     button.disabled = submitted && mode !== 'direct';
     message.textContent = mode === 'direct' ?
-      'Sign-in didn’t finish. Use your CRM owner passkey or open first setup below for Google verification.' :
+      'Sign-in didn’t finish. Use your CRM owner passkey or choose Set up first passkey.' :
       submitted ? 'Verification failed or expired. Restart from the workspace.' :
         'Passkey verification didn’t finish. Retry with your device or password manager in an up-to-date browser.';
   }

@@ -12,6 +12,7 @@ const pages = [
   ['/crm?clients=schedule', 'Sign in with Google'],
   ['/crm?clients=client', 'Sign in with Google'],
   ['/crm?security=manage', 'To add or remove an owner passkey'],
+  ['/crm?security=setup', 'This setup request expired'],
   ['/crm?security=verify', 'This sign-in expired'],
   ['/portal', 'Activate your invitation'],
   ['/portal/device', 'Sign in with a saved passkey'],
@@ -39,6 +40,10 @@ for (const [path, expected] of pages) {
     assert.ok(!/North Quay Studio|Cedar Works|Project reviews|Service forecast/i.test(html),
       path + ' unexpected workspace content');
     assert.ok(!response.headers.get('set-cookie')?.includes('-session='), path + ' unexpected session');
+  }
+
+  if (path === '/crm') {
+    assert.ok(html.includes('Set up first passkey') && html.includes('/crm/auth/start?setup=desktop'));
   }
 
   console.log('Passed', path);

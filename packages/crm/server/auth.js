@@ -263,6 +263,14 @@ export function createAuth({ app, db, config, origin, ownerSubject, ownerAcr, po
         return denied('age');
       }
 
+      if (attempt.method === 'desktop-setup' && (!claims.amr.includes('mfa') || claims.auth_time <= now - 300)) {
+        const candidate = await keys.setup(request, clear);
+
+        if (candidate) {
+          return candidate;
+        }
+      }
+
       if (!claims.amr.includes('mfa')) {
         return await keys.begin(request, clear) ?? denied('mfa');
       }

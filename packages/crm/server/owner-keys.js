@@ -77,6 +77,69 @@ export function ownerKeys({
     } });
   }
 
+  const initialLock = 'owner-initial:' + ownerSubject;
+
+  async function canSetUp(user) {
+    return user && !await credentials.findOne({ _id: initialLock }) &&
+      !await credentials.findOne({ app: 'crm', identityId: user._id, publicKey: { $exists: true } });
+  }
+
+  async function registrationOptions(devices) {
+    return generateRegistrationOptions({
+      rpID, rpName: 'William Purnell CRM', userID: Buffer.from(ownerSubject, 'hex'),
+      userName: 'William Purnell · CRM owner',
+      excludeCredentials: devices.map(({ id }) => ({ id })),
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    });
+  }
+
+  // Called only after a fresh, signed Google response for the pinned owner.
+  // This cookie can stage a single candidate. It never authenticates a CRM session.
+  async function setup(request, reset) {
+    const user = await identity(ownerSubject);
+
+    if (!await canSetUp(user)) {
+      return null;
+    }
+
+    await cancel(request);
+    const token = random();
+    const options = await registrationOptions([]);
+    await attempts.insertOne({
+      ...context, _id: 'step:' + digest(token), setup: true, identityId: user._id,
+      version: user.version, options, expiresAt: new Date(Date.now() + lifetime),
+    });
+
+    return respond(303, base + '?security=setup', [reset, cookie(name, token, 300)]);
+  }
+
+  async function stage(request, response, checks) {
+    const flow = await attempts.findOneAndDelete({ ...pending(request), setup: true });
+    const user = flow && await identity(ownerSubject);
+
+    if (!user || user._id !== flow.identityId || user.version !== flow.version || !await canSetUp(user)) {
+      return respond(403);
+    }
+
+    const result = await verifyRegistrationResponse({ ...checks, expectedChallenge: flow.options.challenge });
+
+    if (!result.verified || !result.registrationInfo.userVerified) {
+      return respond(403);
+    }
+
+    const { id, publicKey, counter } = result.registrationInfo.credential;
+    const reference = randomBytes(16).toString('hex');
+    await attempts.insertOne({
+      ...context, _id: 'candidate:' + digest(reference), identityId: user._id, version: user.version,
+      subject: ownerSubject, id, publicKey: Buffer.from(publicKey).toString('base64'), counter,
+      expiresAt: new Date(Date.now() + 10 * 60000),
+    });
+
+    return Response.json({ reference }, {
+      headers: { 'Cache-Control': 'private, no-store', 'Set-Cookie': clear },
+    });
+  }
+
   async function begin(request, reset, next = null) {
     if (next && next !== 'security=manage' && !/^((report=(payments(-[a-f0-9]{32})?|invoice-[a-f0-9]{64}))|(quote|project)=booking:[a-f0-9]{32})$/.test(next)) {
       return null;
@@ -129,8 +192,8 @@ export function ownerKeys({
   }
 
   async function view(request, mode) {
-    if (mode === 'verify') {
-      const flow = await attempts.findOne(pending(request));
+    if (mode === 'setup' || mode === 'verify') {
+      const flow = await attempts.findOne({ ...pending(request), setup: mode === 'setup' ? true : { $ne: true } });
       return flow ? { mode, options: flow.options, next: flow.next } : null;
     }
 
@@ -150,12 +213,7 @@ export function ownerKeys({
       return { mode: 'register', list };
     }
 
-    const options = await generateRegistrationOptions({
-      rpID, rpName: 'William Purnell CRM', userID: Buffer.from(ownerSubject, 'hex'),
-      userName: 'William Purnell · CRM owner',
-      excludeCredentials: devices.map(({ id }) => ({ id })),
-      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-    });
+    const options = await registrationOptions(devices);
     const result = await sessions.updateOne(current.session, { $set: { enrol: options.challenge } });
     return result.matchedCount ? { mode: 'register', options, list } : null;
   }
@@ -171,8 +229,12 @@ export function ownerKeys({
       const response = JSON.parse(await boundedText(body, 65536));
       const checks = { response, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true };
 
+      if (mode === 'setup') {
+        return await stage(request, response, checks);
+      }
+
       if (mode === 'verify') {
-        const flow = await attempts.findOneAndDelete(pending(request));
+        const flow = await attempts.findOneAndDelete({ ...pending(request), setup: { $ne: true } });
         if (flow?.next && (flow.parent !== cookieId(request, sessionCookie) || !await resolve(request))) {
           return denied();
         }
@@ -223,6 +285,8 @@ export function ownerKeys({
           return denied();
         }
 
+        // Removing the last registered device must never reopen initial setup.
+        await credentials.updateOne({ _id: initialLock }, { $setOnInsert: { at: new Date() } }, { upsert: true });
         const removed = await credentials.deleteOne({ ...filter, key: response.remove });
 
         if (!removed.deletedCount) {
@@ -274,5 +338,5 @@ export function ownerKeys({
     }
   }
 
-  return { begin, direct, clear, cancel, registered, valid, view, submit };
+  return { begin, direct, setup, clear, cancel, registered, valid, view, submit };
 }
